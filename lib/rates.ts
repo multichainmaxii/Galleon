@@ -1,5 +1,6 @@
 import { GBP_PER_GALLEON } from "./currency";
 import { WRAPPED_SOL } from "./address";
+import { remember } from "./cache";
 
 export type Rates = {
   solUsd: number;
@@ -54,14 +55,21 @@ function build(solUsd: number, gbpPerUsd: number): Rates {
 }
 
 /** Today's rates, or null if every source is silent. */
-export async function getRates(): Promise<Rates | null> {
-  try {
-    return await fromCoinGecko();
-  } catch {
-    try {
-      return await fromDexAndFx();
-    } catch {
-      return null;
-    }
-  }
+export function getRates(): Promise<Rates | null> {
+  return remember(
+    "rates",
+    60_000,
+    async () => {
+      try {
+        return await fromCoinGecko();
+      } catch {
+        try {
+          return await fromDexAndFx();
+        } catch {
+          return null;
+        }
+      }
+    },
+    (rates) => rates !== null,
+  );
 }

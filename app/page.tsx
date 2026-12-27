@@ -57,7 +57,7 @@ export default async function Home() {
         <div className="hero-frame" aria-hidden="true" />
         <div className="wrap hero-inner">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="hero-crest" src="/art/crest.webp" alt="" width={760} height={615} />
+          <img className="hero-crest" src="/art/crest.webp" alt="" width={440} height={356} fetchPriority="high" decoding="async" />
           <h1 className="wordmark">Galleon</h1>
           <p className="wordmark-sub" style={{ "--i": 1 } as React.CSSProperties}>
             The Goblin Bank of Solana
