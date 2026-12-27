@@ -4,13 +4,14 @@ import { useState } from "react";
 import { CopyIcon } from "./Icons";
 
 /** A pill that copies its full value and shows a shortened form. */
-export function Copy({ value, label }: { value: string; label: string }) {
+export function Copy({ value, label, className }: { value: string; label: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className="pill"
+      className={className ? `pill ${className}` : "pill"}
       title={value}
+      aria-label={copied ? "Copied" : `Copy ${value}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);

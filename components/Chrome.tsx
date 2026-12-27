@@ -1,7 +1,27 @@
 import Link from "next/link";
 import { Coin } from "./Coin";
-import { LINKS } from "@/lib/site";
+import { Copy } from "./Copy";
+import { HOUSE_TOKEN, LINKS } from "@/lib/site";
 import type { Rates } from "@/lib/rates";
+
+/** The house coin, shown above the rest of the site so the contract is the first thing on the page. */
+export function CaBar() {
+  return (
+    <div className="ca-bar">
+      <span className="ca-bar-label">${HOUSE_TOKEN.symbol}</span>
+      <Copy className="ca-bar-copy" value={HOUSE_TOKEN.mint} label={HOUSE_TOKEN.mint} />
+      <a className="ca-bar-pump" href={HOUSE_TOKEN.pump} target="_blank" rel="noreferrer">
+        pump.fun
+      </a>
+      <a className="ca-bar-x" href={HOUSE_TOKEN.x} target="_blank" rel="noreferrer" aria-label="Galleon on X">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4h4.2l4.1 5.7L16.8 4H20l-6.3 7.4L20.2 20H16l-4.4-6.1L7.2 20H4l6.6-7.8z" />
+        </svg>
+        X
+      </a>
+    </div>
+  );
+}
 
 /** The header is one gold rule with the links set into it; on the home page it becomes the top edge of the hero's frame. */
 export function Nav({ rates }: { rates: Rates | null }) {
