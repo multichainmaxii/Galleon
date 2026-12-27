@@ -5,7 +5,7 @@ import "@fontsource/cormorant-garamond/500.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
 import "@fontsource/cormorant-garamond/700.css";
 import "./globals.css";
-import { Footer, Nav } from "@/components/Chrome";
+import { CaBar, Footer, Nav } from "@/components/Chrome";
 import { Motion } from "@/components/Motion";
 import { InkDefs } from "@/components/Ornaments";
 import { getRates } from "@/lib/rates";
@@ -30,6 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         <InkDefs />
+        <CaBar />
         <Nav rates={rates} />
         <main>{children}</main>
         <Footer />

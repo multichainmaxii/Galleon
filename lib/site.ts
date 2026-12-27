@@ -4,6 +4,14 @@ export function siteUrl(): string {
   return "http://localhost:3000";
 }
 
+/** The house coin, struck on pump.fun. Hardcoded so the home page can show it without configuration. */
+export const HOUSE_TOKEN = {
+  symbol: "GALLEON",
+  mint: "8kXFZtSTpWkWJsxB4yXh6y23d28psRma54wEPjXKpump",
+  pump: "https://pump.fun/coin/8kXFZtSTpWkWJsxB4yXh6y23d28psRma54wEPjXKpump",
+  x: "https://x.com/GalleonBank",
+} as const;
+
 /** Community links, shown in the footer once they are set. */
 export const LINKS = {
   x: process.env.NEXT_PUBLIC_X_URL || "",
