@@ -1,0 +1,61 @@
+# Galleon — The Goblin Bank of Solana
+
+A counting house and an assay office for Solana.
+
+- **The Counting House** (`/vault/<wallet>`) reads any wallet and draws up a statement of account in Galleons, Sickles and Knuts.
+- **The Assay Office** (`/assay/<mint>`) puts any token to eight tests and stamps it *goblin-minted*, *tarnished* or *leprechaun gold*.
+
+Neither needs a wallet connection. Both produce a share card at `…/card` that is also used as the link preview.
+
+## Running it
+
+```bash
+npm install
+cp .env.example .env.local   # then set SOLANA_RPC_URL
+npm run dev                  # http://localhost:3000
+npm test                     # unit tests for the currency, addresses and scoring
+npm run typecheck
+```
+
+### Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `SOLANA_RPC_URL` | Solana RPC endpoint, used server-side only. Defaults to the public endpoint, which rate-limits the holder lookup and often refuses requests from cloud hosts. Use a keyed endpoint in production. |
+| `NEXT_PUBLIC_SITE_URL` | Public address of the site, so share-card links resolve. On Vercel the production domain is used if this is unset. |
+
+## How the money works
+
+17 Sickles to the Galleon, 29 Knuts to the Sickle, 493 Knuts to the Galleon, and the Galleon pegged at £5 (`lib/currency.ts`). A wallet is valued in dollars, converted to sterling at the day's rate and then to Knuts.
+
+A token is only counted if it has a pool with at least $1,000 behind it. Where the pool holds under $250,000, a holding counts for no more than the pool could pay, so airdropped tokens with a grand quoted price and no real market do not inflate the total (`lib/vault.ts`).
+
+## How the assay works
+
+`lib/scoring.ts` is a pure function from observed facts to tests, risk marks (0–100) and a verdict: under 20 is goblin-minted, 20–49 tarnished, 50 and over leprechaun gold.
+
+| Test | Asks | Source |
+| --- | --- | --- |
+| The Mint | Can more be struck? | Mint account, on chain |
+| The Freeze | Can holders be frozen? | Mint account, on chain |
+| Enchantments | Token-2022 extensions: permanent delegate, transfer fee, hook, pause | Mint account, on chain |
+| The Stamp | Is the metadata mutable? | Metaplex or Token-2022 metadata, on chain |
+| The Hoard | Share held by the ten largest wallets, pools and lockers excluded | RPC, falling back to RugCheck |
+| The Float | Liquidity across pools | DexScreener |
+| The Lock | Share of pool liquidity locked or burned | RugCheck |
+| The Age | Time since the first pool | DexScreener |
+
+Authority tests weigh less for coin that has traded for over a year with more than $1m in its pools, so issued stablecoins read as *tarnished* rather than *leprechaun gold*. A test that cannot be run is shown as untested and the certificate says it is incomplete.
+
+## Layout
+
+```
+app/            pages, share-card routes, stylesheet
+components/     coin, engraving, stamp, forms
+lib/            currency, addresses, RPC, market data, vault, assay, scoring
+assets/fonts/   font files for share cards (SIL Open Font License)
+```
+
+## Disclaimer
+
+An independent project, not affiliated with or endorsed by any book, film, studio or bank. Nothing it reports is financial advice.
