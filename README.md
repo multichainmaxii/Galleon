@@ -26,6 +26,8 @@ npm run typecheck
 | Variable | Purpose |
 | --- | --- |
 | `SOLANA_RPC_URL` | Solana RPC endpoint, used server-side only. Defaults to the public endpoint, which rate-limits the holder lookup and often refuses requests from cloud hosts. Use a keyed endpoint in production. |
+| `ORBIO_API_KEY` | Optional [Orbio](https://www.orbio.so) key, server-side only. With it the bank reads Solana through Orbio (including the largest-holders lookup the public endpoint refuses) and the head teller writes a remark on each result. Without it the site falls back to the RPC endpoint, RugCheck and stock remarks. |
+| `ORBIO_MODEL` | The model that writes the teller's remark. Defaults to `anthropic/claude-sonnet-5.6`. |
 | `NEXT_PUBLIC_SITE_URL` | Public address of the site, so share-card links resolve. On Vercel the production domain is used if this is unset. |
 | `NEXT_PUBLIC_X_URL`, `NEXT_PUBLIC_TELEGRAM_URL` | Optional community links, shown in the footer when set. |
 
@@ -52,13 +54,20 @@ A token is only counted if it has a pool with at least $1,000 behind it. Where t
 
 Authority tests weigh less for coin that has traded for over a year with more than $1m in its pools, so issued stablecoins read as *tarnished* rather than *leprechaun gold*. A test that cannot be run is shown as untested and the certificate says it is incomplete.
 
+## The art and the teller
+
+The paintings, the looping films behind them and the ink sketches were generated for this project through Orbio's image and video tools, from prompts describing original scenes; none is taken from a film or a book. The films play only while on screen and never for visitors who ask for reduced motion.
+
+The head teller's remark is written by a language model from figures the bank has already worked out. It never decides a verdict. Token symbols are stripped to a short plain word before they reach the model, and an answer that is long, carries a link or reads like advice is thrown away in favour of a stock line.
+
 ## Layout
 
 ```
 app/            pages, share-card routes, stylesheet
-components/     3D vault scene, ornaments, search box, converter
-lib/            currency, addresses, RPC, market data, vault, assay, scoring
-assets/fonts/   font files for share cards (SIL Open Font License)
+components/     3D vault scene, paintings, the teller, ornaments, search box, converter
+lib/            currency, addresses, RPC, Orbio, market data, vault, assay, scoring, the teller
+public/art/     paintings, looping films and ink sketches
+assets/         fonts and paintings for share cards (fonts: SIL Open Font License)
 ```
 
 ## Disclaimer

@@ -32,5 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ add
       </div>
     </div>,
     shorten(vault.address),
+    undefined,
+    "bank",
   );
 }

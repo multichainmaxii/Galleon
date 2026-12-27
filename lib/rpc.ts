@@ -1,4 +1,9 @@
+import { orbioEnabled, orbioTool } from "./orbio";
+
 const DEFAULT_RPC = "https://api.mainnet-beta.solana.com";
+
+/** The reads Orbio's Solana tool offers; anything else must go to an RPC endpoint. */
+const VIA_ORBIO = new Set(["getBalance", "getAccountInfo", "getTokenAccountsByOwner", "getMultipleAccounts", "getTokenAccountBalance", "getTokenSupply", "getTokenLargestAccounts"]);
 
 export class RpcError extends Error {
   constructor(
@@ -41,8 +46,15 @@ async function once<T>(method: string, params: unknown[]): Promise<T> {
   return body.result as T;
 }
 
-/** One JSON-RPC call, retried once if the endpoint asks us to slow down. */
-export async function rpc<T>(method: string, params: unknown[], { retry = true } = {}): Promise<T> {
+async function viaOrbio<T>(method: string, params: unknown[]): Promise<T> {
+  try {
+    return await orbioTool<T>("solana.read", { method, params });
+  } catch (cause) {
+    throw new RpcError(cause instanceof Error ? cause.message : `The ledger did not answer (${method}).`);
+  }
+}
+
+async function direct<T>(method: string, params: unknown[], retry: boolean): Promise<T> {
   try {
     return await once<T>(method, params);
   } catch (error) {
@@ -51,5 +63,32 @@ export async function rpc<T>(method: string, params: unknown[], { retry = true }
       return once<T>(method, params);
     }
     throw error;
+  }
+}
+
+/** Whether another route is worth trying: the endpoint was busy, unreachable or refuses the method. */
+const worthAnotherRoute = (error: unknown) =>
+  error instanceof RpcError && (error.rateLimited || error.code === undefined || error.code === 403 || error.code === 410);
+
+/**
+ * One JSON-RPC call. A configured SOLANA_RPC_URL is asked first, with Orbio behind
+ * it; with only an Orbio key, Orbio is asked first and the public endpoint second.
+ * The public endpoint refuses some reads outright (the largest holders, for one).
+ */
+export async function rpc<T>(method: string, params: unknown[], { retry = true } = {}): Promise<T> {
+  const orbio = orbioEnabled() && VIA_ORBIO.has(method);
+  if (!orbio) return direct<T>(method, params, retry);
+  if (process.env.SOLANA_RPC_URL) {
+    try {
+      return await direct<T>(method, params, false);
+    } catch (error) {
+      if (!worthAnotherRoute(error)) throw error;
+      return viaOrbio<T>(method, params);
+    }
+  }
+  try {
+    return await viaOrbio<T>(method, params);
+  } catch {
+    return direct<T>(method, params, retry);
   }
 }

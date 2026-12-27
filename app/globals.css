@@ -365,9 +365,8 @@ select {
 }
 .scene-still {
   background:
-    radial-gradient(60% 45% at 50% 100%, rgba(240, 160, 60, 0.42), transparent 70%),
-    radial-gradient(30% 50% at 0% 100%, rgba(200, 120, 40, 0.3), transparent 70%),
-    radial-gradient(30% 50% at 100% 100%, rgba(200, 120, 40, 0.3), transparent 70%);
+    linear-gradient(rgba(8, 5, 4, 0.35), rgba(8, 5, 4, 0.2)),
+    url("/art/chamber.webp") center / cover;
   transition: opacity 1.6s;
 }
 .scene-canvas {
@@ -1171,72 +1170,41 @@ select {
   line-height: 1.4;
 }
 
-/* ── Finale: the bank on its crag ── */
+/* ── Finale: the bank on its crag, painted and moving ── */
 
 .finale-section {
   position: relative;
-  padding: clamp(5rem, 10vw, 8rem) 0 0;
+  padding: clamp(1rem, 4vw, 3rem) 0 clamp(4.5rem, 9vw, 7rem);
   overflow: hidden;
-  background: linear-gradient(var(--bg), #0b0c12 30%, #11100f 75%, var(--bg));
   isolation: isolate;
 }
 .finale {
   position: relative;
-  z-index: 2;
+  z-index: 1;
+  margin-top: clamp(-7rem, -6vw, -2.5rem);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.2rem;
+  gap: 1.1rem;
   text-align: center;
+}
+.finale > p:not(.kicker) {
+  max-width: 34rem;
+  font-size: 1.2rem;
 }
 .finale form {
   width: min(100%, 40rem);
   margin-top: 0.8rem;
 }
-.castle-scene {
-  position: relative;
-  height: clamp(17rem, 40vw, 34rem);
-  margin-top: -1rem;
-}
-.castle {
-  position: absolute;
-  inset: 0;
+.finale-section > .painting {
   width: 100%;
-  height: 100%;
-  mask-image: linear-gradient(transparent, #000 30%);
-}
-.mist {
-  position: absolute;
-  inset: auto -20% 0;
-  height: 58%;
-  pointer-events: none;
-  background:
-    radial-gradient(40% 60% at 20% 70%, rgba(200, 190, 170, 0.3), transparent 70%),
-    radial-gradient(45% 55% at 60% 80%, rgba(200, 190, 170, 0.34), transparent 70%),
-    radial-gradient(35% 50% at 90% 65%, rgba(200, 190, 170, 0.26), transparent 70%);
-  filter: blur(14px);
-  animation: drift 38s ease-in-out infinite alternate;
-}
-.mist.near {
-  height: 36%;
-  opacity: 0.9;
-  animation-duration: 26s;
-  animation-direction: alternate-reverse;
-}
-.castle-scene::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 40%;
-  background: linear-gradient(transparent, var(--bg));
-}
-@keyframes drift {
-  from {
-    translate: -6% 0;
-  }
-  to {
-    translate: 6% 0;
-  }
+  height: auto;
+  min-height: 24rem;
+  aspect-ratio: 1478 / 626;
+  object-fit: cover;
+  object-position: 44% 50%;
+  background: none;
+  mask-image: linear-gradient(transparent, #000 36%, #000 80%, transparent);
 }
 
 /* ── Footer ── */
@@ -1916,6 +1884,481 @@ select {
   }
 }
 
+/* ── Paintings, portraits and ink ── */
+
+.painting {
+  display: block;
+  background: #0b0705;
+}
+.ink {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.88;
+}
+
+/* The crest over the door. */
+.hero-crest {
+  width: clamp(5.5rem, 9.5vw, 8.6rem);
+  height: auto;
+  margin-bottom: -0.6rem;
+  filter: drop-shadow(0 0.6rem 1.4rem rgba(0, 0, 0, 0.8)) drop-shadow(0 0 2rem rgba(240, 180, 80, 0.25));
+  animation: rise 1.2s var(--ease) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+/* A portrait in an oval gilt frame; the sitter moves. */
+.portrait {
+  position: relative;
+  flex: none;
+  width: clamp(6.5rem, 13vw, 10rem);
+  aspect-ratio: 4 / 5;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 3px #2a1a0c,
+    0 0 0 6px #b58a3c,
+    0 0 0 7px #f3d68a,
+    0 0 0 11px #6b4a1c,
+    0 0 0 12px #1a0f07,
+    0 1.2rem 2.4rem rgba(0, 0, 0, 0.7);
+}
+.portrait .painting {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  scale: 1.35;
+  transform-origin: 62% 38%;
+}
+.portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 1.6rem rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+/* Candlelight: the sitter's own candle, guttering. */
+.portrait::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(60% 55% at 22% 62%, rgba(255, 176, 84, 0.34), transparent 70%);
+  mix-blend-mode: soft-light;
+  animation: gutter 5.3s ease-in-out infinite;
+}
+@keyframes gutter {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  8% {
+    opacity: 0.95;
+  }
+  17% {
+    opacity: 0.4;
+  }
+  26% {
+    opacity: 0.8;
+  }
+  41% {
+    opacity: 0.3;
+  }
+  49% {
+    opacity: 1;
+  }
+  63% {
+    opacity: 0.6;
+  }
+  78% {
+    opacity: 0.9;
+  }
+  90% {
+    opacity: 0.45;
+  }
+}
+/* The same sitter hung on the wall, in a square frame with a nameplate. */
+.portrait.framed {
+  width: clamp(13rem, 24vw, 20rem);
+  margin: 0;
+  border-radius: 0.2rem;
+  overflow: visible;
+  box-shadow: none;
+  border: 0.9rem solid;
+  border-image: linear-gradient(135deg, #f3d68a, #8a6426 22%, #e9c56f 45%, #6b4a1c 70%, #d9b25a) 1;
+  outline: 1px solid #1a0f07;
+  filter: drop-shadow(0 1.6rem 2.2rem rgba(0, 0, 0, 0.75));
+}
+.portrait.framed .painting {
+  scale: 1;
+}
+.portrait.framed::after {
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.7),
+    inset 0 0 2.4rem rgba(0, 0, 0, 0.6);
+}
+.portrait.framed figcaption {
+  position: absolute;
+  left: 50%;
+  bottom: -1.65rem;
+  z-index: 1;
+  translate: -50% 0;
+  padding: 0.28rem 1.1rem 0.34rem;
+  white-space: nowrap;
+  font-family: var(--caps);
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+  color: #2a1a08;
+  background: var(--gold);
+  box-shadow:
+    0 0 0 1px #1a0f07,
+    0 0.3rem 0.7rem rgba(0, 0, 0, 0.6);
+}
+.teller-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+  max-width: 62rem;
+  margin: 0 auto clamp(3rem, 6vw, 4.5rem);
+}
+.teller-head h2 {
+  margin-top: 0.6rem;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(2.4rem, 5.6vw, 4.2rem);
+  line-height: 1.02;
+}
+.teller-head p:not(.kicker) {
+  max-width: 34rem;
+  margin-top: 1rem;
+  font-size: 1.2rem;
+}
+.teller-head .flourish {
+  margin: 1.6rem 0 0;
+}
+
+/* What the teller said about the paper in hand. */
+.teller-says {
+  padding-left: 1rem;
+}
+.teller {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.4rem, 4vw, 3rem);
+  padding: clamp(0.8rem, 2vw, 1.4rem) clamp(0.9rem, 3vw, 2.4rem);
+}
+.remark {
+  position: relative;
+  margin: 0.5rem 0 0;
+  max-width: 46rem;
+  font-size: clamp(1.35rem, 2.3vw, 1.85rem);
+  font-style: italic;
+  line-height: 1.32;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.remark::before {
+  content: "“";
+  position: absolute;
+  left: -0.62em;
+  top: -0.12em;
+  font-size: 1.9em;
+  line-height: 1;
+  font-style: normal;
+  color: var(--gold-2);
+  opacity: 0.8;
+}
+.remark.waiting {
+  color: var(--muted);
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* The verdict's painting, hung behind the words. */
+.verdict {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: clamp(19rem, 29vw, 26rem);
+  gap: clamp(1rem, 3vw, 2.4rem);
+}
+.verdict .scene-art {
+  position: absolute;
+  inset: -0.9rem;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.verdict .scene-art .painting {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 72%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 82% 55%;
+  background: none;
+  mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.5) 30%, #000 62%);
+  opacity: 0.92;
+}
+.verdict .scene-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 3rem 1rem rgba(12, 5, 4, 0.9);
+}
+.verdict .gauge,
+.verdict .verdict-text {
+  position: relative;
+  z-index: 1;
+}
+.verdict .gauge {
+  width: clamp(7.6rem, 13vw, 10.5rem);
+  margin: 0.5rem 0.2rem 0.5rem 0.6rem;
+}
+.verdict .gauge b {
+  font-size: clamp(2.3rem, 4.2vw, 3.3rem);
+}
+.verdict .gauge span {
+  font-size: 0.78rem;
+}
+.verdict .verdict-word {
+  font-size: clamp(2.5rem, 6.6vw, 5.4rem);
+}
+.verdict .verdict-line,
+.verdict .verdict-detail {
+  text-shadow: 0 1px 0.8rem #000;
+}
+.verdict-detail {
+  max-width: 30rem;
+}
+
+/* The vault itself, dimly, behind a customer's balance. */
+.vault-hero .scene-art {
+  position: absolute;
+  inset: -0.9rem;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vault-hero .scene-art .painting {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 62%;
+  opacity: 0.42;
+  background: none;
+  mask-image: radial-gradient(75% 90% at 50% 50%, #000 30%, transparent 92%);
+}
+.vault-hero > :not(.scene-art, .aura) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The sketch beside a customer's standing. */
+.standing-sketch {
+  right: 4%;
+  top: 5%;
+  width: clamp(6.5rem, 15vw, 10.5rem);
+  rotate: 4deg;
+}
+.standing > .kicker,
+.standing h2,
+.standing > p {
+  max-width: calc(100% - clamp(6rem, 14vw, 10rem));
+}
+
+/* Notices are read at the mouth of the vaults. */
+.notice {
+  position: relative;
+  isolation: isolate;
+}
+.notice-backdrop {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--nav) * -1);
+  z-index: -1;
+  width: 100vw;
+  height: calc(100% + var(--nav) + 6rem);
+  translate: -50% 0;
+  background:
+    radial-gradient(60% 55% at 50% 45%, rgba(8, 5, 4, 0.72), rgba(8, 5, 4, 0.35) 70%, rgba(8, 5, 4, 0.6)),
+    linear-gradient(rgba(8, 5, 4, 0.5), transparent 30%, transparent 62%, var(--bg)),
+    url("/art/chamber.webp") center / cover;
+}
+
+/* ── The book, photographed on the desk (wide screens) ── */
+
+#counters {
+  overflow-x: clip;
+}
+
+.leaf .ink {
+  position: absolute;
+}
+.leaf .d-coins {
+  width: 3.4rem;
+  right: 9%;
+  top: 30%;
+}
+.leaf .d-dragon {
+  width: 9.5rem;
+  right: 6%;
+  bottom: 2.5%;
+}
+.leaf .d-key {
+  width: 6rem;
+  left: 10%;
+  bottom: 4%;
+  rotate: -8deg;
+}
+.leaf .d-scales {
+  width: 5.2rem;
+  right: 8%;
+  top: 5%;
+}
+.leaf .d-eye {
+  width: 7.5rem;
+  left: 8%;
+  bottom: 4%;
+}
+.leaf .d-serpent {
+  width: 5rem;
+  right: 8%;
+  bottom: 4%;
+}
+.leaf .d-potion {
+  width: 3.6rem;
+  right: 34%;
+  bottom: 4.5%;
+  rotate: -6deg;
+}
+@media (min-width: 1000px) {
+  .desk {
+    container-type: inline-size;
+    left: 50%;
+    width: min(100vw, 104rem);
+    margin-left: calc(min(100vw, 104rem) / -2);
+    aspect-ratio: 2528 / 1696;
+    padding: 0;
+    border: 0;
+    background: url("/art/desk.webp") center / cover #1a0f08;
+    box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.6);
+  }
+  .desk::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, var(--bg), transparent 9%, transparent 91%, var(--bg)),
+      linear-gradient(var(--bg), transparent 12%, transparent 86%, var(--bg)),
+      radial-gradient(70% 70% at 50% 48%, transparent 60%, rgba(8, 5, 4, 0.45));
+  }
+  .book {
+    position: absolute;
+    left: 18.6%;
+    right: 17.3%;
+    top: 18.4%;
+    bottom: 17.6%;
+    z-index: 1;
+    max-width: none;
+    rotate: none;
+    filter: none;
+  }
+  .book::before,
+  .leaf::before,
+  .leaf::after {
+    display: none;
+  }
+  .leaf {
+    min-height: 0;
+    padding: 3.3cqw 2.4cqw 0 3.1cqw;
+  }
+  .leaf.right {
+    border-left: 0;
+    padding: 3.3cqw 3cqw 0 3.2cqw;
+  }
+  .leaf h3 {
+    max-width: none;
+    font-size: 2.05cqw;
+  }
+  .hand,
+  .leaf li {
+    font-size: 1.38cqw;
+  }
+  .leaf > .hand {
+    max-width: 21cqw;
+    margin-top: 0.8cqw;
+  }
+  .leaf ul {
+    margin-top: 1.3cqw;
+    gap: 0.42cqw;
+  }
+  .leaf li {
+    gap: 0.7cqw;
+  }
+  .leaf li:nth-child(even) {
+    margin-left: 1.1cqw;
+  }
+  .leaf li .blot {
+    width: 0.75cqw;
+  }
+  .leaf .wax {
+    width: 1.9cqw;
+    height: 1.9cqw;
+  }
+  .leaf .d-coins {
+    width: 3.2cqw;
+    right: 9%;
+    top: 27%;
+  }
+  .leaf .d-dragon {
+    width: 9cqw;
+    right: 7%;
+    bottom: 1%;
+  }
+  .leaf .d-key {
+    width: 6cqw;
+    left: 12%;
+    bottom: 6%;
+  }
+  .leaf .d-scales {
+    width: 5.6cqw;
+    right: 9%;
+    top: 56%;
+  }
+  .leaf .d-eye {
+    width: 8cqw;
+    left: 11%;
+    bottom: 5%;
+  }
+  .leaf .d-serpent {
+    width: 5.4cqw;
+    right: 12%;
+    bottom: 5%;
+  }
+  .leaf .d-potion {
+    width: 3.6cqw;
+    right: 40%;
+    bottom: 6%;
+  }
+}
+
 /* ── Scroll reveal ── */
 
 .js [data-reveal] {
@@ -2081,5 +2524,64 @@ select {
   .js [data-reveal] {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ── Smaller screens: the painted pieces ── */
+
+@media (max-width: 900px) {
+  .teller-head {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .teller-head p:not(.kicker) {
+    margin-inline: auto;
+  }
+  .teller-head .flourish {
+    margin-inline: auto;
+  }
+  .teller-head .kicker {
+    justify-content: center;
+  }
+}
+@media (max-width: 999px) {
+  .leaf .d-eye {
+    display: none;
+  }
+  .leaf .d-scales {
+    top: auto;
+    right: auto;
+    left: 9%;
+    bottom: 4%;
+    width: 4.6rem;
+  }
+}
+@media (max-width: 760px) {
+  .verdict {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .verdict .scene-art .painting {
+    width: 100%;
+    opacity: 0.5;
+    mask-image: linear-gradient(transparent, #000 40%);
+  }
+  .verdict .gauge {
+    margin-left: 0;
+  }
+  .teller {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .teller .kicker {
+    justify-content: center;
+  }
+  .remark::before {
+    display: none;
+  }
+  .teller-says {
+    padding-left: 0;
   }
 }

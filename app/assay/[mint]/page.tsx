@@ -3,11 +3,14 @@ import { Copy } from "@/components/Copy";
 import { CountUp } from "@/components/CountUp";
 import { MarkIcons } from "@/components/Icons";
 import { Notice } from "@/components/Notice";
+import { Painting } from "@/components/Painting";
+import { Teller } from "@/components/Teller";
 import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
 import { getAssay } from "@/lib/assay";
 import { money, percent, price, quantity } from "@/lib/format";
 import { VERDICTS, type Mark } from "@/lib/scoring";
+import { assayRemark } from "@/lib/teller";
 
 type Props = { params: Promise<{ mint: string }> };
 
@@ -103,17 +106,8 @@ export default async function AssayPage({ params }: Props) {
       </header>
 
       <section className={`card crested verdict ${assay.verdict}`} aria-label="Verdict">
-        <span className="aura" aria-hidden="true" />
-        <div>
-          <p className="kicker">The Assay Office finds</p>
-          <p className="verdict-word">{verdict.stamp}</p>
-          <p className="verdict-line">{verdict.line}</p>
-          <p className="verdict-detail">{verdict.detail}</p>
-          {assay.untested > 0 && (
-            <p className="incomplete">
-              {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
-            </p>
-          )}
+        <div className="scene-art" aria-hidden="true">
+          <Painting name={`v-${assay.verdict}`} />
         </div>
         <div className="gauge" role="img" aria-label={`${assay.score} marks against, out of 100`} style={{ "--score": assay.score } as React.CSSProperties}>
           <svg viewBox="0 0 120 120">
@@ -127,7 +121,20 @@ export default async function AssayPage({ params }: Props) {
             <span>marks against</span>
           </div>
         </div>
+        <div className="verdict-text">
+          <p className="kicker">The Assay Office finds</p>
+          <p className="verdict-word">{verdict.stamp}</p>
+          <p className="verdict-line">{verdict.line}</p>
+          <p className="verdict-detail">{verdict.detail}</p>
+          {assay.untested > 0 && (
+            <p className="incomplete">
+              {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
+            </p>
+          )}
+        </div>
       </section>
+
+      <Teller remark={assayRemark(assay)} />
 
       <ol className="checks" aria-label="The eight tests">
         {assay.tests.map((test, i) => (
@@ -210,6 +217,7 @@ export default async function AssayPage({ params }: Props) {
               {assay.holdersSource === "rugcheck" && "; holders from RugCheck"}.
             </p>
             <p>An assay reads the chain at the moment of asking. It cannot see intent, and it is not advice to buy or sell.</p>
+            <p>The teller&rsquo;s remark is written by a language model from the findings above. It is colour, not counsel.</p>
             {assay.market?.url && (
               <p>
                 <a href={assay.market.url} target="_blank" rel="noreferrer" style={{ color: "var(--gold-2)", fontStyle: "normal" }}>

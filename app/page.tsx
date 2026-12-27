@@ -1,7 +1,8 @@
 import { VaultScene } from "@/components/VaultScene";
 import { Converter } from "@/components/Converter";
 import { TestIcons } from "@/components/Icons";
-import { Castle, Doodles, Flourish, Shield } from "@/components/Ornaments";
+import { Doodles, Flourish, Shield } from "@/components/Ornaments";
+import { Ink, Painting } from "@/components/Painting";
 import { Omnibox } from "@/components/Omnibox";
 import { GBP_PER_GALLEON, KNUTS_PER_GALLEON, KNUTS_PER_SICKLE, purseFromGbp, SICKLES_PER_GALLEON, STANDINGS } from "@/lib/currency";
 import { roman } from "@/lib/format";
@@ -55,6 +56,8 @@ export default async function Home() {
         <VaultScene fallback={null} />
         <div className="hero-frame" aria-hidden="true" />
         <div className="wrap hero-inner">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="hero-crest" src="/art/crest.webp" alt="" width={760} height={615} />
           <h1 className="wordmark">Galleon</h1>
           <p className="wordmark-sub" style={{ "--i": 1 } as React.CSSProperties}>
             The Goblin Bank of Solana
@@ -123,10 +126,9 @@ export default async function Home() {
                     </li>
                   ))}
                 </ul>
-                <span className="d-moon doodle-slot">{Doodles.moon}</span>
-                <span className="d-star doodle-slot">{Doodles.star}</span>
-                <span className="d-coins doodle-slot">{Doodles.coins}</span>
-                <span className="d-key doodle-slot">{Doodles.key}</span>
+                <Ink name="k-coins" className="d-coins" />
+                <Ink name="s-dragon-guarded" className="d-dragon" />
+                <Ink name="k-key" className="d-key" />
               </article>
               <article className="leaf right">
                 <h3>
@@ -158,11 +160,10 @@ export default async function Home() {
                   <br />
                   &mdash; until morning.
                 </p>
-                <span className="d-scales doodle-slot">{Doodles.scales}</span>
-                <span className="d-eye doodle-slot">{Doodles.eye}</span>
-                <span className="d-serpent doodle-slot">{Doodles.serpent}</span>
-                <span className="d-potion doodle-slot">{Doodles.potion}</span>
-                <span className="d-star2 doodle-slot">{Doodles.star}</span>
+                <Ink name="k-scales" className="d-scales" />
+                <Ink name="k-eye" className="d-eye" />
+                <Ink name="k-serpent" className="d-serpent" />
+                <Ink name="k-potion" className="d-potion" />
               </article>
             </div>
           </div>
@@ -200,13 +201,22 @@ export default async function Home() {
 
       <section className="section" id="tests">
         <div className="wrap">
-          <div className="section-head" data-reveal>
-            <p className="kicker">The assayer&rsquo;s method</p>
-            <h2>
-              Eight tests. <span className="gold-text">No mercy.</span>
-            </h2>
-            <p>Leprechaun gold looks exactly like the real thing until it is gone. These are the places where the difference shows.</p>
-            <Flourish />
+          <div className="teller-head" data-reveal>
+            <figure className="portrait framed">
+              <Painting name="goblin" still />
+              <figcaption>The Head Teller</figcaption>
+            </figure>
+            <div>
+              <p className="kicker">The assayer&rsquo;s method</p>
+              <h2>
+                Eight tests. <span className="gold-text">No mercy.</span>
+              </h2>
+              <p>
+                Leprechaun gold looks exactly like the real thing until it is gone. These are the places where the difference
+                shows, and he has been looking at them for longer than you have been alive.
+              </p>
+              <Flourish />
+            </div>
           </div>
           <ul className="tests-grid">
             {TESTS.map(([icon, title, body], i) => (
@@ -222,17 +232,14 @@ export default async function Home() {
       </section>
 
       <section className="finale-section">
+        <Painting name="bank" />
         <div className="wrap finale" data-reveal>
           <p className="kicker">The doors are open</p>
           <h2>
             Bring it to <span className="gold-text">the goblins.</span>
           </h2>
+          <p>A wallet to be counted or a coin to be tested. Either way, somebody down there already knows the answer.</p>
           <Omnibox />
-        </div>
-        <div className="castle-scene" aria-hidden="true">
-          <Castle />
-          <span className="mist" />
-          <span className="mist near" />
         </div>
       </section>
     </>

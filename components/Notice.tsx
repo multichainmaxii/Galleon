@@ -15,6 +15,7 @@ export function Notice({
 }) {
   return (
     <div className="wrap notice">
+      <span className="notice-backdrop" aria-hidden="true" />
       <p className="kicker">{eyebrow}</p>
       <h1>{title}</h1>
       <p>{children}</p>

@@ -22,6 +22,17 @@ function loadFonts() {
   return fonts;
 }
 
+const paintings = new Map<string, Promise<string>>();
+/** A painting from assets/cards, inlined: the renderer cannot fetch from our own server while it is rendering. */
+function painting(name: string) {
+  let data = paintings.get(name);
+  if (!data) {
+    data = readFile(join(process.cwd(), "assets/cards", `${name}.jpg`)).then((file) => `data:image/jpeg;base64,${file.toString("base64")}`);
+    paintings.set(name, data);
+  }
+  return data;
+}
+
 const stud = (corner: Record<string, number>) => (
   <div style={{ position: "absolute", width: 14, height: 14, transform: "rotate(45deg)", backgroundColor: INK.goldDeep, display: "flex", ...corner }} />
 );
@@ -30,7 +41,8 @@ const stud = (corner: Record<string, number>) => (
  * The shared frame for share cards: oxblood leather in a double bronze rule, lit with the verdict's colour.
  * `body` must be a single flex element; the renderer does not lay out fragments.
  */
-export async function card(eyebrow: string, body: React.ReactElement, footer: string, tone = "rgba(240,170,70,.3)") {
+export async function card(eyebrow: string, body: React.ReactElement, footer: string, tone = "rgba(240,170,70,.3)", art?: string) {
+  const backdrop = art ? await painting(art).catch(() => undefined) : undefined;
   return new ImageResponse(
     (
       <div
@@ -45,6 +57,23 @@ export async function card(eyebrow: string, body: React.ReactElement, footer: st
           fontFamily: "Body",
         }}
       >
+        {backdrop && (
+          // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+          <img src={backdrop} width={CARD.width} height={CARD.height} style={{ position: "absolute", top: 0, left: 0 }} />
+        )}
+        {backdrop && (
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "100%",
+              height: "100%",
+              display: "flex",
+              backgroundImage: `radial-gradient(ellipse at 50% 50%, rgba(12,6,5,.78) 0%, rgba(12,6,5,.5) 70%), radial-gradient(ellipse at 50% 48%, ${tone} 0%, rgba(12,6,5,0) 64%)`,
+            }}
+          />
+        )}
         <div
           style={{
             position: "relative",

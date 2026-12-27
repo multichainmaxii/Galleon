@@ -3,7 +3,9 @@ import Link from "next/link";
 import { Copy } from "@/components/Copy";
 import { CountUp } from "@/components/CountUp";
 import { Notice } from "@/components/Notice";
-import { Doodles } from "@/components/Ornaments";
+import { Ink, Painting } from "@/components/Painting";
+import { Teller } from "@/components/Teller";
+import { vaultRemark } from "@/lib/teller";
 import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
 import { purseFromKnuts, purseInWords, STANDINGS, type Purse } from "@/lib/currency";
@@ -86,6 +88,9 @@ export default async function VaultPage({ params }: Props) {
       </header>
 
       <section className="card crested vault-hero" aria-label="Balance">
+        <div className="scene-art" aria-hidden="true">
+          <Painting name="chamber" still />
+        </div>
         <span className="aura" aria-hidden="true" />
         <dl className={`gsk${purse.galleons >= 10_000_000 ? " long" : ""}`} aria-label={purseInWords(purse)}>
           <div className="major">
@@ -109,9 +114,11 @@ export default async function VaultPage({ params }: Props) {
         </p>
       </section>
 
+      <Teller remark={vaultRemark(vault)} />
+
       <div className="duo">
         <section className="parchment standing" data-reveal aria-label="Standing">
-          <span className="d-key doodle-slot">{Doodles.key}</span>
+          <Ink name={`s-${standing.title.toLowerCase().replace(/[^a-z]+/g, "-")}`} className="standing-sketch" />
           <p className="kicker">Standing at the bank</p>
           <h2>{standing.title}</h2>
           <p>{standing.note}</p>

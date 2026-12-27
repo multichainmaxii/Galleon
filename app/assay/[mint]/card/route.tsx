@@ -42,5 +42,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ min
     </div>,
     `${assay.score} marks against, of 100`,
     tone.wash,
+    `v-${assay.verdict}`,
   );
 }
