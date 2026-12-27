@@ -221,26 +221,6 @@ select {
   filter: none;
 }
 
-.chip {
-  display: inline-flex;
-  padding: 0.1rem 0.75rem 0.15rem;
-  border: 1px solid var(--line);
-  background: rgba(8, 5, 4, 0.7);
-  font-style: normal;
-  font-family: var(--caps);
-  font-size: 1.02rem;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  color: var(--gold-2);
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-.chip:hover {
-  border-color: var(--line);
-  background: rgba(201, 151, 63, 0.12);
-}
-
 .pill {
   display: inline-flex;
   align-items: center;

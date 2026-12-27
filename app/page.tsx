@@ -102,7 +102,7 @@ export default async function Home() {
             <h2>
               One bank. <span className="gold-text">Two questions.</span>
             </h2>
-            <p>How much do I have, and is this thing real? Both answered from a public address, with nothing connected or signed.</p>
+            <p>How much do I have, and is this thing real? Both answered from nothing more than a public address.</p>
             <Flourish />
           </div>
 

@@ -1,16 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { SearchIcon } from "./Icons";
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
-const EXAMPLES = [
-  ["BONK", "/assay/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],
-  ["USDC", "/assay/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],
-];
 
 /** One box for both counters: paste a wallet or a token and the bank works out which it is. */
 export function Omnibox({ id: anchor }: { id?: string }) {
@@ -51,24 +45,17 @@ export function Omnibox({ id: anchor }: { id?: string }) {
           autoCorrect="off"
           spellCheck={false}
           aria-invalid={Boolean(error)}
-          aria-describedby={`${id}-note`}
+          aria-describedby={error ? `${id}-note` : undefined}
         />
         <button className="button" type="submit" disabled={pending}>
           {pending ? "Opening…" : "Open the vault"}
         </button>
       </div>
-      <p id={`${id}-note`} className={`omni-meta${error ? " bad" : ""}`} role={error ? "alert" : undefined}>
-        {error || (
-          <>
-            <span>No wallet connection. Try</span>
-            {EXAMPLES.map(([name, href]) => (
-              <Link key={name} className="chip" href={href}>
-                {name}
-              </Link>
-            ))}
-          </>
-        )}
-      </p>
+      {error && (
+        <p id={`${id}-note`} className="omni-meta bad" role="alert">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

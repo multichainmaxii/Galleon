@@ -5,7 +5,7 @@ A counting house and an assay office for Solana.
 - **The Counting House** (`/vault/<wallet>`) reads any wallet and draws up a statement of account in Galleons, Sickles and Knuts.
 - **The Assay Office** (`/assay/<mint>`) puts any token to eight tests and stamps it *goblin-minted*, *tarnished* or *leprechaun gold*.
 
-Neither needs a wallet connection. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
+Both work from a public address alone. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
 
 The hero is the inside of a vault, drawn with three.js (`components/vault-scene.ts`): columns of stacked coins lit by a lantern that follows the pointer. The coin faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a plain glow is shown instead.
 
