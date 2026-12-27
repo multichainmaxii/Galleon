@@ -10,17 +10,23 @@ export function VaultScene({ fallback }: { fallback: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let dispose: (() => void) | undefined;
-    import("./vault-scene")
-      .then(({ createVaultScene }) => (mount.current ? createVaultScene(mount.current, () => !cancelled && setReady(true)) : undefined))
-      .then((cleanup) => {
-        if (cancelled) cleanup?.();
-        else dispose = cleanup;
-      })
-      .catch(() => {
-        /* no WebGL: the still stays */
-      });
+    const start = () => {
+      import("./vault-scene")
+        .then(({ createVaultScene }) => (mount.current ? createVaultScene(mount.current, () => !cancelled && setReady(true)) : undefined))
+        .then((cleanup) => {
+          if (cancelled) cleanup?.();
+          else dispose = cleanup;
+        })
+        .catch(() => {
+          /* no WebGL: the still stays */
+        });
+    };
+    const idle = window.requestIdleCallback ?? ((cb: IdleRequestCallback) => window.setTimeout(() => cb({ didTimeout: true, timeRemaining: () => 0 }), 1));
+    const idleId = idle(start, { timeout: 1400 });
     return () => {
       cancelled = true;
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idleId);
+      else window.clearTimeout(idleId);
       dispose?.();
     };
   }, []);

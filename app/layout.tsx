@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/pirata-one/400.css";
-import "@fontsource/nothing-you-could-do/400.css";
-import "@fontsource/cormorant-garamond/500.css";
-import "@fontsource/cormorant-garamond/500-italic.css";
-import "@fontsource/cormorant-garamond/700.css";
+import "@fontsource/pirata-one/latin-400.css";
+import "@fontsource/nothing-you-could-do/latin-400.css";
+import "@fontsource/cormorant-garamond/latin-500.css";
+import "@fontsource/cormorant-garamond/latin-500-italic.css";
+import "@fontsource/cormorant-garamond/latin-700.css";
 import "./globals.css";
 import { CaBar, Footer, Nav } from "@/components/Chrome";
 import { Motion } from "@/components/Motion";
@@ -29,6 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        <link rel="preload" href="/art/chamber.webp" as="image" type="image/webp" />
         <InkDefs />
         <CaBar />
         <Nav rates={rates} />
