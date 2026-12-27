@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/im-fell-english/400.css";
-import "@fontsource/im-fell-english/400-italic.css";
-import "@fontsource/im-fell-english-sc/400.css";
-import "@fontsource-variable/eb-garamond/wght.css";
-import "@fontsource-variable/eb-garamond/wght-italic.css";
-import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource-variable/cinzel/index.css";
+import "@fontsource/instrument-serif/400-italic.css";
+import "@fontsource-variable/geist/index.css";
+import "@fontsource-variable/geist-mono/index.css";
 import "./globals.css";
-import { Footer, Masthead } from "@/components/Chrome";
+import { Footer, Nav } from "@/components/Chrome";
+import { Motion } from "@/components/Motion";
 import { getRates } from "@/lib/rates";
 import { siteUrl } from "@/lib/site";
 
@@ -14,21 +13,24 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: "Galleon — The Goblin Bank of Solana", template: "%s — Galleon" },
   description:
-    "A counting house and an assay office for Solana. See what your wallet is worth in Galleons, Sickles and Knuts, and test any coin for the marks of leprechaun gold.",
+    "Count your gold. Catch the fakes. See what any Solana wallet is worth in Galleons, Sickles and Knuts, and test any token for the marks of leprechaun gold.",
   openGraph: { siteName: "Galleon", type: "website" },
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#0a0e0c", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#05060a", colorScheme: "dark" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const rates = await getRates();
   return (
-    <html lang="en-GB">
+    <html lang="en-GB" suppressHydrationWarning>
       <body>
-        <Masthead rates={rates} />
+        {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
+        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        <Nav rates={rates} />
         <main>{children}</main>
         <Footer />
+        <Motion />
       </body>
     </html>
   );

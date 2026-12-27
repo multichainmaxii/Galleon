@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Copy } from "@/components/Copy";
+import { CountUp } from "@/components/CountUp";
+import { MarkIcons } from "@/components/Icons";
 import { Notice } from "@/components/Notice";
-import { ShareBar } from "@/components/ShareBar";
-import { Stamp } from "@/components/Stamp";
+import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
 import { getAssay } from "@/lib/assay";
-import { longDate, money, percent, price, quantity, roman, stampDate } from "@/lib/format";
+import { money, percent, price, quantity } from "@/lib/format";
 import { VERDICTS, type Mark } from "@/lib/scoring";
 
 type Props = { params: Promise<{ mint: string }> };
@@ -15,10 +16,10 @@ const MARKS: Record<Mark, string> = { sound: "Sound", caution: "Caution", fault:
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { mint } = await params;
   const result = await getAssay(mint);
-  if (!result.ok) return { title: "Certificate of assay", robots: { index: false } };
+  if (!result.ok) return { title: "The Assay Office", robots: { index: false } };
   const { assay } = result;
   const verdict = VERDICTS[assay.verdict];
-  const description = `${assay.name} (${assay.symbol}) assayed: ${verdict.stamp}. ${verdict.line} ${assay.score} risk marks of 100.`;
+  const description = `${assay.name} (${assay.symbol}) assayed: ${verdict.stamp}. ${verdict.line} ${assay.score} marks against, of 100.`;
   return {
     title: `${assay.symbol}: ${verdict.stamp}`,
     description,
@@ -41,12 +42,7 @@ export default async function AssayPage({ params }: Props) {
         );
       case "is-wallet":
         return (
-          <Notice
-            eyebrow="Wrong counter"
-            title="That is a customer, not a coin."
-            address={mint}
-            action={{ href: `/vault/${mint}`, label: "Take it to the Counting House" }}
-          >
+          <Notice eyebrow="Wrong counter" title="That is a customer, not a coin." address={mint} action={{ href: `/vault/${mint}`, label: "Take it to the Counting House" }}>
             This address is a wallet. The clerks next door will draw up its statement.
           </Notice>
         );
@@ -59,8 +55,7 @@ export default async function AssayPage({ params }: Props) {
       case "not-a-mint":
         return (
           <Notice eyebrow="Not a coin" title="This is not a token's mint." address={mint}>
-            Something lives at this address, but it is not a token. Look for the mint address, often labelled
-            &ldquo;CA&rdquo;.
+            Something lives at this address, but it is not a token. Look for the mint address, often labelled &ldquo;CA&rdquo;.
           </Notice>
         );
       case "rate-limited":
@@ -81,179 +76,149 @@ export default async function AssayPage({ params }: Props) {
   const { assay } = result;
   const verdict = VERDICTS[assay.verdict];
   const holders = assay.holders?.slice().sort((a, b) => b.percent - a.percent).slice(0, 10);
+  const widest = holders?.[0]?.percent || 1;
+  const showSymbol = assay.symbol !== "—" && assay.symbol.toLowerCase() !== assay.name.toLowerCase();
 
   return (
-    <div className="wrap page">
-      <article className="sheet">
-        <header className="sheet-head">
-          <p className="caps">Galleon · The Assay Office</p>
-          <h1>Certificate of Assay</h1>
-          <div className="sheet-meta">
-            <span>Assayed {longDate(assay.assayedAt)}</span>
-            <span>{assay.programme === "token-2022" ? "Newer pattern (Token-2022)" : "Standard pattern"}</span>
-          </div>
-        </header>
-
-        <section className="subject">
-          <div className="subject-id">
-            {assay.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={assay.image} alt="" referrerPolicy="no-referrer" />
-            ) : (
-              <span className="blank" aria-hidden="true">
-                {assay.symbol.slice(0, 1)}
-              </span>
-            )}
-            <div>
-              <h2>{assay.name}</h2>
-              {assay.symbol.toLowerCase() !== assay.name.toLowerCase() && <span className="caps dim">{assay.symbol}</span>}
-              <a className="mono" href={`https://solscan.io/token/${assay.mint}`} target="_blank" rel="noreferrer">
-                {assay.mint}
-              </a>
-            </div>
-          </div>
-          <Stamp verdict={assay.verdict} date={stampDate(assay.assayedAt)} />
-        </section>
-
-        <section className="finding">
+    <div className="wrap result">
+      <header className="result-top">
+        <div className="subject">
+          {assay.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="token-img" src={assay.image} alt="" referrerPolicy="no-referrer" />
+          ) : (
+            <span className="token-img" aria-hidden="true">
+              {assay.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
           <div>
-            <h3>{verdict.line}</h3>
-            <p>{verdict.detail}</p>
-            {assay.untested > 0 && (
-              <p className="dim">
-                <em>
-                  {assay.untested} of the eight tests could not be run, so this certificate is incomplete. Read it as
-                  the least that is wrong, not the most.
-                </em>
+            <h1>{assay.name}</h1>
+            <span className="sym">
+              {showSymbol && `$${assay.symbol} · `}
+              {assay.programme === "token-2022" ? "Token-2022" : "SPL token"}
+            </span>
+          </div>
+        </div>
+        <Copy value={assay.mint} label={shorten(assay.mint, 5)} />
+      </header>
+
+      <section className={`card verdict ${assay.verdict}`} aria-label="Verdict">
+        <span className="aura" aria-hidden="true" />
+        <div>
+          <p className="kicker">The Assay Office finds</p>
+          <p className="verdict-word">{verdict.stamp}</p>
+          <p className="verdict-line">{verdict.line}</p>
+          <p className="verdict-detail">{verdict.detail}</p>
+          {assay.untested > 0 && (
+            <p className="incomplete">
+              {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
+            </p>
+          )}
+        </div>
+        <div className="gauge" role="img" aria-label={`${assay.score} marks against, out of 100`} style={{ "--score": assay.score } as React.CSSProperties}>
+          <svg viewBox="0 0 120 120">
+            <circle className="track" cx="60" cy="60" r="54" />
+            <circle className="value" cx="60" cy="60" r="54" pathLength="100" />
+          </svg>
+          <div>
+            <b>
+              <CountUp value={assay.score} duration={1500} />
+            </b>
+            <span>marks against / 100</span>
+          </div>
+        </div>
+      </section>
+
+      <ol className="checks" aria-label="The eight tests">
+        {assay.tests.map((test, i) => (
+          <li key={test.id} className={`card check ${test.mark}`} data-reveal style={{ "--i": i % 2 } as React.CSSProperties}>
+            <span className="status">{MarkIcons[test.mark]}</span>
+            <div className="check-head">
+              <h3>{test.title}</h3>
+              <span>{MARKS[test.mark]}</span>
+            </div>
+            <p className="finding">{test.finding}</p>
+            <p className="meaning">{test.meaning}</p>
+          </li>
+        ))}
+      </ol>
+
+      <dl className="tiles" data-reveal>
+        <div className="card tile">
+          <dt>Price</dt>
+          <dd>{assay.market ? price(assay.market.priceUsd) : "—"}</dd>
+        </div>
+        <div className="card tile">
+          <dt>In the pools</dt>
+          <dd>{assay.market ? money(assay.market.liquidityUsd) : "—"}</dd>
+        </div>
+        <div className="card tile">
+          <dt>Market cap</dt>
+          <dd>{assay.market?.marketCapUsd ? money(assay.market.marketCapUsd) : "—"}</dd>
+        </div>
+        <div className="card tile">
+          <dt>Volume, 24h</dt>
+          <dd>{assay.market ? money(assay.market.volume24hUsd) : "—"}</dd>
+        </div>
+        <div className="card tile">
+          <dt>Supply</dt>
+          <dd>{quantity(assay.supply)}</dd>
+        </div>
+      </dl>
+
+      <div className="duo">
+        {holders && holders.length > 0 && (
+          <section className="card" data-reveal aria-label="Largest holders">
+            <div className="list-head">
+              <h2>Largest holders</h2>
+              <span>share of supply</span>
+            </div>
+            <ol className="rows holders">
+              {holders.map((h, i) => (
+                <li key={h.account}>
+                  <span className="rank">{String(i + 1).padStart(2, "0")}</span>
+                  <div className="name">
+                    <a className="cover" href={`https://solscan.io/account/${h.owner ?? h.account}`} target="_blank" rel="noreferrer">
+                      <b>{shorten(h.owner ?? h.account, 5)}</b>
+                    </a>
+                    <span className={h.programme ? "programme" : undefined}>{h.label ?? (h.programme ? "Pool, curve or locker" : "Purse")}</span>
+                  </div>
+                  <div className="worth">
+                    <b>{percent(h.percent)}</b>
+                  </div>
+                  <span className="bar" style={{ "--at": `${Math.max(1, (h.percent / widest) * 100)}%` } as React.CSSProperties}>
+                    <i />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        <section className="card share" data-reveal style={{ "--i": 1 } as React.CSSProperties} aria-label="Share">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/assay/${assay.mint}/card`} alt="Share card for this assay" loading="lazy" />
+          <ShareActions
+            text={`${showSymbol ? `$${assay.symbol}` : assay.name} assayed at the goblin bank: ${verdict.stamp.toUpperCase()}. ${assay.score} marks against, of 100.`}
+            path={`/assay/${assay.mint}`}
+            card={`/assay/${assay.mint}/card`}
+          />
+          <div className="footnotes">
+            <p>
+              Construction read directly from Solana. Market figures from DexScreener
+              {assay.facts.lpLockedPct !== undefined && "; lock record from RugCheck"}
+              {assay.holdersSource === "rugcheck" && "; holders from RugCheck"}.
+            </p>
+            <p>An assay reads the chain at the moment of asking. It cannot see intent, and it is not advice to buy or sell.</p>
+            {assay.market?.url && (
+              <p>
+                <a href={assay.market.url} target="_blank" rel="noreferrer" style={{ color: "var(--gold-2)" }}>
+                  See its market on DexScreener →
+                </a>
               </p>
             )}
           </div>
-          <div className="scale" role="img" aria-label={`${assay.score} risk marks out of 100`}>
-            <div className="scale-head">
-              <span className="caps">Marks against</span>
-              <span>
-                <b>{assay.score}</b> of 100
-              </span>
-            </div>
-            <div className="scale-bar" style={{ "--at": `${assay.score}%` } as React.CSSProperties}>
-              <i />
-            </div>
-            <div className="scale-legend" aria-hidden="true">
-              <span>Goblin-minted</span>
-              <span>Tarnished</span>
-              <span>Leprechaun gold</span>
-            </div>
-          </div>
         </section>
-
-        <ol className="tests">
-          {assay.tests.map((test, i) => (
-            <li key={test.id}>
-              <span className="n">{roman(i + 1)}.</span>
-              <div>
-                <h4>{test.title}</h4>
-                <span className="q">{test.question}</span>
-              </div>
-              <div className="f">
-                <b>{test.finding}.</b>
-                <p>{test.meaning}</p>
-              </div>
-              <span className={`mark ${test.mark}`}>{MARKS[test.mark]}</span>
-            </li>
-          ))}
-        </ol>
-
-        <dl className="facts">
-          <div>
-            <dt>Price</dt>
-            <dd>{assay.market ? price(assay.market.priceUsd) : "—"}</dd>
-          </div>
-          <div>
-            <dt>In the pools</dt>
-            <dd>{assay.market ? money(assay.market.liquidityUsd) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Stated worth</dt>
-            <dd>{assay.market?.marketCapUsd ? money(assay.market.marketCapUsd) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Traded, 24 hrs</dt>
-            <dd>{assay.market ? money(assay.market.volume24hUsd) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Coin struck</dt>
-            <dd>{quantity(assay.supply)}</dd>
-          </div>
-        </dl>
-
-        {holders && holders.length > 0 && (
-          <>
-            <h3 className="sub-head">Register of the largest holders</h3>
-            <table className="ledger">
-              <thead>
-                <tr>
-                  <th scope="col">№</th>
-                  <th scope="col">Holder</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col" className="num">
-                    Share
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {holders.map((h, i) => (
-                  <tr key={h.account}>
-                    <td className="num" style={{ textAlign: "left" }}>
-                      {i + 1}
-                    </td>
-                    <td>
-                      <a
-                        className="mono"
-                        href={`https://solscan.io/account/${h.owner ?? h.account}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={h.owner ?? h.account}
-                      >
-                        {shorten(h.owner ?? h.account, 5)}
-                      </a>
-                    </td>
-                    <td>{h.label ?? (h.programme ? <em>Pool, curve or locker</em> : "Purse")}</td>
-                    <td className="num">{percent(h.percent)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-
-        <div className="notes">
-          <p>
-            Construction read directly from Solana. Market figures from DexScreener
-            {assay.facts.lpLockedPct !== undefined && "; lock record from RugCheck"}
-            {assay.holdersSource === "rugcheck" && "; register of holders from RugCheck"}.
-          </p>
-          <p>
-            An assay reads what is on the chain at the moment of asking. It cannot see intent, and it is not advice to
-            buy or to sell.
-          </p>
-        </div>
-
-        <ShareBar
-          text={`${assay.symbol === "—" ? assay.name : `$${assay.symbol}`} assayed at the goblin bank: ${verdict.stamp.toUpperCase()}. ${assay.score} marks against, of 100.`}
-          path={`/assay/${assay.mint}`}
-          card={`/assay/${assay.mint}/card`}
-        />
-      </article>
-
-      <div className="afterword">
-        {assay.market?.url ? (
-          <a href={assay.market.url} target="_blank" rel="noreferrer">
-            See its market on DexScreener
-          </a>
-        ) : (
-          <span />
-        )}
-        <Link href="/#assay-office">Assay another coin</Link>
       </div>
     </div>
   );

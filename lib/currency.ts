@@ -40,16 +40,31 @@ export function gbpFromKnuts(knuts: number): number {
   return (knuts / KNUTS_PER_GALLEON) * GBP_PER_GALLEON;
 }
 
-export type Standing = { title: string; note: string };
+export type Standing = {
+  title: string;
+  note: string;
+  /** Galleons needed to hold this standing. */
+  from: number;
+  /** The standing above, if there is one. */
+  next?: { title: string; from: number };
+};
+
+/** The ladder of standings at the bank, lowest first. */
+export const STANDINGS: { title: string; note: string; from: number }[] = [
+  { title: "Empty Purse", from: 0, note: "The goblins have counted twice. It did not take long." },
+  { title: "Counter Customer", from: 1, note: "Served at the front desk, between larger matters." },
+  { title: "Passbook Holder", from: 100, note: "An account in good order." },
+  { title: "Strongbox Holder", from: 1_000, note: "A door of one's own, and a key to match." },
+  { title: "Deep Vault", from: 10_000, note: "A long cart ride down. The clerks know the name." },
+  { title: "Dragon-Guarded", from: 100_000, note: "Kept on the lowest level, behind something with teeth." },
+];
 
 /** A customer's standing at the bank, by Galleons held. */
 export function standingFor(galleons: number): Standing {
-  if (galleons >= 100_000) return { title: "Dragon-Guarded", note: "Kept on the lowest level, behind something with teeth." };
-  if (galleons >= 10_000) return { title: "Deep Vault", note: "A long cart ride down. The clerks know the name." };
-  if (galleons >= 1_000) return { title: "Strongbox Holder", note: "A door of one's own, and a key to match." };
-  if (galleons >= 100) return { title: "Passbook Holder", note: "An account in good order." };
-  if (galleons >= 1) return { title: "Counter Customer", note: "Served at the front desk, between larger matters." };
-  return { title: "Empty Purse", note: "The goblins have counted twice. It did not take long." };
+  let index = 0;
+  for (let i = 0; i < STANDINGS.length; i++) if (galleons >= STANDINGS[i].from) index = i;
+  const next = STANDINGS[index + 1];
+  return { ...STANDINGS[index], next: next && { title: next.title, from: next.from } };
 }
 
 /** e.g. "1,204 Galleons, 11 Sickles and 3 Knuts" */

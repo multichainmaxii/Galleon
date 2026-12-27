@@ -22,6 +22,7 @@ export type Holding = {
   mint: string;
   symbol: string;
   name?: string;
+  image?: string;
   quantity: number;
   usd: number;
   purse: Purse;
@@ -109,8 +110,8 @@ async function load(address: string): Promise<VaultResult> {
 
   const holdings: Holding[] = [];
   let unpriced = 0;
-  const add = (mint: string, symbol: string, name: string | undefined, quantity: number, usd: number, capped = false) => {
-    holdings.push({ mint, symbol, name, quantity, usd, purse: purseFromGbp(usd * rates.gbpPerUsd), capped: capped || undefined });
+  const add = (mint: string, symbol: string, name: string | undefined, quantity: number, usd: number, capped = false, image?: string) => {
+    holdings.push({ mint, symbol, name, image, quantity, usd, purse: purseFromGbp(usd * rates.gbpPerUsd), capped: capped || undefined });
   };
 
   const sol = lamports / 1e9 + (balances.get(WRAPPED_SOL) ?? 0);
@@ -132,7 +133,7 @@ async function load(address: string): Promise<VaultResult> {
     // market could pay; an established market is taken at its price.
     const face = quantity * market.priceUsd;
     const usd = market.liquidityUsd >= DEEP_LIQUIDITY_USD ? face : Math.min(face, market.liquidityUsd);
-    add(mint, market.symbol ?? "—", market.name, quantity, usd, usd < face);
+    add(mint, market.symbol ?? "—", market.name, quantity, usd, usd < face, market.image);
   }
 
   holdings.sort((a, b) => b.usd - a.usd);

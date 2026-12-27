@@ -1,6 +1,9 @@
 /** A small in-memory memo so a page and its share card do not both query the chain. */
 type Entry = { at: number; value: Promise<unknown> };
-const store = new Map<string, Entry>();
+// Pages and route handlers are bundled apart, so the store hangs off the
+// process rather than this module: one lookup then serves both.
+const shared = globalThis as typeof globalThis & { __galleonCache?: Map<string, Entry> };
+const store = (shared.__galleonCache ??= new Map<string, Entry>());
 
 export function remember<T>(
   key: string,

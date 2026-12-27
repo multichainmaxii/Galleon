@@ -15,11 +15,11 @@ export function Notice({
 }) {
   return (
     <div className="wrap notice">
-      <p className="caps gold">{eyebrow}</p>
+      <p className="kicker">{eyebrow}</p>
       <h1>{title}</h1>
       <p>{children}</p>
       {address && <p className="mono">{address}</p>}
-      <div className="actions">
+      <div className="notice-actions">
         {action && (
           <Link className="button" href={action.href}>
             {action.label}

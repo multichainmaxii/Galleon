@@ -5,7 +5,9 @@ A counting house and an assay office for Solana.
 - **The Counting House** (`/vault/<wallet>`) reads any wallet and draws up a statement of account in Galleons, Sickles and Knuts.
 - **The Assay Office** (`/assay/<mint>`) puts any token to eight tests and stamps it *goblin-minted*, *tarnished* or *leprechaun gold*.
 
-Neither needs a wallet connection. Both produce a share card at `…/card` that is also used as the link preview.
+Neither needs a wallet connection. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
+
+The hero is a 3D coin drawn with three.js (`components/coin-scene.ts`). Its faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a still coin is shown instead.
 
 ## Running it
 
@@ -23,6 +25,7 @@ npm run typecheck
 | --- | --- |
 | `SOLANA_RPC_URL` | Solana RPC endpoint, used server-side only. Defaults to the public endpoint, which rate-limits the holder lookup and often refuses requests from cloud hosts. Use a keyed endpoint in production. |
 | `NEXT_PUBLIC_SITE_URL` | Public address of the site, so share-card links resolve. On Vercel the production domain is used if this is unset. |
+| `NEXT_PUBLIC_X_URL`, `NEXT_PUBLIC_TELEGRAM_URL` | Optional community links, shown in the footer when set. |
 
 ## How the money works
 
@@ -51,7 +54,7 @@ Authority tests weigh less for coin that has traded for over a year with more th
 
 ```
 app/            pages, share-card routes, stylesheet
-components/     coin, engraving, stamp, forms
+components/     3D coin scene, search box, converter, motion
 lib/            currency, addresses, RPC, market data, vault, assay, scoring
 assets/fonts/   font files for share cards (SIL Open Font License)
 ```

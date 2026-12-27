@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Copy } from "@/components/Copy";
+import { CountUp } from "@/components/CountUp";
 import { Notice } from "@/components/Notice";
-import { Purse } from "@/components/Purse";
-import { ShareBar } from "@/components/ShareBar";
+import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
-import { purseFromKnuts, purseInWords } from "@/lib/currency";
-import { longDate, money, quantity } from "@/lib/format";
+import { purseFromKnuts, purseInWords, STANDINGS, type Purse } from "@/lib/currency";
+import { money, quantity } from "@/lib/format";
 import { getVault } from "@/lib/vault";
 
 type Props = { params: Promise<{ address: string }> };
 
 const SHOWN = 12;
+const gsk = (p: Purse) => `${p.galleons.toLocaleString("en-GB")} G · ${p.sickles} S · ${p.knuts} K`;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { address } = await params;
   const result = await getVault(address);
-  if (!result.ok) return { title: "Statement of account", robots: { index: false } };
+  if (!result.ok) return { title: "The Counting House", robots: { index: false } };
   const { vault } = result;
   const description = `${purseInWords(vault.purse)}. Standing: ${vault.standing.title}.`;
   return {
@@ -40,12 +42,7 @@ export default async function VaultPage({ params }: Props) {
         );
       case "is-mint":
         return (
-          <Notice
-            eyebrow="Wrong counter"
-            title="That is a coin, not a customer."
-            address={address}
-            action={{ href: `/assay/${address}`, label: "Take it to the Assay Office" }}
-          >
+          <Notice eyebrow="Wrong counter" title="That is a coin, not a customer." address={address} action={{ href: `/assay/${address}`, label: "Take it to the Assay Office" }}>
             This address belongs to a token rather than a wallet. The assayer will see to it.
           </Notice>
         );
@@ -71,139 +68,162 @@ export default async function VaultPage({ params }: Props) {
   }
 
   const { vault } = result;
+  const { purse, standing } = vault;
   const shown = vault.holdings.slice(0, SHOWN);
   const rest = vault.holdings.slice(SHOWN);
-  const restKnuts = rest.reduce((sum, h) => sum + h.purse.totalKnuts, 0);
-  const restPurse = purseFromKnuts(restKnuts);
-  const capped = vault.holdings.filter((h) => h.capped).length;
+  const restUsd = rest.reduce((sum, h) => sum + h.usd, 0);
+  const restPurse = purseFromKnuts(rest.reduce((sum, h) => sum + h.purse.totalKnuts, 0));
+  const capped = vault.holdings.some((h) => h.capped);
+  const share = (usd: number) => `${vault.totalUsd > 0 ? Math.max(0.5, (usd / vault.totalUsd) * 100) : 0}%`;
+  const progress = standing.next ? Math.min(100, Math.max(2, ((purse.galleons - standing.from) / (standing.next.from - standing.from)) * 100)) : 100;
 
   return (
-    <div className="wrap page">
-      <article className="sheet">
-        <header className="sheet-head">
-          <p className="caps">Galleon · The Counting House</p>
-          <h1>Statement of Account</h1>
-          <div className="sheet-meta">
-            <span>
-              Vault № <b>{vault.vaultNumber.toLocaleString("en-GB")}</b>
-            </span>
-            <span>
-              Holder{" "}
-              <a className="mono" href={`https://solscan.io/account/${vault.address}`} target="_blank" rel="noreferrer" title={vault.address}>
-                {shorten(vault.address, 5)}
-              </a>
-            </span>
-            <span>Drawn up {longDate(vault.rates.asOf)}</span>
+    <div className="wrap result">
+      <header className="result-top">
+        <p className="kicker">The Counting House · Vault № {vault.vaultNumber.toLocaleString("en-GB")}</p>
+        <Copy value={vault.address} label={shorten(vault.address, 5)} />
+      </header>
+
+      <section className="card vault-hero" aria-label="Balance">
+        <span className="aura" aria-hidden="true" />
+        <dl className={`gsk${purse.galleons >= 10_000_000 ? " long" : ""}`} aria-label={purseInWords(purse)}>
+          <div className="major">
+            <dt>Galleons</dt>
+            <dd>
+              <CountUp value={purse.galleons} />
+            </dd>
           </div>
-        </header>
+          <div className="minor">
+            <dt>Sickles</dt>
+            <dd>{purse.sickles}</dd>
+          </div>
+          <div className="minor">
+            <dt>Knuts</dt>
+            <dd>{purse.knuts}</dd>
+          </div>
+        </dl>
+        <p className="sub">
+          <b>{money(vault.totalUsd)}</b> or <b>{money(vault.totalGbp, "£")}</b> in ordinary money, at{" "}
+          {vault.rates.galleonsPerSol.toFixed(2)} Galleons to the SOL.
+        </p>
+      </section>
 
-        <section className="balance" aria-label="Balance">
-          <Purse value={vault.purse} />
-          <p className="balance-sub">
-            Being {money(vault.totalUsd)} or {money(vault.totalGbp, "£")} in ordinary money, at{" "}
-            {vault.rates.galleonsPerSol.toFixed(2)} Galleons to the SOL.
-          </p>
-        </section>
-
-        <section className="standing" aria-label="Standing">
-          <span className="caps dim">Standing at the bank</span>
-          <strong>{vault.standing.title}</strong>
-          <span>{vault.standing.note}</span>
-        </section>
-
-        {vault.holdings.length > 0 ? (
-          <table className="ledger">
-            <caption className="caps">Contents of the vault</caption>
-            <thead>
-              <tr>
-                <th scope="col">Holding</th>
-                <th scope="col" className="num qty">
-                  Quantity
-                </th>
-                <th scope="col" className="num coin-col g">
-                  G
-                </th>
-                <th scope="col" className="num coin-col">
-                  S
-                </th>
-                <th scope="col" className="num coin-col">
-                  K
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((h) => (
-                <tr key={h.mint}>
-                  <td className="asset">
-                    {h.symbol === "SOL" ? (
-                      <b>SOL</b>
-                    ) : (
-                      <Link href={`/assay/${h.mint}`} title="Assay this coin">
-                        <b>{h.symbol}</b>
-                      </Link>
-                    )}
-                    {h.name && h.name !== h.symbol && <span> · {h.name}</span>}
-                    {h.capped && <span> *</span>}
-                  </td>
-                  <td className="num qty">{quantity(h.quantity)}</td>
-                  <td className="num coin-col g">{h.purse.galleons.toLocaleString("en-GB")}</td>
-                  <td className="num coin-col">{h.purse.sickles}</td>
-                  <td className="num coin-col">{h.purse.knuts}</td>
-                </tr>
-              ))}
-              {rest.length > 0 && (
-                <tr>
-                  <td className="asset">
-                    <em>
-                      {rest.length} smaller holding{rest.length === 1 ? "" : "s"}
-                    </em>
-                  </td>
-                  <td className="num qty">—</td>
-                  <td className="num coin-col g">{restPurse.galleons.toLocaleString("en-GB")}</td>
-                  <td className="num coin-col">{restPurse.sickles}</td>
-                  <td className="num coin-col">{restPurse.knuts}</td>
-                </tr>
+      <div className="duo">
+        <section className="card standing" data-reveal aria-label="Standing">
+          <p className="kicker">Standing at the bank</p>
+          <h2 className="gold-text">{standing.title}</h2>
+          <p>{standing.note}</p>
+          <ul className="ladder mine" aria-label="The ladder of standings">
+            {STANDINGS.map((s) => (
+              <li key={s.title} className={s.title === standing.title ? "current" : purse.galleons >= s.from ? "held" : undefined}>
+                {s.title}
+              </li>
+            ))}
+          </ul>
+          <div className="progress">
+            <div className="progress-bar" style={{ "--at": `${progress}%` } as React.CSSProperties}>
+              <i />
+            </div>
+            <div className="progress-row">
+              {standing.next ? (
+                <>
+                  <span>
+                    {(standing.next.from - purse.galleons).toLocaleString("en-GB")} Galleons to {standing.next.title}
+                  </span>
+                  <span className="mono">{standing.next.from.toLocaleString("en-GB")} G</span>
+                </>
+              ) : (
+                <span>The lowest level. There is nowhere deeper to go.</span>
               )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Carried forward</td>
-                <td className="qty" />
-                <td className="num coin-col g">{vault.purse.galleons.toLocaleString("en-GB")}</td>
-                <td className="num coin-col">{vault.purse.sickles}</td>
-                <td className="num coin-col">{vault.purse.knuts}</td>
-              </tr>
-            </tfoot>
-          </table>
-        ) : (
-          <p className="notes">The vault was opened and found empty.</p>
-        )}
+            </div>
+          </div>
+        </section>
 
-        <div className="notes">
+        <section className="card share" data-reveal style={{ "--i": 1 } as React.CSSProperties} aria-label="Share">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/vault/${vault.address}/card`} alt="Share card for this vault" loading="lazy" />
+          <ShareActions
+            text={`My vault at the goblin bank holds ${purseInWords(purse)}. Standing: ${standing.title}.`}
+            path={`/vault/${vault.address}`}
+            card={`/vault/${vault.address}/card`}
+          />
+        </section>
+      </div>
+
+      <section className="card" data-reveal aria-label="Holdings">
+        <div className="list-head">
+          <h2>Contents of the vault</h2>
+          <span>Tap a coin to assay it</span>
+        </div>
+        {vault.holdings.length > 0 ? (
+          <ul className="rows">
+            {shown.map((h) => (
+              <li key={h.mint}>
+                {h.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="token-img" src={h.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                ) : (
+                  <span className="token-img" aria-hidden="true">
+                    {h.symbol === "SOL" ? "◎" : h.symbol.replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "?"}
+                  </span>
+                )}
+                <div className="name">
+                  {h.symbol === "SOL" ? (
+                    <b>SOL</b>
+                  ) : (
+                    <Link className="cover" href={`/assay/${h.mint}`}>
+                      <b>
+                        {h.symbol}
+                        {h.capped && " *"}
+                      </b>
+                    </Link>
+                  )}
+                  <span>
+                    {quantity(h.quantity)}
+                    {h.name && h.name !== h.symbol ? ` · ${h.name}` : ""}
+                  </span>
+                </div>
+                <div className="worth">
+                  <b>{gsk(h.purse)}</b>
+                  <span>{money(h.usd)}</span>
+                </div>
+                <span className="bar" style={{ "--at": share(h.usd) } as React.CSSProperties}>
+                  <i />
+                </span>
+              </li>
+            ))}
+            {rest.length > 0 && (
+              <li>
+                <span className="token-img" aria-hidden="true">
+                  +
+                </span>
+                <div className="name">
+                  <b>
+                    {rest.length} smaller holding{rest.length === 1 ? "" : "s"}
+                  </b>
+                </div>
+                <div className="worth">
+                  <b>{gsk(restPurse)}</b>
+                  <span>{money(restUsd)}</span>
+                </div>
+              </li>
+            )}
+          </ul>
+        ) : (
+          <p>The vault was opened and found empty.</p>
+        )}
+        <div className="footnotes">
           {vault.unpriced > 0 && (
             <p>
-              {vault.unpriced} other token{vault.unpriced === 1 ? " is" : "s are"} held but not counted, there being no
-              market deep enough to price {vault.unpriced === 1 ? "it" : "them"} honestly.
+              {vault.unpriced} other token{vault.unpriced === 1 ? " is" : "s are"} held but not counted: no market deep
+              enough to price {vault.unpriced === 1 ? "it" : "them"} honestly.
             </p>
           )}
-          {capped > 0 && (
-            <p>* Marked down to what its thin market could actually pay; the holding is larger than its pools.</p>
-          )}
-          {vault.skipped > 0 && <p>{vault.skipped} further tokens were beyond the day&rsquo;s counting and left out.</p>}
+          {capped && <p>* Marked down to what its thin market could actually pay.</p>}
+          {vault.skipped > 0 && <p>{vault.skipped} further tokens were beyond the day&rsquo;s counting.</p>}
           <p>Collectibles, staked positions and anything lent out are not included.</p>
         </div>
-
-        <ShareBar
-          text={`My vault at the goblin bank holds ${purseInWords(vault.purse)}. Standing: ${vault.standing.title}.`}
-          path={`/vault/${vault.address}`}
-          card={`/vault/${vault.address}/card`}
-        />
-      </article>
-
-      <div className="afterword">
-        <span>Tap any holding to have it assayed.</span>
-        <Link href="/#counting-house">Draw up another statement</Link>
-      </div>
+      </section>
     </div>
   );
 }

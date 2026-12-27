@@ -1,14 +1,12 @@
-import { card, cardStyles } from "@/lib/card";
+import { card, INK } from "@/lib/card";
 import { shorten } from "@/lib/address";
 import { getVault } from "@/lib/vault";
 
-const { GOLD } = cardStyles;
-
-function Column({ label, value, size }: { label: string; value: string; size: number }) {
+function Column({ label, value, size, colour }: { label: string; value: string; size: number; colour: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "0 34px" }}>
-      <div style={{ display: "flex", fontFamily: "Caps", fontSize: 24, letterSpacing: 5, color: GOLD }}>{label}</div>
-      <div style={{ display: "flex", fontFamily: "Garamond", fontSize: size, lineHeight: 1.05, letterSpacing: -2 }}>{value}</div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "0 30px" }}>
+      <div style={{ display: "flex", fontFamily: "Cinzel", fontWeight: 700, fontSize: size, lineHeight: 1, color: colour }}>{value}</div>
+      <div style={{ display: "flex", marginTop: 14, fontSize: 19, letterSpacing: 6, color: INK.muted, textTransform: "uppercase" }}>{label}</div>
     </div>
   );
 }
@@ -19,22 +17,20 @@ export async function GET(_request: Request, { params }: { params: Promise<{ add
   if (!result.ok) return new Response("No statement could be drawn up for this address.", { status: 404 });
   const { vault } = result;
   const galleons = vault.purse.galleons.toLocaleString("en-GB");
-  const size = galleons.length > 9 ? 110 : galleons.length > 6 ? 140 : 170;
+  const size = galleons.length > 9 ? 112 : galleons.length > 6 ? 150 : 190;
 
   return card(
-    "Statement of Account",
+    `Vault No. ${vault.vaultNumber}`,
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       <div style={{ display: "flex", alignItems: "flex-end" }}>
-        <Column label="Galleons" value={galleons} size={size} />
-        <div style={{ display: "flex", width: 1, height: size * 0.7, background: "rgba(200,162,76,.5)" }} />
-        <Column label="Sickles" value={String(vault.purse.sickles)} size={size * 0.62} />
-        <div style={{ display: "flex", width: 1, height: size * 0.7, background: "rgba(200,162,76,.5)" }} />
-        <Column label="Knuts" value={String(vault.purse.knuts)} size={size * 0.62} />
+        <Column label="Galleons" value={galleons} size={size} colour={INK.gold} />
+        <Column label="Sickles" value={String(vault.purse.sickles)} size={size * 0.52} colour={INK.text} />
+        <Column label="Knuts" value={String(vault.purse.knuts)} size={size * 0.52} colour={INK.text} />
       </div>
-      <div style={{ display: "flex", marginTop: 26, fontFamily: "Fell", fontStyle: "italic", fontSize: 40, color: "#ecd791" }}>
+      <div style={{ display: "flex", marginTop: 34, fontFamily: "Serif", fontStyle: "italic", fontSize: 46, color: INK.text }}>
         Standing: {vault.standing.title}
       </div>
     </div>,
-    `Vault No. ${vault.vaultNumber} · ${shorten(vault.address)} · The Goblin Bank of Solana`,
+    shorten(vault.address),
   );
 }

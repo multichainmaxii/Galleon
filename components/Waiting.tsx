@@ -2,8 +2,8 @@ import { Coin } from "./Coin";
 
 export function Waiting({ children }: { children: React.ReactNode }) {
   return (
-    <div className="wrap waiting" role="status">
-      <Coin plain />
+    <div className="waiting" role="status">
+      <Coin />
       <p>{children}</p>
     </div>
   );
