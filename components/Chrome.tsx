@@ -17,7 +17,6 @@ export function CaBar() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4h4.2l4.1 5.7L16.8 4H20l-6.3 7.4L20.2 20H16l-4.4-6.1L7.2 20H4l6.6-7.8z" />
         </svg>
-        X
       </a>
     </div>
   );

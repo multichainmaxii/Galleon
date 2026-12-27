@@ -534,8 +534,10 @@ select {
   justify-content: center;
   padding: 0.22rem 0.7rem;
   color: var(--gold-2);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 0.92rem;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   line-height: 1.3;
   word-break: break-all;
   text-align: center;
@@ -557,15 +559,13 @@ select {
 .ca-bar-x {
   display: inline-flex;
   align-items: center;
-  gap: 0.28rem;
+  justify-content: center;
   color: var(--muted);
-  font-size: 0.92rem;
-  letter-spacing: 0.08em;
   transition: color 0.2s;
 }
 .ca-bar-x svg {
-  width: 0.85rem;
-  height: 0.85rem;
+  width: 0.95rem;
+  height: 0.95rem;
   fill: currentColor;
 }
 .ca-bar-x:hover {
@@ -2524,8 +2524,7 @@ select {
     letter-spacing: 0.01em;
     padding: 0.35rem 0.55rem;
   }
-  .ca-bar-pump,
-  .ca-bar-x {
+  .ca-bar-pump {
     font-size: 0.85rem;
   }
   .omnibox {
