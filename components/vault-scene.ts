@@ -5,15 +5,16 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
 /**
- * The hero scene: one struck-gold Galleon, lit like a film prop, with lesser
- * coins and gold dust adrift behind it. Everything on the coin's faces is drawn
- * to a canvas as a height field and turned into relief, so there are no assets.
+ * The hero scene: the inside of a vault. Columns of stacked Galleons rise out
+ * of the dark on either side, and a lantern, carried by the pointer, picks
+ * them out coin by coin. Every surface is drawn to a canvas as a height field
+ * and turned into relief, so there are no image or model assets.
  */
 
-const BACKGROUND = 0x05060a;
+const BACKGROUND = 0x070504;
 const SIZE = 1024;
 const TAU = Math.PI * 2;
-const FONT = '"Cinzel Variable", Cinzel, Georgia, serif';
+const FONT = '"Pirata One", Georgia, serif';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -101,8 +102,8 @@ function obverse(): HTMLCanvasElement {
   const c = SIZE / 2;
   strikeBlank(ctx);
   ctx.fillStyle = "#f4f4f4";
-  arcText(ctx, "THE GOBLIN BANK OF SOLANA", c * 0.715, -Math.PI / 2, 62, 700, 9, false);
-  arcText(ctx, "MMXXVI", c * 0.715, Math.PI / 2, 54, 700, 16, true);
+  arcText(ctx, "The Goblin Bank of Solana", c * 0.715, -Math.PI / 2, 84, 400, 7, false);
+  arcText(ctx, "MMXXVI", c * 0.715, Math.PI / 2, 70, 400, 14, true);
   for (const a of [Math.PI / 2 - 0.62, Math.PI / 2 + 0.62]) {
     ctx.save();
     ctx.translate(c + Math.cos(a) * c * 0.715, c + Math.sin(a) * c * 0.715);
@@ -111,7 +112,7 @@ function obverse(): HTMLCanvasElement {
     ctx.restore();
   }
   // The mark: a G, twice barred like any respectable currency.
-  ctx.font = `800 400px ${FONT}`;
+  ctx.font = `400 470px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ffffff";
@@ -126,8 +127,8 @@ function reverse(): HTMLCanvasElement {
   const c = SIZE / 2;
   strikeBlank(ctx);
   ctx.fillStyle = "#f4f4f4";
-  arcText(ctx, "ONE GALLEON", c * 0.715, -Math.PI / 2, 70, 700, 18, false);
-  arcText(ctx, "XVII SICKLES · CDXCIII KNUTS", c * 0.715, Math.PI / 2, 46, 700, 7, true);
+  arcText(ctx, "One Galleon", c * 0.715, -Math.PI / 2, 92, 400, 12, false);
+  arcText(ctx, "XVII Sickles · CDXCIII Knuts", c * 0.715, Math.PI / 2, 62, 400, 5, true);
   // A sunburst behind the numeral.
   const rays = 32;
   for (let i = 0; i < rays; i++) {
@@ -147,7 +148,7 @@ function reverse(): HTMLCanvasElement {
   ctx.strokeStyle = "#e0e0e0";
   ctx.lineWidth = 7;
   ctx.stroke();
-  ctx.font = `800 230px ${FONT}`;
+  ctx.font = `400 280px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ffffff";
@@ -207,6 +208,7 @@ function relief(source: HTMLCanvasElement, strength: number) {
   return { normalMap: texture(normal), roughnessMap: texture(rough) };
 }
 
+/** The milled edge of a single coin. */
 function reedingNormal(): THREE.Texture {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
@@ -227,20 +229,51 @@ function reedingNormal(): THREE.Texture {
   ctx.putImageData(image, 0, 0);
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(150, 1);
+  t.repeat.set(90, 1);
+  return t;
+}
+
+/** The side of a column of coins: rounded rims with a dark seam between each, and milling across them. */
+function stackNormal(coins: number): THREE.Texture {
+  const width = 32;
+  const height = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const image = ctx.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    const v = ((y / height) * coins) % 1; // position within one coin, 0 to 1
+    // A rim that bulges in the middle and dives into the seam at either end.
+    const lean = Math.pow(Math.abs(v * 2 - 1), 5) * Math.sign(v * 2 - 1) * 3.2;
+    for (let x = 0; x < width; x++) {
+      const mill = Math.cos((x / width) * TAU * 2) * 0.55;
+      const inv = 1 / Math.hypot(mill, lean, 1);
+      const i = (y * width + x) * 4;
+      image.data[i] = (-mill * inv * 0.5 + 0.5) * 255;
+      image.data[i + 1] = (lean * inv * 0.5 + 0.5) * 255;
+      image.data[i + 2] = (inv * 0.5 + 0.5) * 255;
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.set(22, 1);
+  t.anisotropy = 4;
   return t;
 }
 
 /**
- * A jeweller's studio to reflect in the metal: a dark, warm room with a few
- * soft panels, so the gold reads as gold with deep shadow between highlights.
+ * What the gold reflects: a dark stone chamber with a few torch-coloured
+ * patches, so each coin shows a hot glint against deep shadow.
  */
-function studio(): THREE.Scene {
+function chamber(): THREE.Scene {
   const room = new THREE.Scene();
   room.add(
     new THREE.Mesh(
       new THREE.SphereGeometry(30, 32, 16),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.035, 0.024, 0.012), side: THREE.BackSide }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.02, 0.012, 0.006), side: THREE.BackSide }),
     ),
   );
   const panel = (width: number, height: number, colour: number, power: number, at: [number, number, number]) => {
@@ -252,12 +285,11 @@ function studio(): THREE.Scene {
     mesh.lookAt(0, 0, 0);
     room.add(mesh);
   };
-  panel(12, 7, 0xffe0aa, 4.2, [-8, 9, 10]); // warm key, high and left of the camera
-  panel(2.5, 16, 0xfff4e0, 3.2, [11, 1, 7]); // tall strip to the right
-  panel(10, 3, 0xffa850, 1.6, [1, -10, 7]); // amber bounce from below
-  panel(7, 7, 0x5a78ff, 2.4, [-9, -2, -9]); // cool rim from behind
-  panel(7, 7, 0xffcf85, 1.4, [9, 6, -9]);
-  panel(9, 9, 0xffdca0, 1.2, [0, 12, -2]); // overhead, so tumbling coins catch a flash
+  panel(8, 5, 0xffb25a, 5, [-3, 7, 12]); // the lantern, held high in front
+  panel(3, 9, 0xffa64d, 3, [13, 3, 4]); // a torch on the right wall
+  panel(3, 9, 0xffa64d, 2.4, [-13, 3, 2]); // and one on the left
+  panel(10, 4, 0xffc070, 1.6, [0, 12, -4]); // glow off the ceiling
+  panel(8, 6, 0xffd9a0, 0.7, [4, 2, -14]); // a little light back off the far wall
   return room;
 }
 
@@ -290,161 +322,216 @@ function glowTexture(inner: string, outer: string): THREE.Texture {
   return t;
 }
 
-export async function createCoinScene(mount: HTMLElement, onReady: () => void): Promise<() => void> {
+export async function createVaultScene(mount: HTMLElement, onReady: () => void): Promise<() => void> {
   // The faces are lettered in the display face, so it must be in before striking.
   try {
-    await Promise.all([document.fonts.load(`800 64px ${FONT}`), document.fonts.load(`700 64px ${FONT}`)]);
+    await document.fonts.load(`400 64px ${FONT}`);
   } catch {
     /* fall through with whatever serif is to hand */
   }
 
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+  const renderer = new THREE.WebGLRenderer({ antialias: !small, powerPreference: "high-performance" });
   renderer.setClearColor(BACKGROUND, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
+  renderer.toneMappingExposure = 0.95;
   mount.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(BACKGROUND, 0.075);
+  scene.fog = new THREE.FogExp2(BACKGROUND, 0.058);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(studio(), 0.035).texture;
+  const environment = pmrem.fromScene(chamber(), 0.04).texture;
   scene.environment = environment;
-  scene.environmentIntensity = 1;
+  scene.environmentIntensity = 0.42;
 
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
-  camera.position.set(0, 0, 7);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 70);
 
-  // ── The coin ──
-  const gold = new THREE.Color().setRGB(1.0, 0.71, 0.26);
-  const faceA = relief(obverse(), 5.5);
-  const faceB = relief(reverse(), 5.5);
-  const normalScale = new THREE.Vector2(1, 1);
-  const edge = new THREE.MeshStandardMaterial({ color: gold, metalness: 1, roughness: 0.3, normalMap: reedingNormal(), normalScale: new THREE.Vector2(1.4, 1.4) });
-  const front = new THREE.MeshStandardMaterial({ color: gold, metalness: 1, roughness: 1, ...faceA, normalScale });
-  const back = new THREE.MeshStandardMaterial({ color: gold, metalness: 1, roughness: 1, ...faceB, normalScale });
-  const geometry = new THREE.CylinderGeometry(1, 1, 0.13, 160, 1);
-  geometry.rotateX(Math.PI / 2); // faces now look along ±Z
-  squareFaces(geometry);
-  const coin = new THREE.Mesh(geometry, [edge, front, back]);
-  const rig = new THREE.Group();
-  rig.add(coin);
-  scene.add(rig);
+  let seed = 20261;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const between = (a: number, b: number) => a + (b - a) * rand();
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
 
-  // ── Lesser coins, adrift in the dark ──
-  const drifters: { mesh: THREE.Mesh; spin: THREE.Vector3; base: THREE.Vector3; phase: number }[] = [];
-  const places: [number, number, number, number][] = [
-    [0.3, 2.4, -4.5, 0.34],
-    [5.2, 2.2, -5.5, 0.46],
-    [4.9, -1.9, -3.4, 0.32],
-    [0.9, -2.6, -6, 0.44],
-    [-5.6, 2.6, -10, 0.6],
-    [-3.2, -3.2, -9, 0.5],
-    [7.5, 0.3, -11, 0.7],
-    [2.2, 3.6, -12, 0.65],
-  ];
-  places.forEach(([x, y, z, s], i) => {
-    const mesh = new THREE.Mesh(geometry, [edge, front, back]);
-    mesh.scale.setScalar(s);
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(i * 1.3, i * 0.7, i * 2.1);
-    scene.add(mesh);
-    drifters.push({ mesh, spin: new THREE.Vector3(0.12 + (i % 3) * 0.05, 0.2 + (i % 4) * 0.04, 0.05), base: mesh.position.clone(), phase: i * 1.7 });
+  // ── Coin and column ──
+  const RADIUS = 0.2;
+  const THICK = 0.034;
+  const PER = 6; // coins in one section of a column
+  const SECTION = THICK * PER;
+  const gold = new THREE.Color().setRGB(1.0, 0.76, 0.3);
+  const face = relief(obverse(), 5.5);
+  const faceMaterial = new THREE.MeshStandardMaterial({ color: gold, metalness: 1, roughness: 1, ...face });
+  const sideMaterial = new THREE.MeshStandardMaterial({
+    color: gold,
+    metalness: 1,
+    roughness: 0.32,
+    normalMap: stackNormal(PER),
+    normalScale: new THREE.Vector2(1.1, 1.6),
   });
+  const edgeMaterial = new THREE.MeshStandardMaterial({ color: gold, metalness: 1, roughness: 0.3, normalMap: reedingNormal(), normalScale: new THREE.Vector2(1.2, 1.2) });
 
-  // ── Gold dust ──
-  const DUST = 420;
+  // ── The hoard: columns in a rough grid, low down the middle aisle and climbing to either wall ──
+  const transforms: THREE.Matrix4[] = [];
+  const tints: THREE.Color[] = [];
+  const tops: THREE.Vector3[] = [];
+  const dummy = new THREE.Object3D();
+  const STEP = 0.47;
+  for (let z = 5.5; z > -17; z -= STEP) {
+    for (let x = -10; x <= 10; x += STEP) {
+      const px = x + between(-0.07, 0.07);
+      const pz = z + between(-0.07, 0.07);
+      const aisle = Math.abs(px) - (0.9 + Math.sin(pz * 0.45) * 0.35);
+      if (aisle < 0 && rand() > 0.12) continue; // the aisle is mostly bare flagstone
+      if (rand() < 0.1) continue;
+      const wall = smooth(0, 5.5, aisle);
+      const back = smooth(-3, -15, pz);
+      const swell = 0.75 + 0.25 * Math.sin(px * 1.3 + pz * 0.7) * Math.cos(pz * 0.9 - px * 0.4);
+      const tall = (0.16 + wall * 2.9 + back * 1.5) * swell * between(0.55, 1.2);
+      const sections = Math.max(1, Math.round(tall / SECTION));
+      const tint = new THREE.Color().setRGB(between(0.82, 1.08), between(0.8, 1), between(0.7, 1));
+      let ox = 0;
+      let oz = 0;
+      const sunk = rand() * SECTION * 0.8; // so the columns do not all end on the same coin
+      for (let k = 0; k < sections; k++) {
+        ox += between(-0.012, 0.012);
+        oz += between(-0.012, 0.012);
+        dummy.position.set(px + ox, (k + 0.5) * SECTION - sunk, pz + oz);
+        dummy.rotation.set(between(-0.012, 0.012), rand() * TAU, between(-0.012, 0.012));
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        transforms.push(dummy.matrix.clone());
+        tints.push(tint);
+      }
+      tops.push(new THREE.Vector3(px + ox, sections * SECTION - sunk, pz + oz));
+    }
+  }
+  const column = new THREE.CylinderGeometry(RADIUS, RADIUS, SECTION, small ? 12 : 18, 1);
+  const hoard = new THREE.InstancedMesh(column, [sideMaterial, faceMaterial, faceMaterial], transforms.length);
+  transforms.forEach((m, i) => {
+    hoard.setMatrixAt(i, m);
+    hoard.setColorAt(i, tints[i]);
+  });
+  hoard.frustumCulled = false;
+  scene.add(hoard);
+
+  // ── Loose coins: spilled across the aisle, and one or two askew on top of each column ──
+  const coin = new THREE.CylinderGeometry(RADIUS, RADIUS, THICK, small ? 16 : 28, 1);
+  const spilled = small ? 260 : 520;
+  const capped = tops.filter(() => rand() < 0.6);
+  const loose = new THREE.InstancedMesh(coin, [edgeMaterial, faceMaterial, faceMaterial], spilled + capped.length);
+  let n = 0;
+  for (let i = 0; i < spilled; i++) {
+    const z = between(-12, 5.5);
+    const x = between(-1, 1) * (1.5 + rand() * 1.2) + Math.sin(z * 0.45) * 0.2;
+    const leaning = rand() < 0.16;
+    dummy.position.set(x, leaning ? RADIUS * between(0.5, 0.95) : THICK * between(0.5, 3.5), z);
+    dummy.rotation.set(leaning ? between(0.9, 1.45) : between(-0.22, 0.22), rand() * TAU, leaning ? 0 : between(-0.22, 0.22));
+    dummy.updateMatrix();
+    loose.setMatrixAt(n, dummy.matrix);
+    loose.setColorAt(n++, new THREE.Color().setRGB(between(0.85, 1.08), between(0.82, 1), between(0.72, 1)));
+  }
+  for (const top of capped) {
+    dummy.position.set(top.x + between(-0.05, 0.05), top.y + THICK * 0.6, top.z + between(-0.05, 0.05));
+    dummy.rotation.set(between(-0.16, 0.16), rand() * TAU, between(-0.16, 0.16));
+    dummy.updateMatrix();
+    loose.setMatrixAt(n, dummy.matrix);
+    loose.setColorAt(n++, new THREE.Color().setRGB(between(0.9, 1.08), between(0.85, 1), between(0.75, 1)));
+  }
+  loose.frustumCulled = false;
+  scene.add(loose);
+
+  // ── Flagstones ──
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(60, 60),
+    new THREE.MeshStandardMaterial({ color: 0x0d0906, metalness: 0, roughness: 1 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.z = -10;
+  scene.add(floor);
+
+  // ── Dust in the lantern light ──
+  const DUST = small ? 160 : 380;
   const dustPositions = new Float32Array(DUST * 3);
   const dustSpeed = new Float32Array(DUST);
-  let seed = 11;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < DUST; i++) {
-    dustPositions[i * 3] = (rand() - 0.5) * 16;
-    dustPositions[i * 3 + 1] = (rand() - 0.5) * 9;
-    dustPositions[i * 3 + 2] = -rand() * 10 + 3;
-    dustSpeed[i] = 0.05 + rand() * 0.14;
+    dustPositions[i * 3] = between(-9, 9);
+    dustPositions[i * 3 + 1] = between(0, 7);
+    dustPositions[i * 3 + 2] = between(-10, 6);
+    dustSpeed[i] = between(0.04, 0.16);
   }
   const dustGeometry = new THREE.BufferGeometry();
   dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
   const dust = new THREE.Points(
     dustGeometry,
     new THREE.PointsMaterial({
-      map: glowTexture("rgba(255,236,170,1)", "rgba(255,190,80,.55)"),
-      color: 0xffd58a,
-      size: 0.07,
+      map: glowTexture("rgba(255,226,160,1)", "rgba(255,170,70,.5)"),
+      color: 0xffc070,
+      size: 0.06,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.5,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
   );
   scene.add(dust);
 
-  // ── Light ──
-  const aura = new THREE.Sprite(
+  // ── Light: a lantern in the hand, and torches burning low on either wall ──
+  const lantern = new THREE.PointLight(0xffc27a, 0, 18, 1.7);
+  scene.add(lantern);
+  const glow = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: glowTexture("rgba(255,170,70,.24)", "rgba(170,95,25,.09)"),
+      map: glowTexture("rgba(255,214,150,.95)", "rgba(255,140,50,.22)"),
       transparent: true,
       depthWrite: false,
+      depthTest: false,
       blending: THREE.AdditiveBlending,
       fog: false,
     }),
   );
-  aura.scale.setScalar(5.2);
-  aura.position.z = -1.2;
-  rig.add(aura);
-  const key = new THREE.PointLight(0xffe6bf, 5, 30, 2);
-  key.position.set(-2.5, 3, 5);
-  scene.add(key);
-  const rimLight = new THREE.DirectionalLight(0x6f8cff, 0.9);
-  rimLight.position.set(4, -1, -4);
-  scene.add(rimLight);
-  const warm = new THREE.DirectionalLight(0xff9a3c, 0.5);
-  warm.position.set(-5, -3, 2);
-  scene.add(warm);
+  glow.scale.setScalar(1.15);
+  scene.add(glow);
+  const torches = [
+    [-6.5, 4.6, -5.5],
+    [6.5, 4.6, -7.5],
+    [0, 5, -15],
+  ].map(([x, y, z]) => {
+    const torch = new THREE.PointLight(0xffa040, 12, 22, 1.6);
+    torch.position.set(x, y, z);
+    scene.add(torch);
+    return torch;
+  });
 
   // ── Post ──
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.55, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 0.86);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  // ── Layout ──
-  let home = new THREE.Vector3();
-  let baseScale = 1;
   const resize = () => {
     const width = mount.clientWidth || 1;
     const height = mount.clientHeight || 1;
-    const ratio = Math.min(window.devicePixelRatio || 1, width < 720 ? 1.5 : 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, width < 720 ? 1.5 : 1.75);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height);
     composer.setPixelRatio(ratio);
     composer.setSize(width, height);
     camera.aspect = width / height;
+    camera.fov = camera.aspect > 1 ? 40 : 58; // open the lens on a tall screen so both walls stay in frame
     camera.updateProjectionMatrix();
-    const viewHeight = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const viewWidth = viewHeight * camera.aspect;
-    if (camera.aspect > 1.05) {
-      // Wide: the coin holds the right-hand side.
-      baseScale = Math.min(1.3, viewWidth * 0.175);
-      home = new THREE.Vector3(viewWidth * 0.225, 0.02, 0);
-    } else {
-      // Tall: the coin rides above the headline.
-      baseScale = Math.min(1.05, viewWidth * 0.33);
-      home = new THREE.Vector3(0, viewHeight * 0.24, 0);
-    }
-    // On a narrow screen the lesser coins shrink back so they do not crowd the one that matters.
-    drifters.forEach((d, i) => d.mesh.scale.setScalar(places[i][3] * (camera.aspect > 1.05 ? 1 : 0.55)));
   };
   resize();
   const observer = new ResizeObserver(resize);
   observer.observe(mount);
 
   // ── Motion ──
-  const pointer = new THREE.Vector2();
-  const eased = new THREE.Vector2();
+  const pointer = new THREE.Vector2(0.32, 0.1);
+  const eased = pointer.clone();
+  let held = false; // whether a pointer has taken the lantern yet
   const onPointer = (event: PointerEvent) => {
+    held = true;
     pointer.set((event.clientX / window.innerWidth) * 2 - 1, -((event.clientY / window.innerHeight) * 2 - 1));
   };
   window.addEventListener("pointermove", onPointer, { passive: true });
@@ -454,33 +541,32 @@ export async function createCoinScene(mount: HTMLElement, onReady: () => void): 
   watcher.observe(mount);
 
   const clock = new THREE.Clock();
+  const aim = new THREE.Vector3();
   let frame = 0;
   let announced = false;
   const draw = () => {
     const t = clock.getElapsedTime();
-    const intro = still ? 1 : 1 - Math.pow(1 - Math.min(1, t / 2.2), 4);
+    const intro = still ? 1 : 1 - Math.pow(1 - Math.min(1, t / 3), 3);
     const scroll = Math.min(1.2, window.scrollY / Math.max(1, mount.clientHeight));
-    eased.lerp(pointer, 0.06);
+    if (!held && !still) pointer.set(Math.sin(t * 0.22) * 0.55, 0.1 + Math.sin(t * 0.31) * 0.12);
+    eased.lerp(pointer, 0.05);
 
-    rig.position.set(home.x, home.y + scroll * 1.6 + (still ? 0 : Math.sin(t * 0.8) * 0.06), home.z - scroll * 1.5);
-    rig.scale.setScalar(baseScale * (0.72 + 0.28 * intro));
-    // A slow sway about the upright, a full turn on entry, and a flip as the page scrolls away.
-    rig.rotation.y = (still ? 0.35 : Math.sin(t * 0.45) * 0.42) + (1 - intro) * -TAU * 1.25 + scroll * Math.PI + eased.x * 0.5;
-    rig.rotation.x = -0.12 + (still ? 0 : Math.sin(t * 0.6) * 0.05) - eased.y * 0.35;
-    rig.rotation.z = -0.08;
-    aura.material.opacity = intro;
-    key.position.set(-2.5 + eased.x * 5, 3 + eased.y * 3, 5);
+    // Walk in from the door, and sink toward the floor as the page scrolls on.
+    camera.position.set(eased.x * 0.45, 1.9 - scroll * 0.6 + eased.y * 0.12, 9.6 - intro * 1.4 - scroll * 1.5);
+    aim.set(eased.x * 0.9, 4.1 - scroll * 1.6, -6);
+    camera.lookAt(aim);
+
+    const flicker = still ? 1 : 0.9 + 0.06 * Math.sin(t * 11.3) + 0.04 * Math.sin(t * 23.7 + 1.3);
+    lantern.position.set(eased.x * 5.2, 2.6 + eased.y * 1.6, 2.6 - Math.abs(eased.x) * 0.8);
+    lantern.intensity = 24 * intro * flicker;
+    glow.position.copy(lantern.position);
+    glow.material.opacity = 0.4 * intro * flicker;
+    torches.forEach((torch, i) => (torch.intensity = (i === 2 ? 16 : 11) * (still ? 1 : 0.85 + 0.15 * Math.sin(t * (7 + i * 2.3) + i))));
 
     if (!still) {
-      for (const d of drifters) {
-        d.mesh.rotation.x += d.spin.x * 0.01;
-        d.mesh.rotation.y += d.spin.y * 0.01;
-        d.mesh.position.y = d.base.y + Math.sin(t * 0.3 + d.phase) * 0.35 + scroll * 0.8;
-        d.mesh.position.x = d.base.x + eased.x * -0.25;
-      }
       for (let i = 0; i < DUST; i++) {
-        let y = dustPositions[i * 3 + 1] + dustSpeed[i] * 0.012;
-        if (y > 4.5) y = -4.5;
+        let y = dustPositions[i * 3 + 1] + dustSpeed[i] * 0.01;
+        if (y > 7) y = 0;
         dustPositions[i * 3 + 1] = y;
         dustPositions[i * 3] += Math.sin(t * 0.5 + i) * 0.0009;
       }

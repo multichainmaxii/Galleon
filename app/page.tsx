@@ -1,9 +1,10 @@
-import { Coin } from "@/components/Coin";
-import { CoinScene } from "@/components/CoinScene";
+import { VaultScene } from "@/components/VaultScene";
 import { Converter } from "@/components/Converter";
 import { TestIcons } from "@/components/Icons";
+import { Castle, Doodles, Flourish, Shield } from "@/components/Ornaments";
 import { Omnibox } from "@/components/Omnibox";
 import { GBP_PER_GALLEON, KNUTS_PER_GALLEON, KNUTS_PER_SICKLE, purseFromGbp, SICKLES_PER_GALLEON, STANDINGS } from "@/lib/currency";
+import { roman } from "@/lib/format";
 import { getRates } from "@/lib/rates";
 
 export const revalidate = 60;
@@ -19,7 +20,7 @@ const TESTS: [string, string, string][] = [
   ["age", "The Age", "How long has it circulated? Most false coin is gone in days."],
 ];
 
-const compact = (n: number) => (n >= 1000 ? `${n / 1000}k` : String(n));
+const reach = (n: number) => (n === 0 ? "nothing at all" : n === 1 ? "a single Galleon" : `${n.toLocaleString("en-GB")} & over`);
 
 export default async function Home() {
   const rates = await getRates();
@@ -51,53 +52,32 @@ export default async function Home() {
   return (
     <>
       <section className="hero">
-        <CoinScene fallback={<Coin />} />
+        <VaultScene fallback={null} />
+        <div className="hero-frame" aria-hidden="true" />
         <div className="wrap hero-inner">
-          <div className="hero-copy">
-            <p className="live">
-              <i className="pulse" />
-              The Goblin Bank of Solana
-              {sol && (
-                <span className="live-rate">
-                  {" · "}
-                  <b>
-                    1 SOL = {sol.galleons} G {sol.sickles} S {sol.knuts} K
-                  </b>
-                </span>
-              )}
-            </p>
-            <h1>
-              <span className="line">
-                <span style={{ "--i": 0 } as React.CSSProperties}>Count your gold.</span>
-              </span>
-              <span className="line">
-                <span style={{ "--i": 1 } as React.CSSProperties}>
-                  <em className="gold-text">Catch the fakes.</em>
-                </span>
-              </span>
-            </h1>
-            <p className="hero-sub">
-              Paste a wallet to see its worth in Galleons, Sickles and Knuts. Paste a token to learn whether it is
-              goblin-minted, or leprechaun gold that will be gone by morning.
-            </p>
+          <h1 className="wordmark">Galleon</h1>
+          <p className="wordmark-sub" style={{ "--i": 1 } as React.CSSProperties}>
+            The Goblin Bank of Solana
+          </p>
+          <p className="hero-tag" style={{ "--i": 2 } as React.CSSProperties}>
+            Count your gold. <em>Catch the fakes.</em>
+          </p>
+          <p className="hero-sub" style={{ "--i": 2 } as React.CSSProperties}>
+            Any wallet, weighed out in Galleons, Sickles and Knuts. Any token, tested for leprechaun gold.
+          </p>
+          <div style={{ "--i": 3, width: "100%", display: "grid", justifyItems: "center" } as React.CSSProperties}>
             <Omnibox id="enter" />
-            <dl className="hero-stats">
-              <div>
-                <dt>tests on every coin</dt>
-                <dd>8</dd>
-              </div>
-              <div>
-                <dt>Knuts to the Galleon</dt>
-                <dd>{KNUTS_PER_GALLEON}</dd>
-              </div>
-              <div>
-                <dt>wallet connections</dt>
-                <dd>0</dd>
-              </div>
-            </dl>
           </div>
         </div>
-        <span className="scroll-cue" aria-hidden="true" />
+        {sol && (
+          <p className="hero-foot">
+            <i />
+            <span>
+              One SOL buys <b>{sol.galleons} Galleons</b>, {sol.sickles} Sickles &amp; {sol.knuts} Knuts
+            </span>
+            <i />
+          </p>
+        )}
       </section>
 
       <div className="ticker" aria-hidden="true">
@@ -117,77 +97,102 @@ export default async function Home() {
           <div className="section-head" data-reveal>
             <p className="kicker">Two counters</p>
             <h2>
-              One bank. <em className="gold-text">Two questions.</em>
+              One bank. <span className="gold-text">Two questions.</span>
             </h2>
             <p>How much do I have, and is this thing real? Both answered from a public address, with nothing connected or signed.</p>
+            <Flourish />
           </div>
 
-          <div className="bento">
-            <article className="card feature span-7" data-reveal>
-              <span className="num">01 / The Counting House</span>
-              <h3>Your wallet, in proper money</h3>
-              <p>
-                Every holding weighed, priced at the live rate and set out in Galleons, Sickles and Knuts. Dust with no
-                real market is left out, so the total is what you could actually spend.
-              </p>
-              <div className="visual">
-                <ul className="ladder" aria-label="Standings at the bank">
+          <div className="desk" data-reveal>
+            <div className="book">
+              <article className="leaf left">
+                <h3>
+                  The Counting House <small>{"{your wallet}"}</small>
+                </h3>
+                <p className="hand">
+                  every holding weighed, priced at the day&rsquo;s rate &amp; set out in Galleons, Sickles and Knuts. dust with
+                  no real market is left on the floor.
+                </p>
+                <ul aria-label="Standings at the bank">
                   {STANDINGS.map((s) => (
                     <li key={s.title}>
-                      {s.title}
-                      <small>{s.from === 0 ? "0" : `${compact(s.from)}+`} G</small>
+                      {Doodles.dot}
+                      <span>
+                        {s.title} <small>{`{${reach(s.from)}}`}</small>
+                      </span>
                     </li>
                   ))}
                 </ul>
-              </div>
-            </article>
-
-            <article className="card feature span-5" data-reveal style={{ "--i": 1 } as React.CSSProperties}>
-              <span className="num">02 / The Assay Office</span>
-              <h3>Real gold, or gone by morning</h3>
-              <p>Eight tests on any token, a score out of 100, and one of three stamps.</p>
-              <div className="visual">
-                <ul className="verdicts">
-                  <li className="tone-sound">
-                    Goblin-minted <small>under 20 marks</small>
+                <span className="d-moon doodle-slot">{Doodles.moon}</span>
+                <span className="d-star doodle-slot">{Doodles.star}</span>
+                <span className="d-coins doodle-slot">{Doodles.coins}</span>
+                <span className="d-key doodle-slot">{Doodles.key}</span>
+              </article>
+              <article className="leaf right">
+                <h3>
+                  The Assay Office <small>{"{any token}"}</small>
+                </h3>
+                <p className="hand">eight tests, a score out of a hundred &amp; one of three seals pressed in wax:</p>
+                <ul>
+                  <li>
+                    <i className="wax sound" />
+                    <span>
+                      Goblin-minted <small>{"{under 20 marks}"}</small>
+                    </span>
                   </li>
-                  <li className="tone-caution">
-                    Tarnished <small>20 to 49</small>
+                  <li>
+                    <i className="wax caution" />
+                    <span>
+                      Tarnished <small>{"{20 to 49}"}</small>
+                    </span>
                   </li>
-                  <li className="tone-fault">
-                    Leprechaun gold <small>50 and over</small>
+                  <li>
+                    <i className="wax fault" />
+                    <span>
+                      Leprechaun gold <small>{"{50 & over}"}</small>
+                    </span>
                   </li>
                 </ul>
-              </div>
-            </article>
+                <p className="hand" style={{ marginTop: "1.4rem", maxWidth: "none" }}>
+                  it looks exactly like the real thing
+                  <br />
+                  &mdash; until morning.
+                </p>
+                <span className="d-scales doodle-slot">{Doodles.scales}</span>
+                <span className="d-eye doodle-slot">{Doodles.eye}</span>
+                <span className="d-serpent doodle-slot">{Doodles.serpent}</span>
+                <span className="d-potion doodle-slot">{Doodles.potion}</span>
+                <span className="d-star2 doodle-slot">{Doodles.star}</span>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
 
-            <article className="card feature span-5" id="rates" data-reveal>
-              <span className="num">03 / The Exchange</span>
-              <h3>Convert a sum</h3>
+      <section className="section" id="rates">
+        <div className="wrap">
+          <div className="section-head" data-reveal>
+            <p className="kicker">The exchange</p>
+            <h2>
+              Rates unchanged <span className="gold-text">in living memory.</span>
+            </h2>
+            <p>
+              Seventeen and twenty-nine are both prime, which is exactly as awkward as it sounds. The Galleon is pegged at
+              £{GBP_PER_GALLEON}; the rest follows from the day&rsquo;s price of SOL.
+            </p>
+          </div>
+          <div className="exchange">
+            <article className="card crested" data-reveal>
+              <span className="plaque">Convert a sum</span>
               {rates ? <Converter rates={rates} /> : <p>No price could be had for SOL just now. Try again shortly.</p>}
             </article>
-
-            <article className="card feature span-7" data-reveal style={{ "--i": 1 } as React.CSSProperties}>
-              <span className="num">04 / The Table</span>
-              <h3>Rates unchanged in living memory</h3>
-              <p>
-                Seventeen and twenty-nine are both prime, which is exactly as awkward as it sounds. The Galleon is pegged
-                at £{GBP_PER_GALLEON}; everything else follows from the day&rsquo;s price of SOL.
-              </p>
-              <dl className="rates">
-                <div>
-                  <dt>Sickles to the Galleon</dt>
-                  <dd className="gold-text">{SICKLES_PER_GALLEON}</dd>
-                </div>
-                <div>
-                  <dt>Knuts to the Sickle</dt>
-                  <dd className="gold-text">{KNUTS_PER_SICKLE}</dd>
-                </div>
-                <div>
-                  <dt>Knuts to the Galleon</dt>
-                  <dd className="gold-text">{KNUTS_PER_GALLEON}</dd>
-                </div>
-              </dl>
+            <article className="card crested" data-reveal style={{ "--i": 1 } as React.CSSProperties}>
+              <span className="plaque">The table of rates</span>
+              <div className="shields">
+                <Shield metal="gold" figure={String(SICKLES_PER_GALLEON)} label="Sickles to the Galleon" />
+                <Shield metal="silver" figure={String(KNUTS_PER_SICKLE)} label="Knuts to the Sickle" />
+                <Shield metal="bronze" figure={String(KNUTS_PER_GALLEON)} label="Knuts to the Galleon" />
+              </div>
             </article>
           </div>
         </div>
@@ -198,14 +203,15 @@ export default async function Home() {
           <div className="section-head" data-reveal>
             <p className="kicker">The assayer&rsquo;s method</p>
             <h2>
-              Eight tests. <em className="gold-text">No mercy.</em>
+              Eight tests. <span className="gold-text">No mercy.</span>
             </h2>
             <p>Leprechaun gold looks exactly like the real thing until it is gone. These are the places where the difference shows.</p>
+            <Flourish />
           </div>
           <ul className="tests-grid">
             {TESTS.map(([icon, title, body], i) => (
               <li key={title} className="card test" data-reveal style={{ "--i": i % 4 } as React.CSSProperties}>
-                <span className="n">{String(i + 1).padStart(2, "0")}</span>
+                <span className="n">{roman(i + 1)}</span>
                 <span className="icon">{TestIcons[icon]}</span>
                 <h3>{title}</h3>
                 <p>{body}</p>
@@ -215,14 +221,18 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="section">
-        <span className="glow" aria-hidden="true" />
+      <section className="finale-section">
         <div className="wrap finale" data-reveal>
           <p className="kicker">The doors are open</p>
           <h2>
-            Bring it to <em className="gold-text">the goblins.</em>
+            Bring it to <span className="gold-text">the goblins.</span>
           </h2>
           <Omnibox />
+        </div>
+        <div className="castle-scene" aria-hidden="true">
+          <Castle />
+          <span className="mist" />
+          <span className="mist near" />
         </div>
       </section>
     </>

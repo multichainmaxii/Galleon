@@ -102,7 +102,7 @@ export default async function AssayPage({ params }: Props) {
         <Copy value={assay.mint} label={shorten(assay.mint, 5)} />
       </header>
 
-      <section className={`card verdict ${assay.verdict}`} aria-label="Verdict">
+      <section className={`card crested verdict ${assay.verdict}`} aria-label="Verdict">
         <span className="aura" aria-hidden="true" />
         <div>
           <p className="kicker">The Assay Office finds</p>
@@ -124,7 +124,7 @@ export default async function AssayPage({ params }: Props) {
             <b>
               <CountUp value={assay.score} duration={1500} />
             </b>
-            <span>marks against / 100</span>
+            <span>marks against</span>
           </div>
         </div>
       </section>
@@ -168,7 +168,7 @@ export default async function AssayPage({ params }: Props) {
 
       <div className="duo">
         {holders && holders.length > 0 && (
-          <section className="card" data-reveal aria-label="Largest holders">
+          <section className="parchment" data-reveal aria-label="Largest holders">
             <div className="list-head">
               <h2>Largest holders</h2>
               <span>share of supply</span>
@@ -212,7 +212,7 @@ export default async function AssayPage({ params }: Props) {
             <p>An assay reads the chain at the moment of asking. It cannot see intent, and it is not advice to buy or sell.</p>
             {assay.market?.url && (
               <p>
-                <a href={assay.market.url} target="_blank" rel="noreferrer" style={{ color: "var(--gold-2)" }}>
+                <a href={assay.market.url} target="_blank" rel="noreferrer" style={{ color: "var(--gold-2)", fontStyle: "normal" }}>
                   See its market on DexScreener →
                 </a>
               </p>

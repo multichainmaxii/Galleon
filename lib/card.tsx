@@ -3,34 +3,34 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const CARD = { width: 1200, height: 630 };
-export const INK = { gold: "#f9d976", goldDeep: "#e0a436", text: "#f5f0e6", muted: "#a3a2ad", bg: "#05060a" };
+export const INK = { gold: "#f0cd7c", goldDeep: "#c9973f", text: "#ecdfc6", muted: "#b7a686", bg: "#0c0605" };
 
 const font = (file: string) => readFile(join(process.cwd(), "assets/fonts", file));
 
-type CardFont = { name: string; data: Buffer; style: "normal" | "italic"; weight: 400 | 500 | 600 | 700 };
+type CardFont = { name: string; data: Buffer; style: "normal" | "italic"; weight: 400 | 500 | 600 | 700 | 900 };
 let fonts: Promise<CardFont[]> | undefined;
 function loadFonts() {
   fonts ??= Promise.all([
-    font("cinzel-latin-500-normal.woff"),
-    font("cinzel-latin-700-normal.woff"),
-    font("geist-sans-latin-400-normal.woff"),
-    font("geist-sans-latin-600-normal.woff"),
-    font("instrument-serif-latin-400-italic.woff"),
-  ]).then(([cinzel, cinzelBold, geist, geistBold, italic]) => [
-    { name: "Cinzel", data: cinzel, style: "normal", weight: 500 },
-    { name: "Cinzel", data: cinzelBold, style: "normal", weight: 700 },
-    { name: "Geist", data: geist, style: "normal", weight: 400 },
-    { name: "Geist", data: geistBold, style: "normal", weight: 600 },
-    { name: "Serif", data: italic, style: "italic", weight: 400 },
+    font("pirata-one-latin-400-normal.woff"),
+    font("cormorant-garamond-latin-600-normal.woff"),
+    font("cormorant-garamond-latin-500-italic.woff"),
+  ]).then(([display, body, italic]) => [
+    { name: "Display", data: display, style: "normal", weight: 400 },
+    { name: "Body", data: body, style: "normal", weight: 600 },
+    { name: "Body", data: italic, style: "italic", weight: 500 },
   ]);
   return fonts;
 }
 
+const stud = (corner: Record<string, number>) => (
+  <div style={{ position: "absolute", width: 14, height: 14, transform: "rotate(45deg)", backgroundColor: INK.goldDeep, display: "flex", ...corner }} />
+);
+
 /**
- * The shared frame for share cards: midnight, a wash of the verdict's colour, wordmark.
+ * The shared frame for share cards: oxblood leather in a double bronze rule, lit with the verdict's colour.
  * `body` must be a single flex element; the renderer does not lay out fragments.
  */
-export async function card(eyebrow: string, body: React.ReactElement, footer: string, tone = "rgba(224,164,54,.34)") {
+export async function card(eyebrow: string, body: React.ReactElement, footer: string, tone = "rgba(240,170,70,.3)") {
   return new ImageResponse(
     (
       <div
@@ -38,23 +38,46 @@ export async function card(eyebrow: string, body: React.ReactElement, footer: st
           width: "100%",
           height: "100%",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "52px 64px 48px",
+          padding: 22,
           backgroundColor: INK.bg,
-          backgroundImage: `radial-gradient(ellipse at 50% 46%, ${tone} 0%, rgba(5,6,10,0) 62%)`,
+          backgroundImage: `radial-gradient(ellipse at 50% 48%, ${tone} 0%, rgba(12,6,5,0) 64%), linear-gradient(180deg, #2a0c0c 0%, #140707 100%)`,
           color: INK.text,
-          fontFamily: "Geist",
+          fontFamily: "Body",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ display: "flex", fontFamily: "Cinzel", fontWeight: 700, fontSize: 34, letterSpacing: 9 }}>GALLEON</div>
-          <div style={{ display: "flex", fontSize: 20, letterSpacing: 5, color: INK.gold, textTransform: "uppercase" }}>{eyebrow}</div>
-        </div>
-        {body}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 20, color: INK.muted }}>
-          <div style={{ display: "flex" }}>{footer}</div>
-          <div style={{ display: "flex", letterSpacing: 4, textTransform: "uppercase" }}>The Goblin Bank of Solana</div>
+        <div
+          style={{
+            position: "relative",
+            flex: 1,
+            display: "flex",
+            padding: 8,
+            border: `2px solid ${INK.goldDeep}`,
+          }}
+        >
+          {stud({ top: -8, left: -8 })}
+          {stud({ top: -8, right: -8 })}
+          {stud({ bottom: -8, left: -8 })}
+          {stud({ bottom: -8, right: -8 })}
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              padding: "30px 44px 28px",
+              border: "1px solid rgba(201,151,63,.5)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", fontFamily: "Display", fontSize: 56, letterSpacing: 2, color: INK.gold }}>Galleon</div>
+              <div style={{ display: "flex", fontFamily: "Display", fontSize: 30, letterSpacing: 2, color: INK.gold }}>{eyebrow}</div>
+            </div>
+            {body}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 24, color: INK.muted }}>
+              <div style={{ display: "flex" }}>{footer}</div>
+              <div style={{ display: "flex", fontFamily: "Display", fontSize: 26, letterSpacing: 2 }}>The Goblin Bank of Solana</div>
+            </div>
+          </div>
         </div>
       </div>
     ),

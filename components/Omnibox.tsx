@@ -45,7 +45,7 @@ export function Omnibox({ id: anchor }: { id?: string }) {
           id={id}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder="Paste any wallet or token address"
+          placeholder="Paste any wallet or token address…"
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
@@ -54,7 +54,7 @@ export function Omnibox({ id: anchor }: { id?: string }) {
           aria-describedby={`${id}-note`}
         />
         <button className="button" type="submit" disabled={pending}>
-          {pending ? "Opening…" : "Enter the bank"}
+          {pending ? "Opening…" : "Open the vault"}
         </button>
       </div>
       <p id={`${id}-note`} className={`omni-meta${error ? " bad" : ""}`} role={error ? "alert" : undefined}>

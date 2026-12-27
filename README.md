@@ -7,7 +7,9 @@ A counting house and an assay office for Solana.
 
 Neither needs a wallet connection. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
 
-The hero is a 3D coin drawn with three.js (`components/coin-scene.ts`). Its faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a still coin is shown instead.
+The hero is the inside of a vault, drawn with three.js (`components/vault-scene.ts`): columns of stacked coins lit by a lantern that follows the pointer. The coin faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a plain glow is shown instead.
+
+The look is gothic: Pirata One for the lettering, Cormorant Garamond for reading text and a pen hand for the parchment pages. Frames, paper, wood grain and ink drawings are all SVG or CSS (`components/Ornaments.tsx`, `app/globals.css`); nothing is taken from the films.
 
 ## Running it
 
@@ -54,7 +56,7 @@ Authority tests weigh less for coin that has traded for over a year with more th
 
 ```
 app/            pages, share-card routes, stylesheet
-components/     3D coin scene, search box, converter, motion
+components/     3D vault scene, ornaments, search box, converter
 lib/            currency, addresses, RPC, market data, vault, assay, scoring
 assets/fonts/   font files for share cards (SIL Open Font License)
 ```

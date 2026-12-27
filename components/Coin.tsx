@@ -1,4 +1,4 @@
-/** A still Galleon: the mark in the nav, the loader, and the stand-in until the 3D scene is ready. */
+/** A still Galleon: the mark in the nav, the loader, and the mark on notices. */
 export function Coin({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 100 100" role="img" aria-label="Galleon">
@@ -18,7 +18,7 @@ export function Coin({ className }: { className?: string }) {
       <circle cx="50" cy="50" r="49" fill="url(#coin-rim)" />
       <circle cx="50" cy="50" r="44" fill="url(#coin-face)" />
       <circle cx="50" cy="50" r="38.5" fill="none" stroke="#7a4d10" strokeOpacity=".45" strokeWidth=".8" strokeDasharray=".1 2.4" strokeLinecap="round" />
-      <text x="48.5" y="68" textAnchor="middle" fontFamily="'Cinzel Variable', Cinzel, Georgia, serif" fontWeight="800" fontSize="50" fill="#5a3708">
+      <text x="48.5" y="68" textAnchor="middle" fontFamily="'Pirata One', Georgia, serif" fontSize="58" fill="#5a3708">
         G
       </text>
       <path d="M51 51h18M51 56.5h18" stroke="#5a3708" strokeWidth="2.6" />

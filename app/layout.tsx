@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/cinzel/index.css";
-import "@fontsource/instrument-serif/400-italic.css";
-import "@fontsource-variable/geist/index.css";
-import "@fontsource-variable/geist-mono/index.css";
+import "@fontsource/pirata-one/400.css";
+import "@fontsource/nothing-you-could-do/400.css";
+import "@fontsource/cormorant-garamond/500.css";
+import "@fontsource/cormorant-garamond/500-italic.css";
+import "@fontsource/cormorant-garamond/700.css";
 import "./globals.css";
 import { Footer, Nav } from "@/components/Chrome";
 import { Motion } from "@/components/Motion";
+import { InkDefs } from "@/components/Ornaments";
 import { getRates } from "@/lib/rates";
 import { siteUrl } from "@/lib/site";
 
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#05060a", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#080504", colorScheme: "dark" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const rates = await getRates();
@@ -27,6 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        <InkDefs />
         <Nav rates={rates} />
         <main>{children}</main>
         <Footer />

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Copy } from "@/components/Copy";
 import { CountUp } from "@/components/CountUp";
 import { Notice } from "@/components/Notice";
+import { Doodles } from "@/components/Ornaments";
 import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
 import { purseFromKnuts, purseInWords, STANDINGS, type Purse } from "@/lib/currency";
@@ -84,7 +85,7 @@ export default async function VaultPage({ params }: Props) {
         <Copy value={vault.address} label={shorten(vault.address, 5)} />
       </header>
 
-      <section className="card vault-hero" aria-label="Balance">
+      <section className="card crested vault-hero" aria-label="Balance">
         <span className="aura" aria-hidden="true" />
         <dl className={`gsk${purse.galleons >= 10_000_000 ? " long" : ""}`} aria-label={purseInWords(purse)}>
           <div className="major">
@@ -109,9 +110,10 @@ export default async function VaultPage({ params }: Props) {
       </section>
 
       <div className="duo">
-        <section className="card standing" data-reveal aria-label="Standing">
+        <section className="parchment standing" data-reveal aria-label="Standing">
+          <span className="d-key doodle-slot">{Doodles.key}</span>
           <p className="kicker">Standing at the bank</p>
-          <h2 className="gold-text">{standing.title}</h2>
+          <h2>{standing.title}</h2>
           <p>{standing.note}</p>
           <ul className="ladder mine" aria-label="The ladder of standings">
             {STANDINGS.map((s) => (
@@ -150,7 +152,7 @@ export default async function VaultPage({ params }: Props) {
         </section>
       </div>
 
-      <section className="card" data-reveal aria-label="Holdings">
+      <section className="parchment" data-reveal aria-label="Holdings">
         <div className="list-head">
           <h2>Contents of the vault</h2>
           <span>Tap a coin to assay it</span>
