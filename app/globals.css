@@ -308,7 +308,7 @@ select {
   letter-spacing: 0.1em;
   text-transform: none;
 }
-.brand svg {
+.brand .mark {
   width: 1.9rem;
   height: 1.9rem;
   filter: drop-shadow(0 0 0.5rem rgba(240, 205, 124, 0.45));
@@ -1873,8 +1873,9 @@ select {
   font-size: 1.4rem;
   color: var(--muted);
 }
-.waiting svg {
+.waiting .mark {
   width: 5rem;
+  height: auto;
   animation: turn 1.8s linear infinite;
   filter: drop-shadow(0 0 2rem rgba(240, 180, 80, 0.5));
 }
@@ -2451,7 +2452,7 @@ select {
   .brand {
     font-size: 1.5rem;
   }
-  .brand svg {
+  .brand .mark {
     width: 1.5rem;
     height: 1.5rem;
   }
