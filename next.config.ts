@@ -1,10 +1,10 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  // The share-card routes read font files from /assets at runtime.
+  // The share-card routes read fonts and paintings from /assets at runtime.
   outputFileTracingIncludes: {
-    "/vault/[address]/card": ["./assets/fonts/*.woff"],
-    "/assay/[mint]/card": ["./assets/fonts/*.woff"],
+    "/vault/[address]/card": ["./assets/fonts/*.woff", "./assets/cards/*.jpg"],
+    "/assay/[mint]/card": ["./assets/fonts/*.woff", "./assets/cards/*.jpg"],
   },
 };
 
