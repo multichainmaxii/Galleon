@@ -39,6 +39,17 @@
   stroke-linejoin: round;
 }
 
+/* Taps on brass should not flash the browser's own highlight. */
+.sound-toggle,
+.lever,
+.step,
+.token,
+.again,
+.clerk-seal,
+.slot button {
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* The cart ride covers everything until the vault door opens. */
 .ride {
   position: fixed;
