@@ -1,0 +1,336 @@
+/* ── The assayer's bench: the coin under the loupe, eight stamps, then the seal ── */
+
+.bench {
+  display: contents;
+}
+.bench-top {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2rem);
+  width: 100%;
+  padding-bottom: clamp(0.8rem, 2vw, 1.4rem);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.loupe-pad {
+  --lx: 68%;
+  --ly: 64%;
+  --lens: 5.6rem;
+  position: relative;
+  width: 9.5rem;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(255, 200, 120, 0.16), transparent 62%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 5px),
+    radial-gradient(circle at 50% 40%, #5b1420, #2a070d 78%);
+  box-shadow:
+    inset 0 0 0 1px rgba(240, 205, 124, 0.4),
+    inset 0 0 0 0.32rem #1a0c08,
+    inset 0 0 0 0.38rem rgba(240, 205, 124, 0.28),
+    inset 0 0 1.6rem rgba(0, 0, 0, 0.75),
+    0 0.6rem 1.2rem rgba(0, 0, 0, 0.5);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+.loupe-pad:active {
+  cursor: grabbing;
+}
+.specimen {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 46%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--gold);
+  font-family: var(--display);
+  font-size: 2.4rem;
+  color: #2a1803;
+  box-shadow:
+    0 0 0 2px rgba(240, 205, 124, 0.75),
+    0 0.35rem 0.7rem rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.loupe {
+  position: absolute;
+  left: var(--lx);
+  top: var(--ly);
+  width: var(--lens);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  filter: drop-shadow(0 0.5rem 0.5rem rgba(0, 0, 0, 0.6));
+}
+.lens {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #5b1420, #2a070d 78%);
+  box-shadow:
+    inset 0 0 0 0.3rem #c9973f,
+    inset 0 0 0 0.36rem #5a3c12,
+    inset 0 0 0 0.42rem rgba(255, 241, 194, 0.55),
+    inset 0.5rem 0.6rem 1rem rgba(255, 255, 255, 0.16),
+    inset -0.4rem -0.6rem 1rem rgba(0, 0, 0, 0.45);
+}
+.lens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 0.3rem #c9973f,
+    inset 0 0 0 0.36rem #5a3c12,
+    inset 0 0 0 0.42rem rgba(255, 241, 194, 0.55);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28), transparent 38%);
+}
+/* A copy of the pad, twice the size, slid so the spot under the glass sits at its centre. */
+.lens-view {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9.5rem;
+  height: 9.5rem;
+  transform-origin: 0 0;
+  transform: translate(calc(var(--lens) / 2 - var(--lx) * 2), calc(var(--lens) / 2 - var(--ly) * 2)) scale(2);
+}
+.loupe-handle {
+  position: absolute;
+  left: 82%;
+  top: 82%;
+  width: 0.7rem;
+  height: 3.4rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(90deg, #2c170a, #7a4a22 45%, #24120a);
+  box-shadow: inset 0 0.5rem 0 #c9973f;
+  rotate: -45deg;
+  transform-origin: 50% 0;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slot button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  width: 100%;
+  min-height: 4.1rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: linear-gradient(175deg, #e9d9b4, #cdb786);
+  box-shadow:
+    inset 0 0 0 1px rgba(90, 60, 18, 0.4),
+    inset 0 0 1rem rgba(120, 80, 30, 0.28),
+    0 0.25rem 0.5rem rgba(0, 0, 0, 0.45);
+  color: var(--ink, #2a1a0c);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.slot small {
+  font-family: var(--caps);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.slot span {
+  font-family: var(--display);
+  font-size: 1.08rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.slot i {
+  --ink-stamp: #5c5a52;
+  position: absolute;
+  right: 0.3rem;
+  bottom: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid var(--ink-stamp);
+  color: var(--ink-stamp);
+  rotate: -12deg;
+  opacity: 0;
+  mix-blend-mode: multiply;
+}
+.slot i svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.slot.sound i {
+  --ink-stamp: #1f6b47;
+}
+.slot.caution i {
+  --ink-stamp: #a8641c;
+}
+.slot.fault i {
+  --ink-stamp: #9c1f1f;
+}
+.slot.on i {
+  opacity: 0.92;
+  animation: slot-stamp 0.26s cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+.slot.on button {
+  animation: slot-knock 0.26s 0.2s;
+}
+@keyframes slot-stamp {
+  from {
+    opacity: 0;
+    scale: 3.2;
+    rotate: 16deg;
+  }
+}
+@keyframes slot-knock {
+  40% {
+    translate: 0 3px;
+  }
+}
+
+.bench .again {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  font-family: var(--caps);
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.bench .again:hover {
+  color: var(--gold-2);
+}
+
+/* The seal waits for the eighth stamp. */
+.bench .gauge,
+.bench .verdict-word {
+  animation: none;
+}
+.js [data-bench="idle"] .gauge,
+.js [data-bench="idle"] .verdict-text,
+.js [data-bench="idle"] .slot i {
+  opacity: 0;
+  /* If the script never arrives, the verdict still does. */
+  animation: bench-late 0.4s 5s both;
+}
+[data-bench="waiting"] .gauge,
+[data-bench="testing"] .gauge {
+  opacity: 0.001;
+}
+[data-bench="waiting"] .verdict-text,
+[data-bench="testing"] .verdict-text {
+  opacity: 0;
+}
+[data-bench="waiting"] .again,
+[data-bench="testing"] .again {
+  visibility: hidden;
+}
+[data-bench="sealed"] .gauge {
+  animation: seal-drop 0.36s cubic-bezier(0.55, 0, 0.9, 0.45) both;
+}
+[data-bench="sealed"] .verdict-text {
+  animation: bench-late 0.5s 0.3s both;
+}
+[data-bench="sealed"] .verdict-word {
+  animation: slam 0.8s var(--ease) both 0.3s;
+}
+.verdict.thump {
+  animation: bench-thump 0.32s;
+}
+@keyframes bench-late {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes seal-drop {
+  from {
+    opacity: 0;
+    scale: 2.3;
+    rotate: 16deg;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes bench-thump {
+  20% {
+    translate: 0 7px;
+  }
+  45% {
+    translate: -3px -2px;
+  }
+  70% {
+    translate: 2px 1px;
+  }
+}
+
+@media (max-width: 760px) {
+  .bench-top {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .slots {
+    width: 100%;
+  }
+  .bench .gauge {
+    justify-self: center;
+  }
+}
+@media (max-width: 420px) {
+  .slots {
+    gap: 0.35rem;
+  }
+  .slot button {
+    padding: 0.35rem 0.4rem;
+  }
+  .slot span {
+    font-size: 0.82rem;
+    letter-spacing: -0.01em;
+  }
+  .slot i {
+    width: 1.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .js [data-bench="idle"] .gauge,
+  .js [data-bench="idle"] .verdict-text,
+  .js [data-bench="idle"] .slot i {
+    opacity: 1;
+    animation: none;
+  }
+  .bench .again {
+    display: none;
+  }
+}

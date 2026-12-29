@@ -5,9 +5,12 @@ import "@fontsource/cormorant-garamond/latin-500.css";
 import "@fontsource/cormorant-garamond/latin-500-italic.css";
 import "@fontsource/cormorant-garamond/latin-700.css";
 import "./globals.css";
+import "./toys.css";
 import { CaBar, Footer, Nav } from "@/components/Chrome";
 import { Motion } from "@/components/Motion";
 import { InkDefs } from "@/components/Ornaments";
+import { Ride } from "@/components/Ride";
+import { SoundToggle } from "@/components/SoundToggle";
 import { getRates } from "@/lib/rates";
 import { siteUrl } from "@/lib/site";
 
@@ -36,6 +39,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main>{children}</main>
         <Footer />
         <Motion />
+        <SoundToggle />
+        <Ride />
       </body>
     </html>
   );

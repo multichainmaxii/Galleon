@@ -1,0 +1,237 @@
+/* ── The counting-house scale, and the clerk's seal ── */
+
+.weighing {
+  position: relative;
+  z-index: 1;
+}
+.scale-stage {
+  height: clamp(13rem, 34vw, 16rem);
+  margin: -0.4rem auto 0.4rem;
+}
+.scale-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+  filter: drop-shadow(0 0.8rem 1.2rem rgba(0, 0, 0, 0.55));
+}
+.vault-hero .weighing .gsk .major dd {
+  font-size: clamp(3rem, 10vw, 7.4rem);
+}
+.vault-hero .weighing .gsk.long .major dd {
+  font-size: clamp(2.2rem, 8.2vw, 6rem);
+}
+.vault-hero .weighing .gsk dd {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.clerk {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  margin: 1.1rem 0 1.2rem;
+  text-align: left;
+}
+.clerk-seal {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 5.4rem;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 47% 53% 51% 49% / 52% 47% 53% 48%;
+  background: radial-gradient(circle at 32% 26%, #de5a50, #8f1d1d 50%, #3f0909);
+  box-shadow:
+    inset 0 0 0 0.42rem #8f1d1d,
+    inset 0 0 0 0.5rem rgba(0, 0, 0, 0.3),
+    inset 0 0 0 0.55rem rgba(255, 255, 255, 0.12),
+    inset 0 -0.6rem 1rem rgba(0, 0, 0, 0.35),
+    0 0.5rem 1rem rgba(0, 0, 0, 0.6);
+  rotate: -7deg;
+  cursor: pointer;
+  transition: scale 0.2s var(--ease);
+}
+.clerk-seal:hover {
+  scale: 1.05;
+}
+.clerk-seal span {
+  font-family: var(--display);
+  font-size: 2rem;
+  line-height: 1;
+  color: rgba(255, 244, 225, 0.92);
+  text-shadow:
+    0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 2px 2px rgba(255, 255, 255, 0.14);
+}
+.clerk-line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.clerk-line small {
+  font-family: var(--caps);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.clerk-line b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(1.7rem, 5vw, 2.4rem);
+  line-height: 1.05;
+  background: var(--gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.clerk-arm {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 50%;
+  width: 9.5rem;
+  margin-left: -9.4rem;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 1rem 1rem rgba(0, 0, 0, 0.6));
+}
+.again {
+  display: block;
+  margin: 1.3rem auto 0;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  font-family: var(--caps);
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.again:hover {
+  color: var(--gold-2);
+}
+
+/* Until the purse has been poured there is nothing to seal. */
+.js [data-weigh="idle"] .clerk,
+.js [data-weigh="idle"] .gsk dd,
+.js [data-weigh="idle"] .again {
+  opacity: 0;
+  /* If the script never arrives, the figures still do. */
+  animation: weigh-late 0.4s 5s both;
+}
+[data-weigh="waiting"] .clerk-seal,
+[data-weigh="waiting"] .clerk-line,
+[data-weigh="pouring"] .clerk-seal,
+[data-weigh="pouring"] .clerk-line {
+  opacity: 0;
+}
+[data-weigh="waiting"] .again,
+[data-weigh="pouring"] .again {
+  visibility: hidden;
+}
+[data-weigh="sealed"] .clerk-arm {
+  animation: clerk-arm 1.15s both;
+}
+[data-weigh="sealed"] .clerk-seal {
+  animation: clerk-seal 0.5s 0.25s both;
+}
+[data-weigh="sealed"] .clerk-line {
+  animation: weigh-late 0.5s 0.45s both;
+}
+.vault-hero.thump {
+  animation: thump 0.32s;
+}
+@keyframes weigh-late {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes clerk-arm {
+  0% {
+    opacity: 0;
+    transform: translate(18%, -130%) rotate(7deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  8% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(22%, -150%) rotate(9deg);
+  }
+}
+@keyframes clerk-seal {
+  0% {
+    opacity: 0;
+    scale: 1.25;
+  }
+  1% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes thump {
+  0% {
+    translate: 0 0;
+  }
+  20% {
+    translate: 0 7px;
+  }
+  45% {
+    translate: -3px -2px;
+  }
+  70% {
+    translate: 2px 1px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .clerk-seal {
+    width: 4.6rem;
+  }
+  .clerk-seal span {
+    font-size: 1.7rem;
+  }
+  .clerk-arm {
+    width: 8rem;
+    margin-left: -8rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .js [data-weigh="idle"] .clerk,
+  .js [data-weigh="idle"] .gsk dd,
+  .js [data-weigh="idle"] .again {
+    opacity: 1;
+    animation: none;
+  }
+  .again {
+    display: none;
+  }
+}

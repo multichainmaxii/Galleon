@@ -1,0 +1,228 @@
+/**
+ * The bank's noises, made on the spot with Web Audio: nothing is downloaded.
+ * Silent until the visitor turns the sound on, and silent again if they turn it off.
+ */
+type Metal = "gold" | "silver" | "bronze";
+
+const KEY = "galleon-sound";
+const listeners = new Set<(on: boolean) => void>();
+
+let on = false;
+let unlocked = false;
+let context: AudioContext | null = null;
+let master: GainNode | null = null;
+let hiss: AudioBuffer | null = null;
+let lastClink = 0;
+
+export const soundOn = () => on;
+
+export function watchSound(listener: (on: boolean) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Restore the visitor's choice. Audio itself still waits for their first tap, as browsers require. */
+export function restoreSound() {
+  try {
+    on = window.localStorage.getItem(KEY) === "1";
+  } catch {
+    on = false;
+  }
+  if (on) {
+    const unlock = () => {
+      unlocked = true;
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+  }
+  for (const listener of listeners) listener(on);
+}
+
+/** Call from a click or key press. */
+export function setSound(next: boolean) {
+  on = next;
+  unlocked = true;
+  try {
+    window.localStorage.setItem(KEY, next ? "1" : "0");
+  } catch {
+    /* private mode: the choice lasts for this visit */
+  }
+  if (!next && context) context.suspend().catch(() => {});
+  for (const listener of listeners) listener(on);
+  if (next) clink("gold");
+}
+
+function audio(): { c: AudioContext; out: GainNode; t: number } | null {
+  if (!on || !unlocked || typeof window === "undefined") return null;
+  if (!context) {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    context = new Ctor();
+    master = context.createGain();
+    master.gain.value = 0.55;
+    master.connect(context.destination);
+  }
+  if (context.state === "suspended") context.resume().catch(() => {});
+  return { c: context, out: master!, t: context.currentTime };
+}
+
+function noise(c: AudioContext): AudioBuffer {
+  if (!hiss) {
+    hiss = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const data = hiss.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      // Brown-ish noise: white noise run through a leaky integrator.
+      last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04;
+      data[i] = last * 4.5 + (Math.random() * 2 - 1) * 0.25;
+    }
+  }
+  return hiss;
+}
+
+function ping(c: AudioContext, out: AudioNode, t: number, freq: number, peak: number, decay: number, type: OscillatorType = "sine") {
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  osc.connect(gain).connect(out);
+  osc.start(t);
+  osc.stop(t + decay + 0.02);
+}
+
+function burst(c: AudioContext, out: AudioNode, t: number, kind: BiquadFilterType, from: number, to: number, peak: number, length: number) {
+  const source = c.createBufferSource();
+  source.buffer = noise(c);
+  const filter = c.createBiquadFilter();
+  filter.type = kind;
+  filter.Q.value = kind === "bandpass" ? 1.4 : 0.7;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + length);
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  source.connect(filter).connect(gain).connect(out);
+  source.start(t, Math.random() * 1.5);
+  source.stop(t + length + 0.03);
+}
+
+const PITCH: Record<Metal, number> = { gold: 2350, silver: 3150, bronze: 1780 };
+
+/** One coin landing on others. */
+export function clink(metal: Metal = "gold", volume = 1) {
+  const a = audio();
+  if (!a) return;
+  // A poured purse lands faster than it should be heard.
+  if (a.t - lastClink < 0.032) return;
+  lastClink = a.t;
+  const base = PITCH[metal] * (0.9 + Math.random() * 0.2);
+  ping(a.c, a.out, a.t, base, 0.2 * volume, 0.2);
+  ping(a.c, a.out, a.t, base * 1.483, 0.13 * volume, 0.15);
+  ping(a.c, a.out, a.t, base * 2.71, 0.08 * volume, 0.1);
+  ping(a.c, a.out, a.t, base * 4.13, 0.04 * volume, 0.06);
+  burst(a.c, a.out, a.t, "highpass", 5200, 4200, 0.08 * volume, 0.02);
+}
+
+/** A stamp or a seal coming down on the desk. */
+export function thud(volume = 1) {
+  const a = audio();
+  if (!a) return;
+  const osc = a.c.createOscillator();
+  const gain = a.c.createGain();
+  osc.frequency.setValueAtTime(150, a.t);
+  osc.frequency.exponentialRampToValueAtTime(42, a.t + 0.17);
+  gain.gain.setValueAtTime(0.9 * volume, a.t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, a.t + 0.3);
+  osc.connect(gain).connect(a.out);
+  osc.start(a.t);
+  osc.stop(a.t + 0.33);
+  burst(a.c, a.out, a.t, "lowpass", 900, 180, 0.5 * volume, 0.09);
+}
+
+/** A ratchet tooth, a bolt, a wheel on a rail joint. */
+export function tick(volume = 1) {
+  const a = audio();
+  if (!a) return;
+  burst(a.c, a.out, a.t, "bandpass", 2300, 1500, 0.3 * volume, 0.025);
+}
+
+/** The scale's bell when the pans come to rest. */
+export function ding() {
+  const a = audio();
+  if (!a) return;
+  ping(a.c, a.out, a.t, 1318, 0.16, 0.9);
+  ping(a.c, a.out, a.t, 1976, 0.08, 0.7);
+  ping(a.c, a.out, a.t, 2637, 0.04, 0.5);
+}
+
+/** Iron wheels locking on iron rails. */
+export function screech() {
+  const a = audio();
+  if (!a) return;
+  burst(a.c, a.out, a.t, "bandpass", 3400, 1500, 0.16, 0.7);
+  burst(a.c, a.out, a.t, "bandpass", 5200, 2600, 0.07, 0.55);
+}
+
+/** A very large door, deciding to open. */
+export function groan() {
+  const a = audio();
+  if (!a) return;
+  const osc = a.c.createOscillator();
+  const filter = a.c.createBiquadFilter();
+  const gain = a.c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(64, a.t);
+  osc.frequency.linearRampToValueAtTime(48, a.t + 0.7);
+  filter.type = "lowpass";
+  filter.frequency.value = 320;
+  gain.gain.setValueAtTime(0.0001, a.t);
+  gain.gain.exponentialRampToValueAtTime(0.28, a.t + 0.12);
+  gain.gain.exponentialRampToValueAtTime(0.0001, a.t + 0.75);
+  osc.connect(filter).connect(gain).connect(a.out);
+  osc.start(a.t);
+  osc.stop(a.t + 0.8);
+}
+
+/** The cart on its rails. Returns a function that brings it to a halt. */
+export function rumble(): () => void {
+  const a = audio();
+  if (!a) return () => {};
+  const { c, out } = a;
+  const source = c.createBufferSource();
+  source.buffer = noise(c);
+  source.loop = true;
+  const filter = c.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 240;
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(0.0001, a.t);
+  gain.gain.exponentialRampToValueAtTime(0.9, a.t + 0.4);
+  source.connect(filter).connect(gain).connect(out);
+  source.start();
+  let beat = 0;
+  const joints = window.setInterval(() => {
+    const now = audio();
+    if (!now) return;
+    beat++;
+    burst(now.c, now.out, now.t, "bandpass", 820, 520, 0.2, 0.04);
+    burst(now.c, now.out, now.t + 0.075, "bandpass", 700, 460, 0.14, 0.04);
+    if (beat % 3 === 0) ping(now.c, now.out, now.t, 2100 + Math.random() * 900, 0.03, 0.12);
+  }, 260);
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(joints);
+    const t = c.currentTime;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    source.stop(t + 0.55);
+  };
+}

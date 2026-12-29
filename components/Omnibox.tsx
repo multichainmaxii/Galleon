@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { SearchIcon } from "./Icons";
+import { warmRide } from "./Ride";
+import { hailCart } from "@/lib/stage";
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -27,7 +29,8 @@ export function Omnibox({ id: anchor }: { id?: string }) {
           return;
         }
         setError("");
-        startTransition(() => router.push(`/go/${text}`));
+        // The cart takes it from here; without one, walk.
+        if (!hailCart(`/go/${text}`, text)) startTransition(() => router.push(`/go/${text}`));
       }}
     >
       <div className="omnibox">
@@ -39,6 +42,7 @@ export function Omnibox({ id: anchor }: { id?: string }) {
           id={id}
           value={value}
           onChange={(event) => setValue(event.target.value)}
+          onFocus={warmRide}
           placeholder="Paste any wallet or token address…"
           autoComplete="off"
           autoCapitalize="off"

@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "./weigh.css";
+import { Arrived } from "@/components/Arrived";
 import { Copy } from "@/components/Copy";
-import { CountUp } from "@/components/CountUp";
 import { Notice } from "@/components/Notice";
 import { Ink, Painting } from "@/components/Painting";
 import { Teller } from "@/components/Teller";
 import { vaultRemark } from "@/lib/teller";
 import { ShareActions } from "@/components/ShareActions";
+import { Weighing } from "@/components/Weighing";
 import { shorten } from "@/lib/address";
 import { purseFromKnuts, purseInWords, STANDINGS, type Purse } from "@/lib/currency";
 import { money, quantity } from "@/lib/format";
@@ -33,6 +35,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function VaultPage({ params }: Props) {
   const { address } = await params;
+  return (
+    <>
+      <Arrived id={address} />
+      <Statement address={address} />
+    </>
+  );
+}
+
+async function Statement({ address }: { address: string }) {
   const result = await getVault(address);
 
   if (!result.ok) {
@@ -92,26 +103,20 @@ export default async function VaultPage({ params }: Props) {
           <Painting name="chamber" still />
         </div>
         <span className="aura" aria-hidden="true" />
-        <dl className={`gsk${purse.galleons >= 10_000_000 ? " long" : ""}`} aria-label={purseInWords(purse)}>
-          <div className="major">
-            <dt>Galleons</dt>
-            <dd>
-              <CountUp value={purse.galleons} />
-            </dd>
-          </div>
-          <div className="minor">
-            <dt>Sickles</dt>
-            <dd>{purse.sickles}</dd>
-          </div>
-          <div className="minor">
-            <dt>Knuts</dt>
-            <dd>{purse.knuts}</dd>
-          </div>
-        </dl>
-        <p className="sub">
-          <b>{money(vault.totalUsd)}</b> or <b>{money(vault.totalGbp, "£")}</b> in ordinary money, at{" "}
-          {vault.rates.galleonsPerSol.toFixed(2)} Galleons to the SOL.
-        </p>
+        <Weighing
+          galleons={purse.galleons}
+          sickles={purse.sickles}
+          knuts={purse.knuts}
+          words={purseInWords(purse)}
+          long={purse.galleons >= 10_000_000}
+          standing={standing.title}
+          rank={STANDINGS.findIndex((s) => s.title === standing.title) + 1}
+        >
+          <p className="sub">
+            <b>{money(vault.totalUsd)}</b> or <b>{money(vault.totalGbp, "£")}</b> in ordinary money, at{" "}
+            {vault.rates.galleonsPerSol.toFixed(2)} Galleons to the SOL.
+          </p>
+        </Weighing>
       </section>
 
       <Teller remark={vaultRemark(vault)} />

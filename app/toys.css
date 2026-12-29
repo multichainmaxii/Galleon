@@ -1,0 +1,334 @@
+/* ── Things you can put your hands on: the sound switch, the cart ride, the counting machine ── */
+
+.sound-toggle {
+  position: fixed;
+  left: max(0.8rem, env(safe-area-inset-left));
+  bottom: max(0.8rem, env(safe-area-inset-bottom));
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff1c2, #c9973f 46%, #5a3c12);
+  box-shadow:
+    inset 0 0 0 2px rgba(60, 36, 6, 0.55),
+    inset 0 0 0 4px rgba(255, 241, 194, 0.35),
+    0 0.4rem 0.9rem rgba(0, 0, 0, 0.6);
+  color: #2a1803;
+  cursor: pointer;
+  transition: scale 0.15s var(--ease);
+}
+.sound-toggle:hover {
+  scale: 1.07;
+}
+.sound-toggle:active {
+  scale: 0.94;
+}
+.sound-toggle[aria-pressed="false"] {
+  filter: saturate(0.55) brightness(0.8);
+}
+.sound-toggle svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The cart ride covers everything until the vault door opens. */
+.ride {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #030201;
+  animation: ride-in 0.22s both;
+  touch-action: none;
+}
+.ride.opening {
+  background: none;
+  pointer-events: none;
+}
+.ride canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ride-plate {
+  position: absolute;
+  left: 50%;
+  top: max(1.2rem, env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.45rem 1.2rem 0.5rem;
+  translate: -50% 0;
+  border: 1px solid rgba(240, 205, 124, 0.5);
+  background: rgba(8, 5, 4, 0.72);
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.6);
+  font-family: var(--display);
+  color: var(--gold-2);
+  white-space: nowrap;
+  transition: opacity 0.25s;
+}
+.ride.opening .ride-plate {
+  opacity: 0;
+}
+.ride-plate span {
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.ride-plate b {
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+@keyframes ride-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The coin-counting machine. */
+.machine-face {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.9rem;
+  padding: 0.9rem 0.9rem 0.7rem;
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)),
+    linear-gradient(100deg, #4a300d, #a57a2f 22%, #6b4614 50%, #b98632 78%, #3d280a);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 241, 194, 0.45),
+    inset 0 0 0 0.3rem rgba(40, 22, 4, 0.75),
+    inset 0 0 0 0.36rem rgba(255, 241, 194, 0.2),
+    0 0.6rem 1.4rem rgba(0, 0, 0, 0.55);
+}
+.tubes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.tube {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.tube .glass {
+  --h: 7.4rem;
+  position: relative;
+  width: 100%;
+  max-width: 4.6rem;
+  height: var(--h);
+  border-radius: 0.5rem 0.5rem 0.2rem 0.2rem;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.16), transparent 22%, transparent 70%, rgba(255, 255, 255, 0.08)),
+    rgba(4, 2, 1, 0.82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 241, 194, 0.3),
+    inset 0 0.6rem 1rem rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.tube .glass i {
+  --t: calc(var(--h) / var(--of));
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: calc(var(--n) * var(--t));
+  height: calc(var(--t) - 1px);
+  border-radius: 40% / 50%;
+  background: linear-gradient(90deg, var(--c-lo), var(--c-hi) 30%, var(--c-mid) 58%, var(--c-lo));
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  animation: coin-drop 0.34s cubic-bezier(0.5, 0, 0.8, 0.5) both;
+  animation-delay: calc(var(--n) * 26ms);
+}
+.tube.gold {
+  --c-hi: #fff4c4;
+  --c-mid: #e9b949;
+  --c-lo: #8a5a12;
+}
+.tube.silver {
+  --c-hi: #ffffff;
+  --c-mid: #c5cad3;
+  --c-lo: #646b78;
+}
+.tube.bronze {
+  --c-hi: #f6c79a;
+  --c-mid: #b8733a;
+  --c-lo: #5e3210;
+}
+.tube b {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, var(--c-hi), var(--c-mid) 50%, var(--c-lo));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: rgba(30, 16, 2, 0.85);
+}
+@keyframes coin-drop {
+  from {
+    translate: 0 calc(var(--h) * -1.1);
+  }
+  78% {
+    translate: 0 0;
+  }
+  88% {
+    translate: 0 -3px;
+  }
+}
+
+.lever {
+  --pull: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 3.4rem;
+  padding: 0 0 0.1rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background:
+    linear-gradient(90deg, transparent 44%, rgba(0, 0, 0, 0.75) 44% 56%, transparent 56%) 50% 0.9rem / 100% 5.6rem no-repeat,
+    rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(255, 241, 194, 0.25);
+  color: var(--gold-2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lever:active {
+  cursor: grabbing;
+}
+.lever span {
+  font-family: var(--display);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+}
+.lever-arm {
+  position: absolute;
+  left: 50%;
+  top: 1.1rem;
+  width: 0.5rem;
+  height: 1.6rem;
+  margin-left: -0.25rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg, #5a3c12, #f3d489 45%, #6b4614);
+  translate: 0 calc(var(--pull) * 3.5rem);
+}
+.lever-knob {
+  position: absolute;
+  left: 50%;
+  top: -0.9rem;
+  width: 1.9rem;
+  aspect-ratio: 1;
+  margin-left: -0.95rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ff9a8c, #b3261f 48%, #4a0b08);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 0.3rem 0.5rem rgba(0, 0, 0, 0.6);
+}
+.lever.pulled .lever-arm {
+  animation: lever-pull 0.5s var(--ease);
+}
+@keyframes lever-pull {
+  35% {
+    translate: 0 3.5rem;
+  }
+}
+
+.machine .convert-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-top: 0.9rem;
+}
+.machine .convert-row input {
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.7rem;
+  padding-block: 0.45rem;
+  letter-spacing: 0.04em;
+}
+.step {
+  width: 3rem;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(#3a2510, #1c1108);
+  color: var(--gold-2);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.step:active {
+  translate: 0 1px;
+  background: #140b05;
+}
+.tokens {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.3rem;
+  border: 1px solid var(--line-soft);
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.token b {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #8b8375, #4b443a 52%, #1f1b16);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+  font-family: var(--body);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.8);
+}
+.token[aria-pressed="true"] {
+  border-color: var(--gold-2);
+  color: var(--gold-2);
+  box-shadow: inset 0 0 1rem rgba(240, 170, 70, 0.16);
+}
+.token[aria-pressed="true"] b {
+  background: radial-gradient(circle at 34% 28%, #fff4c4, #e9b949 50%, #8a5a12);
+  color: #2a1803;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tube .glass i {
+    animation: none;
+  }
+}
