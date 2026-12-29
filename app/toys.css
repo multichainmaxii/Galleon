@@ -50,58 +50,157 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The cart ride covers everything until the vault door opens. */
+/* The ride covers everything: the door unlocks, the cart drops, the hall of gold, then the page. */
 .ride {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: #030201;
-  animation: ride-in 0.22s both;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, #1a0f07, #030201 70%);
+  animation: ride-in 0.16s both;
+  cursor: pointer;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.ride.opening {
-  background: none;
-  pointer-events: none;
-}
-.ride canvas {
-  display: block;
+.ride video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.14s;
 }
-.ride-plate {
+.ride.rolling video {
+  opacity: 1;
+}
+.ride-door {
+  position: relative;
+  width: min(88vw, 66svh);
+  aspect-ratio: 1;
+  animation: ride-door 0.62s cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+.ride-door img,
+.ride-door i {
+  position: absolute;
+}
+.ride-door .door-frame {
+  inset: -16%;
+  width: 132%;
+  max-width: none;
+  height: 132%;
+  mask-image: radial-gradient(circle closest-side, #000 72%, transparent 93%);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 72%, transparent 93%);
+}
+.ride-door .door-glow {
+  inset: -1.5%;
+  border-radius: 50%;
+  animation: ride-glow 0.6s ease-in both;
+}
+.ride-door .door-disc {
+  inset: -2.25%;
+  width: 104.5%;
+  max-width: none;
+  height: 104.5%;
+  animation: ride-turn 0.62s cubic-bezier(0.3, 0, 0.6, 1) both;
+}
+.ride-door .door-hub {
+  left: 32.3%;
+  top: 32.3%;
+  width: 35.4%;
+  height: 35.4%;
+  animation: ride-spin 0.62s cubic-bezier(0.2, 0, 0.5, 1) both;
+}
+.ride.rolling .ride-door {
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.ride-plate,
+.ride-skip {
   position: absolute;
   left: 50%;
-  top: max(1.2rem, env(safe-area-inset-top));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.1rem;
-  padding: 0.45rem 1.2rem 0.5rem;
   translate: -50% 0;
-  border: 1px solid rgba(240, 205, 124, 0.5);
-  background: rgba(8, 5, 4, 0.72);
-  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.6);
   font-family: var(--display);
-  color: var(--gold-2);
   white-space: nowrap;
-  transition: opacity 0.25s;
+  text-shadow: 0 2px 0.8rem #000;
+  pointer-events: none;
 }
-.ride.opening .ride-plate {
-  opacity: 0;
-}
-.ride-plate span {
-  font-size: 0.95rem;
+.ride-plate {
+  top: max(1.3rem, env(safe-area-inset-top));
+  padding: 0.4rem 1.2rem 0.45rem;
+  border: 1px solid rgba(240, 205, 124, 0.5);
+  background: rgba(8, 5, 4, 0.66);
+  font-size: 1.25rem;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--gold-2);
 }
-.ride-plate b {
-  font-weight: 400;
-  font-size: 1.5rem;
-  line-height: 1;
-  font-variant-numeric: lining-nums tabular-nums;
+.ride-skip {
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  color: rgba(255, 241, 194, 0.75);
+  animation: ride-in 0.4s both 0.3s;
+}
+/* Out through the gold, into the page. */
+.ride.opening {
+  pointer-events: none;
+  animation: ride-out 0.52s cubic-bezier(0.4, 0, 0.8, 0.4) both;
+}
+.ride.skipped {
+  pointer-events: none;
+  animation: ride-skip 0.2s both;
 }
 @keyframes ride-in {
   from {
+    opacity: 0;
+  }
+}
+@keyframes ride-door {
+  from {
+    scale: 0.8;
+  }
+  to {
+    scale: 2.7;
+  }
+}
+@keyframes ride-turn {
+  to {
+    rotate: 100deg;
+  }
+}
+@keyframes ride-spin {
+  to {
+    rotate: -540deg;
+  }
+}
+@keyframes ride-glow {
+  from {
+    box-shadow:
+      0 0 0 2px rgba(240, 205, 124, 0.6),
+      0 0 1rem 0.2rem rgba(255, 190, 90, 0.4);
+  }
+  to {
+    box-shadow:
+      0 0 0 4px #fff1c2,
+      0 0 3rem 1.4rem rgba(255, 210, 120, 0.95),
+      0 0 9rem 4rem rgba(240, 160, 60, 0.7);
+  }
+}
+@keyframes ride-out {
+  35% {
+    opacity: 1;
+    filter: brightness(1.7);
+  }
+  to {
+    opacity: 0;
+    scale: 1.5;
+    filter: brightness(2.2);
+  }
+}
+@keyframes ride-skip {
+  to {
     opacity: 0;
   }
 }
@@ -115,8 +214,9 @@
   padding: 0.9rem 0.9rem 0.7rem;
   border-radius: 0.5rem;
   background:
-    linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.55)),
-    linear-gradient(100deg, #4a300d, #a57a2f 22%, #6b4614 50%, #b98632 78%, #3d280a);
+    linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.6)),
+    linear-gradient(100deg, rgba(74, 48, 13, 0.7), rgba(165, 122, 47, 0.35) 22%, rgba(107, 70, 20, 0.7) 50%, rgba(185, 134, 50, 0.35) 78%, rgba(61, 40, 10, 0.8)),
+    url("/art/brass.webp") 0 0 / 16rem auto;
   box-shadow:
     inset 0 0 0 1px rgba(255, 241, 194, 0.45),
     inset 0 0 0 0.3rem rgba(40, 22, 4, 0.75),
@@ -177,19 +277,10 @@
   --c-mid: #b8733a;
   --c-lo: #5e3210;
 }
-.tube b {
-  display: grid;
-  place-items: center;
-  width: 1.7rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, var(--c-hi), var(--c-mid) 50%, var(--c-lo));
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 1.05rem;
-  line-height: 1;
-  color: rgba(30, 16, 2, 0.85);
+.tube img {
+  width: 1.9rem;
+  height: 1.9rem;
+  filter: drop-shadow(0 0.15rem 0.2rem rgba(0, 0, 0, 0.6));
 }
 @keyframes coin-drop {
   from {

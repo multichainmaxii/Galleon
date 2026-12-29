@@ -39,6 +39,17 @@ export function Ride() {
 }
 
 /** Fetch the ride ahead of time, once a visitor shows signs of wanting one. */
+let warmed = false;
 export function warmRide() {
-  void import("./RideOverlay");
+  if (warmed || reducedMotion()) return;
+  warmed = true;
+  void import("./RideOverlay").then(({ rideFilm }) => {
+    // Into the browser's cache, so the film is there the moment the door unlocks.
+    const film = document.createElement("video");
+    film.muted = true;
+    film.preload = "auto";
+    film.src = rideFilm();
+    film.load();
+    for (const part of ["door-frame", "door-disc", "door-hub"]) new Image().src = `/art/${part}.webp`;
+  });
 }

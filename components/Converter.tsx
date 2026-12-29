@@ -84,7 +84,8 @@ export function Converter({ rates }: { rates: Rates }) {
                   <i key={i} style={{ "--n": i } as React.CSSProperties} />
                 ))}
               </div>
-              <b>{column.name.slice(0, 1)}</b>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/art/coin-${column.metal}-s.webp`} alt="" width={72} height={72} loading="lazy" />
             </div>
           ))}
         </div>

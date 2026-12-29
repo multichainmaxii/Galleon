@@ -73,7 +73,13 @@ export function createScale(
   purse: Pour,
   on: { land(metal: Metal, landed: Pour): void; done(): void; touch?(metal: Metal): void },
 ): Scale {
-  const ctx = canvas.getContext("2d")!;
+  const screen = canvas.getContext("2d")!;
+  // Brass is drawn on a layer of its own, so that real metal can be laid over it before it reaches the screen.
+  const layer = document.createElement("canvas");
+  const layerCtx = layer.getContext("2d")!;
+  let ctx = screen;
+  let hammered: CanvasPattern | null = null;
+  const painted: Partial<Record<Metal, HTMLImageElement>> = {};
   let width = 0;
   let height = 0;
   let unit = 1;
@@ -106,8 +112,8 @@ export function createScale(
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    canvas.width = layer.width = Math.round(width * dpr);
+    canvas.height = layer.height = Math.round(height * dpr);
     unit = Math.min(width / VIEW_W, height / VIEW_H);
     originX = (width - VIEW_W * unit) / 2;
     originY = (height - VIEW_H * unit) / 2;
@@ -332,12 +338,37 @@ export function createScale(
     ctx.setLineDash([]);
   };
 
+  const frame0 = (target: CanvasRenderingContext2D) => {
+    target.setTransform(dpr, 0, 0, dpr, 0, 0);
+    target.clearRect(0, 0, width, height);
+    target.translate(originX, originY);
+    target.scale(unit, unit);
+  };
+  const beginBrass = () => {
+    ctx = layerCtx;
+    frame0(ctx);
+  };
+  const endBrass = () => {
+    if (hammered) {
+      layerCtx.save();
+      layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+      layerCtx.globalCompositeOperation = "source-atop";
+      layerCtx.globalAlpha = 0.5;
+      layerCtx.fillStyle = hammered;
+      layerCtx.fillRect(0, 0, layer.width, layer.height);
+      layerCtx.restore();
+    }
+    ctx = screen;
+    screen.save();
+    screen.setTransform(1, 0, 0, 1, 0, 0);
+    screen.drawImage(layer, 0, 0);
+    screen.restore();
+  };
+
   const render = (dt: number) => {
     if (!sprites) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.translate(originX, originY);
-    ctx.scale(unit, unit);
+    ctx = screen;
+    frame0(ctx);
 
     const left = leftRim();
     const right = rightRim();
@@ -351,6 +382,7 @@ export function createScale(
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+    beginBrass();
     // The chute the clerk tips the purse down.
     ctx.fillStyle = brass(0, 90);
     ctx.beginPath();
@@ -430,18 +462,27 @@ export function createScale(
       ctx.fill();
     }
 
+    endBrass();
+
     // Coins: in the pan's own frame, so they ride down with it.
     for (const coin of coins) {
-      const sprite = sprites[coin.metal];
       const flip = coin.landed ? coin.tilt : 0.25 + 0.75 * Math.abs(Math.cos(coin.spin * 1.7));
+      const art = painted[coin.metal];
       ctx.save();
       ctx.translate(left.x + coin.x, left.y + coin.y);
       ctx.rotate(coin.spin);
       ctx.scale(1, flip);
-      ctx.drawImage(sprite, -coin.r - 2 / (unit * dpr), -coin.r - 2 / (unit * dpr), sprite.width / (unit * dpr), sprite.height / (unit * dpr));
+      if (art) {
+        const half = coin.r * 1.12;
+        ctx.drawImage(art, -half, -half, half * 2, half * 2);
+      } else {
+        const sprite = sprites[coin.metal];
+        ctx.drawImage(sprite, -coin.r - 2 / (unit * dpr), -coin.r - 2 / (unit * dpr), sprite.width / (unit * dpr), sprite.height / (unit * dpr));
+      }
       ctx.restore();
     }
 
+    beginBrass();
     pan(left, true);
     pan(right, true);
 
@@ -481,6 +522,8 @@ export function createScale(
     ctx.beginPath();
     ctx.arc(PIVOT.x, PIVOT.y, 3, 0, Math.PI * 2);
     ctx.fill();
+
+    endBrass();
 
     // Glints where coins strike.
     if (sparkles.length) {
@@ -539,6 +582,21 @@ export function createScale(
     finished = false;
     pouring = true;
   };
+
+  // Painted coin and hammered metal, cut from the bank's own artwork. Until they arrive, the drawn ones stand in.
+  const fetchArt = (name: string, ready: (image: HTMLImageElement) => void) => {
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      if (!alive) return;
+      ready(image);
+      if (running) return;
+      render(0);
+    };
+    image.src = `/art/${name}.webp`;
+  };
+  for (const metal of ["gold", "silver", "bronze"] as const) fetchArt(`coin-${metal}-s`, (image) => (painted[metal] = image));
+  fetchArt("brass", (image) => (hammered = screen.createPattern(image, "repeat")));
 
   resize();
   const watcher = new ResizeObserver(resize);

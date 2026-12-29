@@ -226,3 +226,25 @@ export function rumble(): () => void {
     source.stop(t + 0.55);
   };
 }
+
+/** The clerk, disturbed at his ledger. */
+export function grunt() {
+  const a = audio();
+  if (!a) return;
+  const osc = a.c.createOscillator();
+  const filter = a.c.createBiquadFilter();
+  const gain = a.c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(150 + Math.random() * 30, a.t);
+  osc.frequency.exponentialRampToValueAtTime(92, a.t + 0.2);
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(620, a.t);
+  filter.frequency.exponentialRampToValueAtTime(340, a.t + 0.2);
+  filter.Q.value = 2.2;
+  gain.gain.setValueAtTime(0.0001, a.t);
+  gain.gain.exponentialRampToValueAtTime(0.5, a.t + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, a.t + 0.24);
+  osc.connect(filter).connect(gain).connect(a.out);
+  osc.start(a.t);
+  osc.stop(a.t + 0.27);
+}

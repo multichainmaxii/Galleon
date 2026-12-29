@@ -32,7 +32,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
-        <link rel="preload" href="/art/chamber.webp" as="image" type="image/webp" />
         <InkDefs />
         <CaBar />
         <Nav rates={rates} />

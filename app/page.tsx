@@ -1,4 +1,5 @@
-import { VaultScene } from "@/components/VaultScene";
+import "./hall.css";
+import { Hall } from "@/components/Hall";
 import { Converter } from "@/components/Converter";
 import { TestIcons } from "@/components/Icons";
 import { Doodles, Flourish, Shield } from "@/components/Ornaments";
@@ -52,25 +53,27 @@ export default async function Home() {
 
   return (
     <>
-      <section className="hero">
-        <VaultScene fallback={null} />
-        <div className="hero-frame" aria-hidden="true" />
-        <div className="wrap hero-inner">
+      <section className="hero hall">
+        <picture className="hall-bg" aria-hidden="true">
+          <source media="(max-width: 700px)" srcSet="/art/hall-tall.webp" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="hero-crest" src="/art/crest.webp" alt="" width={440} height={356} fetchPriority="high" decoding="async" />
-          <h1 className="wordmark">Galleon</h1>
-          <p className="wordmark-sub" style={{ "--i": 1 } as React.CSSProperties}>
-            The Goblin Bank of Solana
-          </p>
-          <p className="hero-tag" style={{ "--i": 2 } as React.CSSProperties}>
-            Count your gold. <em>Catch the fakes.</em>
-          </p>
-          <p className="hero-sub" style={{ "--i": 2 } as React.CSSProperties}>
-            Any wallet, weighed out in Galleons, Sickles and Knuts. Any token, tested for leprechaun gold.
-          </p>
-          <div style={{ "--i": 3, width: "100%", display: "grid", justifyItems: "center" } as React.CSSProperties}>
+          <img src="/art/hall.webp" alt="" width={1600} height={900} fetchPriority="high" decoding="async" />
+        </picture>
+        <div className="hero-frame" aria-hidden="true" />
+        <div className="wrap hall-inner">
+          <header className="hall-head">
+            <h1 className="wordmark">Galleon</h1>
+            <p className="wordmark-sub">The Goblin Bank of Solana</p>
+            <p className="hero-tag">
+              Count your gold. <em>Catch the fakes.</em>
+            </p>
+          </header>
+          <Hall>
             <Omnibox id="enter" />
-          </div>
+            <p className="hero-sub">
+              Any wallet, weighed out in Galleons, Sickles and Knuts. Any token, tested for leprechaun gold.
+            </p>
+          </Hall>
         </div>
         {sol && (
           <p className="hero-foot">
