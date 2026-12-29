@@ -1,0 +1,436 @@
+/* ── Things you can put your hands on: the sound switch, the cart ride, the counting machine ── */
+
+.sound-toggle {
+  position: fixed;
+  left: max(0.8rem, env(safe-area-inset-left));
+  bottom: max(0.8rem, env(safe-area-inset-bottom));
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff1c2, #c9973f 46%, #5a3c12);
+  box-shadow:
+    inset 0 0 0 2px rgba(60, 36, 6, 0.55),
+    inset 0 0 0 4px rgba(255, 241, 194, 0.35),
+    0 0.4rem 0.9rem rgba(0, 0, 0, 0.6);
+  color: #2a1803;
+  cursor: pointer;
+  transition: scale 0.15s var(--ease);
+}
+.sound-toggle:hover {
+  scale: 1.07;
+}
+.sound-toggle:active {
+  scale: 0.94;
+}
+.sound-toggle[aria-pressed="false"] {
+  filter: saturate(0.55) brightness(0.8);
+}
+.sound-toggle svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Taps on brass should not flash the browser's own highlight. */
+.sound-toggle,
+.lever,
+.step,
+.token,
+.again,
+.clerk-seal,
+.slot button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The ride covers everything: the door unlocks, the cart drops, the hall of gold, then the page. */
+.ride {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, #1a0f07, #030201 70%);
+  animation: ride-in 0.16s both;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ride video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.ride.rolling video {
+  opacity: 1;
+}
+.ride-door {
+  position: relative;
+  width: min(88vw, 66svh);
+  aspect-ratio: 1;
+  animation: ride-door 0.62s cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+.ride-door img,
+.ride-door i {
+  position: absolute;
+}
+.ride-door .door-frame {
+  inset: -16%;
+  width: 132%;
+  max-width: none;
+  height: 132%;
+  mask-image: radial-gradient(circle closest-side, #000 72%, transparent 93%);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 72%, transparent 93%);
+}
+.ride-door .door-glow {
+  inset: -1.5%;
+  border-radius: 50%;
+  animation: ride-glow 0.6s ease-in both;
+}
+.ride-door .door-disc {
+  inset: -2.25%;
+  width: 104.5%;
+  max-width: none;
+  height: 104.5%;
+  animation: ride-turn 0.62s cubic-bezier(0.3, 0, 0.6, 1) both;
+}
+.ride-door .door-hub {
+  left: 32.3%;
+  top: 32.3%;
+  width: 35.4%;
+  height: 35.4%;
+  animation: ride-spin 0.62s cubic-bezier(0.2, 0, 0.5, 1) both;
+}
+.ride.rolling .ride-door {
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.ride-plate,
+.ride-skip {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font-family: var(--display);
+  white-space: nowrap;
+  text-shadow: 0 2px 0.8rem #000;
+  pointer-events: none;
+}
+.ride-plate {
+  top: max(1.3rem, env(safe-area-inset-top));
+  padding: 0.4rem 1.2rem 0.45rem;
+  border: 1px solid rgba(240, 205, 124, 0.5);
+  background: rgba(8, 5, 4, 0.66);
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  color: var(--gold-2);
+}
+.ride-skip {
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  color: rgba(255, 241, 194, 0.75);
+  animation: ride-in 0.4s both 0.3s;
+}
+/* Out through the gold, into the page. */
+.ride.opening {
+  pointer-events: none;
+  animation: ride-out 0.52s cubic-bezier(0.4, 0, 0.8, 0.4) both;
+}
+.ride.skipped {
+  pointer-events: none;
+  animation: ride-skip 0.2s both;
+}
+@keyframes ride-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ride-door {
+  from {
+    scale: 0.8;
+  }
+  to {
+    scale: 2.7;
+  }
+}
+@keyframes ride-turn {
+  to {
+    rotate: 100deg;
+  }
+}
+@keyframes ride-spin {
+  to {
+    rotate: -540deg;
+  }
+}
+@keyframes ride-glow {
+  from {
+    box-shadow:
+      0 0 0 2px rgba(240, 205, 124, 0.6),
+      0 0 1rem 0.2rem rgba(255, 190, 90, 0.4);
+  }
+  to {
+    box-shadow:
+      0 0 0 4px #fff1c2,
+      0 0 3rem 1.4rem rgba(255, 210, 120, 0.95),
+      0 0 9rem 4rem rgba(240, 160, 60, 0.7);
+  }
+}
+@keyframes ride-out {
+  35% {
+    opacity: 1;
+    filter: brightness(1.7);
+  }
+  to {
+    opacity: 0;
+    scale: 1.5;
+    filter: brightness(2.2);
+  }
+}
+@keyframes ride-skip {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The coin-counting machine. */
+.machine-face {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.9rem;
+  padding: 0.9rem 0.9rem 0.7rem;
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.6)),
+    linear-gradient(100deg, rgba(74, 48, 13, 0.7), rgba(165, 122, 47, 0.35) 22%, rgba(107, 70, 20, 0.7) 50%, rgba(185, 134, 50, 0.35) 78%, rgba(61, 40, 10, 0.8)),
+    url("/art/brass.webp") 0 0 / 16rem auto;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 241, 194, 0.45),
+    inset 0 0 0 0.3rem rgba(40, 22, 4, 0.75),
+    inset 0 0 0 0.36rem rgba(255, 241, 194, 0.2),
+    0 0.6rem 1.4rem rgba(0, 0, 0, 0.55);
+}
+.tubes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.tube {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.tube .glass {
+  --h: 7.4rem;
+  position: relative;
+  width: 100%;
+  max-width: 4.6rem;
+  height: var(--h);
+  border-radius: 0.5rem 0.5rem 0.2rem 0.2rem;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.16), transparent 22%, transparent 70%, rgba(255, 255, 255, 0.08)),
+    rgba(4, 2, 1, 0.82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 241, 194, 0.3),
+    inset 0 0.6rem 1rem rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.tube .glass i {
+  --t: calc(var(--h) / var(--of));
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: calc(var(--n) * var(--t));
+  height: calc(var(--t) - 1px);
+  border-radius: 40% / 50%;
+  background: linear-gradient(90deg, var(--c-lo), var(--c-hi) 30%, var(--c-mid) 58%, var(--c-lo));
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  animation: coin-drop 0.34s cubic-bezier(0.5, 0, 0.8, 0.5) both;
+  animation-delay: calc(var(--n) * 26ms);
+}
+.tube.gold {
+  --c-hi: #fff4c4;
+  --c-mid: #e9b949;
+  --c-lo: #8a5a12;
+}
+.tube.silver {
+  --c-hi: #ffffff;
+  --c-mid: #c5cad3;
+  --c-lo: #646b78;
+}
+.tube.bronze {
+  --c-hi: #f6c79a;
+  --c-mid: #b8733a;
+  --c-lo: #5e3210;
+}
+.tube img {
+  width: 1.9rem;
+  height: 1.9rem;
+  filter: drop-shadow(0 0.15rem 0.2rem rgba(0, 0, 0, 0.6));
+}
+@keyframes coin-drop {
+  from {
+    translate: 0 calc(var(--h) * -1.1);
+  }
+  78% {
+    translate: 0 0;
+  }
+  88% {
+    translate: 0 -3px;
+  }
+}
+
+.lever {
+  --pull: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 3.4rem;
+  padding: 0 0 0.1rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background:
+    linear-gradient(90deg, transparent 44%, rgba(0, 0, 0, 0.75) 44% 56%, transparent 56%) 50% 0.9rem / 100% 5.6rem no-repeat,
+    rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(255, 241, 194, 0.25);
+  color: var(--gold-2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lever:active {
+  cursor: grabbing;
+}
+.lever span {
+  font-family: var(--display);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+}
+.lever-arm {
+  position: absolute;
+  left: 50%;
+  top: 1.1rem;
+  width: 0.5rem;
+  height: 1.6rem;
+  margin-left: -0.25rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg, #5a3c12, #f3d489 45%, #6b4614);
+  translate: 0 calc(var(--pull) * 3.5rem);
+}
+.lever-knob {
+  position: absolute;
+  left: 50%;
+  top: -0.9rem;
+  width: 1.9rem;
+  aspect-ratio: 1;
+  margin-left: -0.95rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ff9a8c, #b3261f 48%, #4a0b08);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 0.3rem 0.5rem rgba(0, 0, 0, 0.6);
+}
+.lever.pulled .lever-arm {
+  animation: lever-pull 0.5s var(--ease);
+}
+@keyframes lever-pull {
+  35% {
+    translate: 0 3.5rem;
+  }
+}
+
+.machine .convert-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-top: 0.9rem;
+}
+.machine .convert-row input {
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.7rem;
+  padding-block: 0.45rem;
+  letter-spacing: 0.04em;
+}
+.step {
+  width: 3rem;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(#3a2510, #1c1108);
+  color: var(--gold-2);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.step:active {
+  translate: 0 1px;
+  background: #140b05;
+}
+.tokens {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.3rem;
+  border: 1px solid var(--line-soft);
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.token b {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #8b8375, #4b443a 52%, #1f1b16);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+  font-family: var(--body);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.8);
+}
+.token[aria-pressed="true"] {
+  border-color: var(--gold-2);
+  color: var(--gold-2);
+  box-shadow: inset 0 0 1rem rgba(240, 170, 70, 0.16);
+}
+.token[aria-pressed="true"] b {
+  background: radial-gradient(circle at 34% 28%, #fff4c4, #e9b949 50%, #8a5a12);
+  color: #2a1803;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tube .glass i {
+    animation: none;
+  }
+}

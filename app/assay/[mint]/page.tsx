@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import "./bench.css";
+import { Arrived } from "@/components/Arrived";
+import { AssayBench } from "@/components/AssayBench";
 import { Copy } from "@/components/Copy";
-import { CountUp } from "@/components/CountUp";
 import { MarkIcons } from "@/components/Icons";
 import { Notice } from "@/components/Notice";
 import { Painting } from "@/components/Painting";
@@ -33,6 +35,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function AssayPage({ params }: Props) {
   const { mint } = await params;
+  return (
+    <>
+      <Arrived id={mint} />
+      <Certificate mint={mint} />
+    </>
+  );
+}
+
+async function Certificate({ mint }: { mint: string }) {
   const result = await getAssay(mint);
 
   if (!result.ok) {
@@ -109,18 +120,12 @@ export default async function AssayPage({ params }: Props) {
         <div className="scene-art" aria-hidden="true">
           <Painting name={`v-${assay.verdict}`} />
         </div>
-        <div className="gauge" role="img" aria-label={`${assay.score} marks against, out of 100`} style={{ "--score": assay.score } as React.CSSProperties}>
-          <svg viewBox="0 0 120 120">
-            <circle className="track" cx="60" cy="60" r="54" />
-            <circle className="value" cx="60" cy="60" r="54" pathLength="100" />
-          </svg>
-          <div>
-            <b>
-              <CountUp value={assay.score} duration={1500} />
-            </b>
-            <span>marks against</span>
-          </div>
-        </div>
+        <AssayBench
+          image={assay.image ?? null}
+          name={assay.name}
+          score={assay.score}
+          slots={assay.tests.map((test) => ({ id: test.id, title: test.title, mark: test.mark, label: MARKS[test.mark], marks: test.marks }))}
+        >
         <div className="verdict-text">
           <p className="kicker">The Assay Office finds</p>
           <p className="verdict-word">{verdict.stamp}</p>
@@ -131,14 +136,15 @@ export default async function AssayPage({ params }: Props) {
               {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
             </p>
           )}
-        </div>
+          </div>
+        </AssayBench>
       </section>
 
       <Teller remark={assayRemark(assay)} />
 
       <ol className="checks" aria-label="The eight tests">
         {assay.tests.map((test, i) => (
-          <li key={test.id} className={`card check ${test.mark}`} data-reveal style={{ "--i": i % 2 } as React.CSSProperties}>
+          <li key={test.id} id={`test-${test.id}`} className={`card check ${test.mark}`} data-reveal style={{ "--i": i % 2 } as React.CSSProperties}>
             <span className="status">{MarkIcons[test.mark]}</span>
             <div className="check-head">
               <h3>{test.title}</h3>
