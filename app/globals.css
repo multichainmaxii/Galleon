@@ -575,9 +575,9 @@ h3,
 .bubble {
   position: absolute;
   z-index: 3;
-  left: 4%;
-  top: 43%;
-  max-width: min(250px, 62%);
+  left: 27%;
+  top: 31%;
+  max-width: min(250px, 58%);
   padding: 10px 14px;
   font: 800 15px/1.25 var(--body);
   color: var(--ink);
@@ -586,12 +586,13 @@ h3,
   border-radius: 20px 20px 20px 4px;
   box-shadow: 0 5px 0 var(--ink);
   pointer-events: none;
+  transform-origin: 0 100%;
   animation: pop-in 0.45s var(--bounce) both;
 }
 .bubble.dragon {
   left: auto;
   right: 4%;
-  top: 40%;
+  top: 29%;
   background: #ffe2a8;
   border-radius: 20px 20px 4px 20px;
 }
