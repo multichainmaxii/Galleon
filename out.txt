@@ -1,4 +1,0 @@
-q1 390x844 max+shadow 374647 max 353039 at 7 mean 299091 over 4/55 
-q1 1024x768 max+shadow 377342 max 355734 at 7 mean 310252 over 6/55 
-q0 390x844 max+shadow 185924 max 185924 at 5.5 mean 158893 over 6/55 
-q0 1024x768 max+shadow 186260 max 186260 at 5.5 mean 163295 over 10/55 
