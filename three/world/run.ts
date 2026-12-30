@@ -155,8 +155,10 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     else if (e.type === "burn") burn(e.itemId, e.amount);
     else if (e.type === "owl" && !reduced) {
       const to = e.owl.to, mine = to !== null && to === getState().me?.wallet, who = mine ? me.actor : to ? crowd.find(to) : null;
-      if (who) who.crown(tmp); else { const c = streetAt(rig.s + 5); tmp.set(c.x, 2.4, c.z); }
-      owl.send(tmp); wake();
+      const shop = getState().place !== null;
+      // In a shop only my own doorstep is on screen, so every owl calls there first.
+      if (shop) me.actor.crown(tmp); else if (who) who.crown(tmp); else { const c = streetAt(rig.s + 5); tmp.set(c.x, 2.4, c.z); }
+      owl.send(tmp, shop); wake();
     }
   });
   let hover: PlaceId | null = null, dressed = getState();

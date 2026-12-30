@@ -9,6 +9,8 @@ import { getState, setState } from "@/lib/store";
 type Saved = { look: string; outfit: Outfit };
 const keyFor = (wallet: string | null) => `emberwick:wizard:${wallet ?? "guest"}`;
 const SEED = "emberwick:guest";
+/** The wizard a guest starts as: teal curls, a beaming face and a violet robe. */
+const GUEST_LOOK: Look = { body: 0, skin: 1, hair: 2, hairColor: 6, face: 0, robe: 0 };
 let current: string | null = null;
 /** What the wizard asked to wear, kept even while the owned list is still loading. */
 let wish: Outfit = {};
@@ -36,7 +38,7 @@ export function loadMe(wallet: string | null) {
   const id = wallet ?? guestId(), saved = readSaved(wallet);
   wish = saved?.outfit ?? {};
   setState({ me: {
-    wallet: id, name: nameFor(id), look: decodeLook(saved?.look) ?? lookFor(id),
+    wallet: id, name: nameFor(id), look: decodeLook(saved?.look) ?? (wallet ? lookFor(id) : GUEST_LOOK),
     outfit: wearable(wish, getState().owned), demo: !LIVE || !wallet,
   } });
 }
