@@ -36,7 +36,7 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
   const stock = useStore((s) => s.stock[item.id]), balance = useStore((s) => s.balance), rarity = RARITY[item.rarity];
   const left = stock ? Math.max(0, stock.limit - stock.sold) : null, gone = left === 0 && !owned, shy = balance !== null && balance < item.price && !owned;
   return (
-    <li className="item" data-rarity={item.rarity} data-owned={owned} data-trying={trying} style={{ "--rarity": rarity.color } as React.CSSProperties}>
+    <li className="item" data-item={item.id} data-rarity={item.rarity} data-owned={owned} data-trying={trying} style={{ "--rarity": rarity.color } as React.CSSProperties}>
       <div className="item-tile"><ItemArt id={item.id} size={76} /></div>
       <div className="item-words">
         <p className="item-tags">
@@ -64,6 +64,12 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
 
 export default function ShopPanel({ shop }: { shop: ShopId }) {
   const place = PLACE_BY_ID[shop], Icon = PLACE_ICON[shop], items = itemsIn(shop), slots = [...new Set(items.map((i) => i.slot))], [asking, setAsking] = useState<Item | null>(null);
+  // After a purchase the button that opened the dialog is gone, so land on the new one.
+  const close = () => {
+    const id = asking?.id;
+    setAsking(null);
+    requestAnimationFrame(() => { if (id && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-item="${id}"] button`)?.focus({ preventScroll: true }); });
+  };
   return (
     <Panel title={place.name} tag={place.tag} icon={<Icon />} accent={place.accent}>
       <Purse />
@@ -73,7 +79,7 @@ export default function ShopPanel({ shop }: { shop: ShopId }) {
           <ul className="items">{items.filter((i) => i.slot === slot).map((i) => <Card key={i.id} item={i} onBurn={() => setAsking(i)} />)}</ul>
         </section>
       ))}
-      {asking && <ConfirmBurn item={asking} onClose={() => setAsking(null)} />}
+      {asking && <ConfirmBurn item={asking} onClose={close} />}
     </Panel>
   );
 }

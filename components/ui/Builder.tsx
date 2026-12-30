@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ITEM_BY_ID, type Slot } from "@/lib/items";
 import { BODIES, FACES, HAIR_COLORS, HAIRS, ROBE_COLORS, SKINS, type Look } from "@/lib/look";
 import { X_URL } from "@/lib/site";
-import { emit, useStore } from "@/lib/store";
+import { emit, getState, useStore } from "@/lib/store";
 import { copyText } from "./format";
 import { CopyIcon, DiceIcon, HatIcon, TickIcon, XIcon } from "./Icons";
 import { ItemArt } from "./ItemArt";
@@ -81,8 +81,8 @@ const roll = (n: number) => Math.floor(Math.random() * n);
 export default function Builder() {
   const me = useStore((s) => s.me), plain = useUi((u) => u.view === "plain"), ready = useStore((s) => s.ready), [tab, setTab] = useState<Tab>("shape"), [done, setDone] = useState(false);
   // Leaving without saving puts the last saved look back.
-  const before = useRef(me?.look);
-  useEffect(() => () => { const last = savedLook() ?? before.current; if (last) previewLook(last); }, []);
+  const before = useRef({ wallet: me?.wallet, look: me?.look });
+  useEffect(() => () => { const { wallet, look } = before.current, last = savedLook() ?? (getState().me?.wallet === wallet ? look : null); if (last) previewLook(last); }, []);
   if (!me) return null;
   const pick = (look: Look) => { previewLook(look); emit({ type: "sound", name: "tap" }); };
   const random = () => {

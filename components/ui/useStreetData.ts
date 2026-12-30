@@ -8,7 +8,7 @@ import { setUi } from "./ui";
 
 export async function refreshStats() {
   const got = await get<Stats>("/api/stats");
-  setUi({ statsLost: !got.ok });
+  setUi({ statsLost: !got.ok || got.data.burned === null });
   if (!got.ok) return;
   const had = getState().stats?.burned ?? null, now = got.data.burned;
   // Burned gold never comes back, so a cached answer cannot wind the counter down.

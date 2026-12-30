@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { get } from "@/lib/client/wire";
 import { LIVE, TOKEN } from "@/lib/site";
 import { useStore } from "@/lib/store";
+import { useUi } from "./ui";
 import type { Candle } from "@/lib/types";
 import { PLACE_BY_ID } from "@/three/path";
 import { useTicker } from "./BurnCounter";
@@ -27,6 +28,7 @@ export default function VaultPanel() {
     });
     return () => { old = true; };
   }, [range, tries]);
+  const lost = useUi((u) => u.statsLost);
   const change = stats?.change24h ?? null, share = burned === null ? null : (burned / TOKEN.struck) * 100;
 
   return (
@@ -34,7 +36,7 @@ export default function VaultPanel() {
       foot={<a className="btn btn-gold btn-wide" href={TOKEN.buy} target="_blank" rel="noreferrer">Get {TICKER} on pump.fun<ArrowIcon /><span className="sr"> (opens a new tab)</span></a>}>
       <div className="vault-burned">
         <FlameIcon />
-        <p><span>Burned for good</span><strong>{burned === null ? "Counting\u2026" : coins(rolling)}</strong><small>{share === null ? `of ${coins(TOKEN.struck)} ever struck` : `${share < 0.01 && share > 0 ? "under 0.01" : share.toFixed(2)}% of the ${coins(TOKEN.struck)} ever struck`}</small></p>
+        <p><span>Burned for good</span><strong>{burned === null ? (lost ? "Not known yet" : "Counting\u2026") : coins(rolling)}</strong><small>{share === null ? `of ${coins(TOKEN.struck)} ever struck` : `${share < 0.01 && share > 0 ? "under 0.01" : share.toFixed(2)}% of the ${coins(TOKEN.struck)} ever struck`}</small></p>
         {!LIVE && demo > 0 && <p className="vault-demo">Your demo burns: {coins(demo)} pretend coins, not counted above</p>}
       </div>
       <dl className="facts">

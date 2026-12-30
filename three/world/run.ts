@@ -54,12 +54,13 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const q = opts.quality, reduced = opts.reducedMotion, cap = [1, 1.5, 2][q];
   const renderer = new WebGLRenderer({ canvas, antialias: q > 0, powerPreference: "high-performance", stencil: false });
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-  renderer.shadowMap.enabled = q > 0; renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.enabled = q === 2; renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(FOG.color);
   const scene = new Scene(); scene.fog = new Fog(new Color(FOG.color), FOG.near, FOG.far);
   const key = new DirectionalLight("#ffc08a", 2.4), rim = new DirectionalLight("#86a0ff", 1.2);
   scene.add(new HemisphereLight("#b9a0ff", "#5a2456", 1.2), key, key.target, rim, rim.target);
-  if (q > 0) { key.castShadow = true; key.shadow.mapSize.setScalar(q === 2 ? 1536 : 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: 1, far: 46 }); }
+  // Phones keep the painted shade under each wizard; a real shadow pass draws everybody twice.
+  if (q === 2) { key.castShadow = true; key.shadow.mapSize.setScalar(1536); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: 1, far: 46 }); }
 
   const world: Actor[] = [], spots: Spot[] = [], later: Later[] = [];
   const add = <T extends Actor>(a: T): T => { world.push(a); scene.add(a.object); return a; };
@@ -84,9 +85,11 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), veil = vignette(), feet = footing(16);
   scene.add(me.object, crowd.object, feet.mesh, veil);
 
-  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, ratio = Math.min(cap, window.devicePixelRatio || 1), meter = 16, calm = 0, fps = 60;
+  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, ratio = Math.min(cap, window.devicePixelRatio || 1), meter = 16, calm = 0, fps = 60, started = false;
+  /** The frame time and sharpness before the first cut, to tell a slow phone from a browser that is simply capped at 30 frames. */
+  let first: { ms: number; ratio: number } | null = null, cuts = 0, capped = false, ceiling = ratio;
   const top = ratio, spark = new Vector3(), tmp = new Vector3(), look = new Vector3();
-  const awake = () => !gone && !lost && !document.hidden;
+  const awake = () => started && !gone && !lost && !document.hidden;
   const wake = () => { idle = 0; if (!raf && awake()) { last = 0; raf = requestAnimationFrame(loop); } };
   const rig: Rig = makeRig(canvas, {
     reduced, spots, wake,
@@ -100,7 +103,10 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const fit = () => {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     if (w === wide && h === high) return;
-    wide = w; high = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); rig.resize(w, h); wake();
+    wide = w; high = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); rig.resize(w, h);
+    // Resizing wipes the picture, so draw again before the browser shows it.
+    if (started) render();
+    wake();
   };
   function advance(dt: number) {
     if (!reduced) t += dt;
@@ -108,7 +114,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= t) later.splice(i, 1)[0].run();
     rig.update(dt, t); me.place(rig); me.update(dt, t); crowd.step(dt, t, rig);
     feet.clear(); feet.put(rig.stance.x, rig.stance.z, 0.85); crowd.each(feet.put);
-    const eye = rig.camera.position, near = [22, 36, 200][q], place = getState().place;
+    const eye = rig.camera.position, near = [18, 30, 200][q], place = getState().place;
     for (const s of spots) {
       const p = PLACE_BY_ID[s.id], ahead = p.s - rig.s, on = s.id === place || (ahead > (place ? -13 : -10) && ahead < near);
       s.building.object.visible = on; if (on && ahead < 48) s.building.update(dt, t);
@@ -131,8 +137,15 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     // Give up pixels before giving up frames, and win them back slowly.
     calm += raw;
     if (!reduced && calm > 1.6) {
-      const next = meter > 21 ? Math.max(Math.min(0.62, top), ratio * 0.86) : meter < 17.4 && ratio < top && calm > 6 ? Math.min(top, ratio * 1.1) : ratio;
-      if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); meter = Math.min(meter, 20); }
+      let next = ratio;
+      if (capped && first && meter > first.ms * 1.3) { capped = false; first = null; cuts = 0; }
+      if (meter > 21 && !capped) {
+        first ??= { ms: meter, ratio };
+        // Three cuts without a faster frame means pixels were never the problem.
+        if (cuts >= 3 && meter > first.ms * 0.9) { next = ceiling = first.ratio; capped = true; }
+        else { ceiling = Math.min(ceiling, ratio * 0.97); next = Math.max(Math.min(0.62, top), ratio * 0.86); cuts++; }
+      } else if (meter < 17.4 && ratio < ceiling && calm > 6) next = Math.min(ceiling, ratio * 1.1);
+      if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); render(); meter = Math.min(meter, 20); }
       if (next !== ratio || calm > 6 || meter > 21) calm = 0;
     }
     if (reduced) { idle = rig.busy() || crowd.pending() ? 0 : idle + 1; if (idle > 3) return; }
@@ -177,6 +190,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const watcher = new ResizeObserver(fit); watcher.observe(canvas);
   fit(); me.sync(); follow(); advance(1 / 60);
   await renderer.compileAsync(scene, rig.camera).catch(() => undefined);
+  started = true;
   render(); wake();
 
   const handle: StreetHandle = {

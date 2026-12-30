@@ -55,7 +55,7 @@ function label(name: string, demo: boolean) {
 type Walker = { id: string; key: string; actor: AvatarActor; tag: Sprite; s: number; lane: number; dir: 1 | -1; pace: number; still: number; yaw: number; greet: number; wait: number; show: number; rand: () => number };
 
 export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: number, t: number, rig: Rig): void; find(wallet: string): AvatarActor | null; pending(): boolean; each(fn: (x: number, z: number, size: number) => void): void } {
-  const object = new Group(), max = [3, 6, 14][q], sight = [18, 26, 60][q], walkers: Walker[] = [], crown = new Vector3();
+  const object = new Group(), max = [2, 4, 14][q], sight = [14, 20, 60][q], walkers: Walker[] = [], crown = new Vector3();
   const LANES = [-3.15, 3.35, -2.35, 2.85];
   let seen: Wizard[] | null = null, mine: string | undefined, want: Wizard[] = [];
   const retire = (i: number) => { const w = walkers[i]; object.remove(w.actor.object, w.tag); w.actor.dispose(); w.tag.material.map?.dispose(); w.tag.material.dispose(); walkers.splice(i, 1); };

@@ -195,7 +195,7 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
   const KEY: Record<string, string> = { ArrowUp: "on", ArrowRight: "on", w: "on", d: "on", ArrowDown: "back", ArrowLeft: "back", s: "back", a: "back", Shift: "shift" };
   const typing = (n: EventTarget | null) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || n.closest("[role=dialog],[role=radiogroup],[role=tablist],[role=slider],[role=listbox]") !== null);
   const keydown = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || close) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || close || canvas.closest("[inert]")) return;
     if (e.key === "Enter" && e.target === canvas) { // the nearest door
       const d = PLACES.reduce((a, b) => (Math.abs(b.s - rig.s - 4) < Math.abs(a.s - rig.s - 4) ? b : a)); setState({ place: d.id }); return;
     }

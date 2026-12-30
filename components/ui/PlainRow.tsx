@@ -9,7 +9,7 @@ import { goTo, openBuilder, setView, useUi } from "./ui";
 export function PlainRow() {
   const why = useUi((u) => u.plainReason), me = useStore((s) => s.me);
   return (
-    <section className="plain" aria-label="Emberwick Row, plain view">
+    <section className="plain" data-plain aria-label="Emberwick Row, plain view">
       <div className="plain-note">
         <h2>The Row, on paper</h2>
         <p>{why === "webgl" ? "This browser cannot draw the 3D street, so here is every shop as a plain panel. Nothing is missing from the shelves."

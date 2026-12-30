@@ -73,9 +73,9 @@ function Hint() {
 }
 
 function Panels() {
-  const place = useStore((s) => s.place), builder = useStore((s) => s.builder);
+  const place = useStore((s) => s.place), builder = useStore((s) => s.builder), wallet = useStore((s) => s.me?.wallet);
   if (!builder && !place) return null;
-  const inside = builder ? <Builder /> : place === "vault" ? <VaultPanel /> : place === "owls" ? <OwlPanel /> : place === "news" ? <NewsPanel /> : place ? <ShopPanel key={place} shop={place} /> : null;
+  const inside = builder ? <Builder key={wallet} /> : place === "vault" ? <VaultPanel /> : place === "owls" ? <OwlPanel /> : place === "news" ? <NewsPanel /> : place ? <ShopPanel key={place} shop={place} /> : null;
   return (
     <Guard key={builder ? "builder" : place} fallback={<div className="panel panel-wait" role="alert"><p>This door is stuck.</p><button type="button" className="btn btn-gold" onClick={() => window.location.reload()}>Reload the Row</button></div>}>
       <Suspense fallback={<div className="panel panel-wait" role="status"><p>Opening the door&hellip;</p></div>}>{inside}</Suspense>
@@ -88,6 +88,12 @@ export function Row({ hero }: { hero: ReactNode }) {
   const awake = useUi((u) => u.awake), entered = useUi((u) => u.entered), view = useUi((u) => u.view), wallet = useUi((u) => u.walletWanted), ready = useStore((s) => s.ready), open = useStore((s) => s.place !== null || s.builder);
   // A tap on a shop sign in 3D counts as stepping in.
   useEffect(() => { if (open) setUi({ entered: true }); }, [open]);
+  // Stepping in hides the button that was pressed, so the keyboard moves on to the street.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (!entered || open || (at && at !== document.body && !at.closest("[inert]"))) return;
+    document.querySelector<HTMLElement>(view === "plain" ? "[data-plain] button" : ".street canvas")?.focus({ preventScroll: true });
+  }, [entered, open, view, ready]);
   // Fetch the rooms early, so doors open at once.
   useEffect(() => { if (entered) for (const load of [() => import("./ShopPanel"), () => import("./Builder")]) void load().catch(() => {}); }, [entered]);
   return (
