@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import { Copy } from "@/components/Copy";
-import { CountUp } from "@/components/CountUp";
+import { Arrived } from "@/components/Arrived";
+import { Bottle } from "@/components/Badges";
+import { Brewing } from "@/components/Brewing";
 import { MarkIcons } from "@/components/Icons";
 import { Notice } from "@/components/Notice";
-import { Painting } from "@/components/Painting";
 import { Teller } from "@/components/Teller";
 import { ShareActions } from "@/components/ShareActions";
 import { shorten } from "@/lib/address";
 import { getAssay } from "@/lib/assay";
+import { noteAssay } from "@/lib/recent";
 import { money, percent, price, quantity } from "@/lib/format";
 import { VERDICTS, type Mark } from "@/lib/scoring";
 import { assayRemark } from "@/lib/teller";
+
+const MARK_COLOURS: Record<string, string> = { sound: "#22d67a", caution: "#ffb020", fault: "#ff4d4d", noted: "#58b8ff", unknown: "#b9b4c8" };
 
 type Props = { params: Promise<{ mint: string }> };
 
@@ -81,9 +85,11 @@ export default async function AssayPage({ params }: Props) {
   const holders = assay.holders?.slice().sort((a, b) => b.percent - a.percent).slice(0, 10);
   const widest = holders?.[0]?.percent || 1;
   const showSymbol = assay.symbol !== "—" && assay.symbol.toLowerCase() !== assay.name.toLowerCase();
+  noteAssay(assay.mint, assay.symbol, assay.name, verdict.stamp, assay.score);
 
   return (
     <div className="wrap result">
+      <Arrived id={assay.mint} />
       <header className="result-top">
         <div className="subject">
           {assay.image ? (
@@ -95,6 +101,7 @@ export default async function AssayPage({ params }: Props) {
             </span>
           )}
           <div>
+            <p className="kicker">The Assay Office</p>
             <h1>{assay.name}</h1>
             <span className="sym">
               {showSymbol && `$${assay.symbol} · `}
@@ -105,44 +112,28 @@ export default async function AssayPage({ params }: Props) {
         <Copy value={assay.mint} label={shorten(assay.mint, 5)} />
       </header>
 
-      <section className={`card crested verdict ${assay.verdict}`} aria-label="Verdict">
-        <div className="scene-art" aria-hidden="true">
-          <Painting name={`v-${assay.verdict}`} />
-        </div>
-        <div className="gauge" role="img" aria-label={`${assay.score} marks against, out of 100`} style={{ "--score": assay.score } as React.CSSProperties}>
-          <svg viewBox="0 0 120 120">
-            <circle className="track" cx="60" cy="60" r="54" />
-            <circle className="value" cx="60" cy="60" r="54" pathLength="100" />
-          </svg>
-          <div>
-            <b>
-              <CountUp value={assay.score} duration={1500} />
-            </b>
-            <span>marks against</span>
-          </div>
-        </div>
-        <div className="verdict-text">
-          <p className="kicker">The Assay Office finds</p>
-          <p className="verdict-word">{verdict.stamp}</p>
-          <p className="verdict-line">{verdict.line}</p>
-          <p className="verdict-detail">{verdict.detail}</p>
-          {assay.untested > 0 && (
-            <p className="incomplete">
-              {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
-            </p>
-          )}
-        </div>
-      </section>
+      <Brewing marks={assay.tests.map((t) => t.mark)} verdict={assay.verdict} stamp={verdict.stamp} score={assay.score}>
+        <p className="verdict-line">{verdict.line}</p>
+        <p className="verdict-detail">{verdict.detail}</p>
+        {assay.untested > 0 && (
+          <p className="incomplete">
+            {assay.untested} of the eight tests could not be run. Read this as the least that is wrong, not the most.
+          </p>
+        )}
+      </Brewing>
 
       <Teller remark={assayRemark(assay)} />
 
       <ol className="checks" aria-label="The eight tests">
         {assay.tests.map((test, i) => (
-          <li key={test.id} className={`card check ${test.mark}`} data-reveal style={{ "--i": i % 2 } as React.CSSProperties}>
-            <span className="status">{MarkIcons[test.mark]}</span>
+          <li key={test.id} className={`card check ${test.mark}`} data-test={i}>
+            <Bottle shape={i} colour={MARK_COLOURS[test.mark]} />
             <div className="check-head">
               <h3>{test.title}</h3>
-              <span>{MARKS[test.mark]}</span>
+              <span className="mark">
+                {MarkIcons[test.mark]}
+                {MARKS[test.mark]}
+              </span>
             </div>
             <p className="finding">{test.finding}</p>
             <p className="meaning">{test.meaning}</p>
@@ -150,7 +141,7 @@ export default async function AssayPage({ params }: Props) {
         ))}
       </ol>
 
-      <dl className="tiles" data-reveal>
+      <dl className="tiles">
         <div className="card tile">
           <dt>Price</dt>
           <dd>{assay.market ? price(assay.market.priceUsd) : "—"}</dd>
@@ -175,7 +166,7 @@ export default async function AssayPage({ params }: Props) {
 
       <div className="duo">
         {holders && holders.length > 0 && (
-          <section className="parchment" data-reveal aria-label="Largest holders">
+          <section className="card" aria-label="Largest holders">
             <div className="list-head">
               <h2>Largest holders</h2>
               <span>share of supply</span>
@@ -202,9 +193,12 @@ export default async function AssayPage({ params }: Props) {
           </section>
         )}
 
-        <section className="card share" data-reveal style={{ "--i": 1 } as React.CSSProperties} aria-label="Share">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/assay/${assay.mint}/card`} alt="Share card for this assay" loading="lazy" />
+        <section className="card share" aria-label="Share">
+          <p className="kicker">Its collectible card</p>
+          <div className="holo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/assay/${assay.mint}/card`} alt="Trading card for this assay" loading="lazy" width={1200} height={630} />
+          </div>
           <ShareActions
             text={`${showSymbol ? `$${assay.symbol}` : assay.name} assayed at the goblin bank: ${verdict.stamp.toUpperCase()}. ${assay.score} marks against, of 100.`}
             path={`/assay/${assay.mint}`}
@@ -220,7 +214,7 @@ export default async function AssayPage({ params }: Props) {
             <p>The teller&rsquo;s remark is written by a language model from the findings above. It is colour, not counsel.</p>
             {assay.market?.url && (
               <p>
-                <a href={assay.market.url} target="_blank" rel="noreferrer" style={{ color: "var(--gold-2)", fontStyle: "normal" }}>
+                <a href={assay.market.url} target="_blank" rel="noreferrer" className="more">
                   See its market on DexScreener →
                 </a>
               </p>

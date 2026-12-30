@@ -1,18 +1,15 @@
 import type { NextConfig } from "next";
 
-const YEAR = "public, max-age=31536000, immutable";
+const FONTS = ["./assets/fonts/*.woff"];
 
 const config: NextConfig = {
-  // The share-card routes read fonts and paintings from /assets at runtime.
+  // The share cards and icons are drawn on the server and read their fonts from /assets at runtime.
   outputFileTracingIncludes: {
-    "/vault/[address]/card": ["./assets/fonts/*.woff", "./assets/cards/*.jpg"],
-    "/assay/[mint]/card": ["./assets/fonts/*.woff", "./assets/cards/*.jpg"],
-  },
-  async headers() {
-    return [
-      { source: "/art/:path*", headers: [{ key: "Cache-Control", value: YEAR }] },
-      { source: "/logo.png", headers: [{ key: "Cache-Control", value: YEAR }] },
-    ];
+    "/vault/[address]/card": FONTS,
+    "/assay/[mint]/card": FONTS,
+    "/icon": FONTS,
+    "/apple-icon": FONTS,
+    "/opengraph-image": FONTS,
   },
 };
 

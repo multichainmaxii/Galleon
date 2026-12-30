@@ -1,2 +1,2 @@
-These font files are used only to draw share cards (`lib/card.tsx`), whose renderer cannot read WOFF2.
-Pirata One and Cormorant Garamond are licensed under the SIL Open Font License; see the licence files alongside.
+Fonts for the share cards and icons, which are drawn on the server and cannot read WOFF2.
+Spicy Rice, Nunito and DM Mono are licensed under the SIL Open Font License; see the licence files alongside.

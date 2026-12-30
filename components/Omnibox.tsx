@@ -1,58 +1,84 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
-import { SearchIcon } from "./Icons";
+import { useRef, useState } from "react";
+import { sparkle } from "@/lib/sound";
+import { hailCart } from "@/lib/stage";
+import { tell } from "./Stage";
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-/** One box for both counters: paste a wallet or a token and the bank works out which it is. */
-export function Omnibox({ id: anchor }: { id?: string }) {
+/** Pulls an address out of whatever was pasted: a bare address, or an explorer or market link that ends in one. */
+function read(text: string): string {
+  const trimmed = text.trim();
+  if (ADDRESS.test(trimmed)) return trimmed;
+  const found = trimmed.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g);
+  return found ? found[found.length - 1] : trimmed;
+}
+
+/** The one search box: a wand over a cauldron. A wallet goes to the Counting House, a token to the Assay Office. */
+export function Omnibox({ id }: { id: string }) {
   const router = useRouter();
-  const id = useId();
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [charmed, setCharmed] = useState(false);
+  const was = useRef(false);
+
+  const change = (text: string) => {
+    setValue(text);
+    setError("");
+    const good = ADDRESS.test(read(text));
+    setCharmed(good);
+    if (good && !was.current) {
+      sparkle();
+      tell("hall", "sparkle");
+    }
+    was.current = good;
+  };
 
   return (
     <form
-      id={anchor}
-      noValidate
+      id={id}
+      className={charmed ? "omni charmed" : "omni"}
       onSubmit={(event) => {
         event.preventDefault();
-        // Accept a pasted explorer link as well as a bare address.
-        const text = value.trim().split(/[/?#]/).filter(Boolean).find((part) => ADDRESS.test(part)) ?? value.trim();
-        if (!ADDRESS.test(text)) {
+        const address = read(value);
+        if (!ADDRESS.test(address)) {
           setError("That doesn't read as a Solana address: 32 to 44 letters and numbers.");
           return;
         }
-        setError("");
-        startTransition(() => router.push(`/go/${text}`));
+        const href = `/go/${address}`;
+        if (!hailCart(href, address)) router.push(href);
       }}
     >
-      <div className="omnibox">
-        {SearchIcon}
-        <label htmlFor={id} className="visually-hidden">
-          Wallet or token address
-        </label>
+      <label htmlFor={`${id}-input`}>Paste a wallet to open your vault, or a token to brew its verdict</label>
+      <div className="omni-row">
+        <span className="wand" aria-hidden="true">
+          <i />
+        </span>
         <input
-          id={id}
+          id={`${id}-input`}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder="Paste any wallet or token address…"
+          onChange={(event) => change(event.target.value)}
+          placeholder="Wallet or token address"
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-note` : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
         />
-        <button className="button" type="submit" disabled={pending}>
-          {pending ? "Opening…" : "Open the vault"}
+        <button type="submit" className="button big">
+          Open the vault
         </button>
       </div>
+      <span className="omni-sparks" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <i key={i} style={{ "--i": i } as React.CSSProperties} />
+        ))}
+      </span>
       {error && (
-        <p id={`${id}-note`} className="omni-meta bad" role="alert">
+        <p className="omni-error" id={`${id}-error`} role="alert">
           {error}
         </p>
       )}

@@ -1,17 +1,15 @@
 import { Suspense } from "react";
-import { Painting } from "./Painting";
+import { GoblinFace } from "./Badges";
 
 async function Remark({ remark }: { remark: Promise<string> }) {
   return <blockquote className="remark">{await remark}</blockquote>;
 }
 
-/** The head teller, in his frame, with what he had to say about the paper in hand. */
+/** The goblin banker, with what he had to say about the paper in hand. */
 export function Teller({ remark }: { remark: Promise<string> }) {
   return (
-    <aside className="teller" data-reveal aria-label="The teller's remark">
-      <div className="portrait">
-        <Painting name="goblin" still />
-      </div>
+    <aside className="teller" aria-label="The teller's remark">
+      <GoblinFace className="teller-face" />
       <div className="teller-says">
         <p className="kicker">The head teller remarks</p>
         <Suspense

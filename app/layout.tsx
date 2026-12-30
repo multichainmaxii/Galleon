@@ -1,13 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/pirata-one/latin-400.css";
-import "@fontsource/nothing-you-could-do/latin-400.css";
-import "@fontsource/cormorant-garamond/latin-500.css";
-import "@fontsource/cormorant-garamond/latin-500-italic.css";
-import "@fontsource/cormorant-garamond/latin-700.css";
+import "@fontsource/spicy-rice/latin-400.css";
+import "@fontsource-variable/nunito/wght.css";
+import "@fontsource/dm-mono/latin-500.css";
 import "./globals.css";
 import { CaBar, Footer, Nav } from "@/components/Chrome";
-import { Motion } from "@/components/Motion";
-import { InkDefs } from "@/components/Ornaments";
+import { Whoosh } from "@/components/Whoosh";
 import { getRates } from "@/lib/rates";
 import { siteUrl } from "@/lib/site";
 
@@ -20,22 +17,18 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#080504", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#3b1a8a", colorScheme: "light" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const rates = await getRates();
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <body>
-        {/* Marks the page as scripted before first paint, so reveal-on-scroll never hides content without JavaScript. */}
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
-        <link rel="preload" href="/art/chamber.webp" as="image" type="image/webp" />
-        <InkDefs />
         <CaBar />
         <Nav rates={rates} />
         <main>{children}</main>
         <Footer />
-        <Motion />
+        <Whoosh />
       </body>
     </html>
   );
