@@ -1,0 +1,22 @@
+.page {
+  height: 100dvh; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  gap: 14px; padding: 28px 16px 40px; text-align: center; color: #fff0d2; font-family: Nunito, system-ui, sans-serif;
+  background: radial-gradient(90% 60% at 50% 45%, #b04fc0 0%, rgb(90 47 176 / 0) 70%), linear-gradient(#2c1773, #4a2a9c 55%, #210b45);
+}
+.page > * { flex-shrink: 0; }
+.kicker { margin: 0; font-weight: 800; letter-spacing: 0.04em; color: #ffd9a0; }
+.name { margin: 0; font: 400 clamp(2rem, 7vw, 3.6rem) / 1 "Bagel Fat One", Nunito, system-ui, sans-serif; color: #fff6dc; text-shadow: 0 4px 0 #210b45; text-wrap: balance; }
+.card { width: min(100%, 940px, 118dvh); height: auto; aspect-ratio: 16 / 9; border-radius: 3.6% / 6.4%; background: #210b45; box-shadow: 0 18px 50px rgb(15 4 45 / 0.6); transition: transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.card:hover { transform: rotate(-0.6deg) scale(1.012); }
+.note { margin: 4px 0 0; max-width: 52ch; line-height: 1.5; color: #e6d8ff; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+.links a { display: inline-flex; align-items: center; min-height: 48px; box-sizing: border-box; padding: 10px 24px; border-radius: 18px; font-weight: 900; text-decoration: none; transition: transform 0.15s; }
+.links a:active { transform: translateY(3px); }
+.links a:focus-visible { outline: 3px solid #8ff0c4; outline-offset: 3px; }
+.links .walk { background: linear-gradient(#ffe27a, #ffb52e); color: #210b45; box-shadow: 0 5px 0 #b5651a; }
+.links .post { background: #210b45; color: #fff6dc; box-shadow: 0 5px 0 #12062e; }
+.links .save { color: #fff6dc; border: 2px solid #c9b3f5; }
+@media (prefers-reduced-motion: reduce) {
+  .card, .links a { transition: none; }
+  .card:hover, .links a:active { transform: none; }
+}

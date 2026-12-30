@@ -1,75 +1,143 @@
-# Galleon — The Goblin Bank of Solana
+# Emberwick Row
 
-A counting house and an assay office for Solana.
+[galleon.bond](https://galleon.bond) is a crooked, lantern-lit wizard street you can walk through in the browser. Visitors build a chunky wizard, step into six shops and burn $GALLEON for wands, pets and clothes that show on the wizard in 3D.
 
-- **The Counting House** (`/vault/<wallet>`) reads any wallet and draws up a statement of account in Galleons, Sickles and Knuts.
-- **The Assay Office** (`/assay/<mint>`) puts any token to eight tests and stamps it *goblin-minted*, *tarnished* or *leprechaun gold*.
+Everything you see and hear is made in code: the street, the shopkeepers, the wizards, the trading cards and the sounds. There are no image, model or audio files behind the site. The world, its shops, creatures and guilds are original.
 
-Both work from a public address alone. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
-
-The hero is the inside of a vault, drawn with three.js (`components/vault-scene.ts`): columns of stacked coins lit by a lantern that follows the pointer. The coin faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a plain glow is shown instead.
-
-The look is gothic: Pirata One for the lettering, Cormorant Garamond for reading text and a pen hand for the parchment pages. Frames, paper, wood grain and ink drawings are all SVG or CSS (`components/Ornaments.tsx`, `app/globals.css`); nothing is taken from the films.
+**It starts in demo mode.** The gold is pretend, nothing is signed and no wallet is needed.
 
 ## Running it
 
+Needs Node 20.9 or newer.
+
 ```bash
 npm install
-cp .env.example .env.local   # then set SOLANA_RPC_URL
-npm run dev                  # http://localhost:3000
-npm test                     # unit tests for the currency, addresses and scoring
+cp .env.example .env.local
+npm run dev         # http://localhost:3000
+npm test            # purchase, stock, owl and stats rules
 npm run typecheck
+npm run build && npm start
 ```
 
-### Configuration
+### Settings
 
-| Variable | Purpose |
+| Variable | What it does |
 | --- | --- |
-| `SOLANA_RPC_URL` | Solana RPC endpoint, used server-side only. Defaults to the public endpoint, which rate-limits the holder lookup and often refuses requests from cloud hosts. Use a keyed endpoint in production. |
-| `ORBIO_API_KEY` | Optional [Orbio](https://www.orbio.so) key, server-side only. With it the bank reads Solana through Orbio (including the largest-holders lookup the public endpoint refuses) and the head teller writes a remark on each result. Without it the site falls back to the RPC endpoint, RugCheck and stock remarks. |
-| `ORBIO_MODEL` | The model that writes the teller's remark. Defaults to `anthropic/claude-sonnet-5.6`. |
-| `NEXT_PUBLIC_SITE_URL` | Public address of the site, so share-card links resolve. On Vercel the production domain is used if this is unset. |
-| `NEXT_PUBLIC_X_URL`, `NEXT_PUBLIC_TELEGRAM_URL` | Optional community links, shown in the footer when set. |
+| `SOLANA_RPC_URL` | Solana RPC endpoint, used only on the server. The public endpoint works but is rate-limited, so use your own before going live. |
+| `NEXT_PUBLIC_SITE_URL` | Public address of the site, used in share links and previews. On Vercel the production domain is used if this is unset. |
+| `NEXT_PUBLIC_LIVE_BURNS` | Demo mode unless this is exactly `true`. When it is, purchases burn real $GALLEON. |
+| `NEXT_PUBLIC_LIVE_OWLS` | With live burns on, `true` also sends owls as public on-chain notes. Otherwise owls stay on the sender's device. |
 
-## How the money works
+The `NEXT_PUBLIC_` values are fixed when the site is built, so build again after changing one.
 
-17 Sickles to the Galleon, 29 Knuts to the Sickle, 493 Knuts to the Galleon, and the Galleon pegged at £5 (`lib/currency.ts`). A wallet is valued in dollars, converted to sterling at the day's rate and then to Knuts.
+## Demo and live
 
-A token is only counted if it has a pool with at least $1,000 behind it. Where the pool holds under $250,000, a holding counts for no more than the pool could pay, so airdropped tokens with a grand quoted price and no real market do not inflate the total (`lib/vault.ts`).
-
-## How the assay works
-
-`lib/scoring.ts` is a pure function from observed facts to tests, risk marks (0–100) and a verdict: under 20 is goblin-minted, 20–49 tarnished, 50 and over leprechaun gold.
-
-| Test | Asks | Source |
+| | Demo (default) | Live |
 | --- | --- | --- |
-| The Mint | Can more be struck? | Mint account, on chain |
-| The Freeze | Can holders be frozen? | Mint account, on chain |
-| Enchantments | Token-2022 extensions: permanent delegate, transfer fee, hook, pause | Mint account, on chain |
-| The Stamp | Is the metadata mutable? | Metaplex or Token-2022 metadata, on chain |
-| The Hoard | Share held by the ten largest wallets, pools and lockers excluded | RPC, falling back to RugCheck |
-| The Float | Liquidity across pools | DexScreener |
-| The Lock | Share of pool liquidity locked or burned | RugCheck |
-| The Age | Time since the first pool | DexScreener |
+| Coins | 5,000,000 pretend coins, kept in this browser | The visitor's own $GALLEON |
+| Buying | Recorded on this device only | One burn, signed by the visitor's own wallet |
+| What you own | This browser's storage | Read from the chain |
+| Trading cards | Show the outfit in the link, stamped DEMO WIZARD | Show only what the wallet has earned by burning |
+| Owls | Stay on this device | Stay on this device, or public notes if `NEXT_PUBLIC_LIVE_OWLS` is on |
 
-Authority tests weigh less for coin that has traded for over a year with more than $1m in its pools, so issued stablecoins read as *tarnished* rather than *leprechaun gold*. A test that cannot be run is shown as untested and the certificate says it is incomplete.
+The site never holds a key and never sends a transaction by itself. In live mode it builds one, and the visitor's wallet shows it, signs it and sends it.
 
-## The art and the teller
+## How a burn works
 
-The paintings, the looping films behind them and the ink sketches were generated for this project through Orbio's image and video tools, from prompts describing original scenes; none is taken from a film or a book. The films play only while on screen and never for visitors who ask for reduced motion.
+`lib/burn.ts` builds a transaction with two instructions:
 
-The head teller's remark is written by a language model from figures the bank has already worked out. It never decides a verdict. Token symbols are stripped to a short plain word before they reach the model, and an answer that is long, carries a link or reads like advice is thrown away in favour of a stock line.
+1. **BurnChecked** on the Token-2022 program, for the exact price, from the buyer's main $GALLEON account. The coins are destroyed. They do not go to anybody.
+2. **A memo**, `galleon:buy:<item id>:<look>`, that says what the burn was for. The look is six characters and is optional.
 
-## Layout
+### Markers
 
-```
-app/            pages, share-card routes, stylesheet
-components/     3D vault scene, paintings, the teller, ornaments, search box, converter
-lib/            currency, addresses, RPC, Orbio, market data, vault, assay, scoring, the teller
-public/art/     paintings, looping films and ink sketches
-assets/         fonts and paintings for share cards (fonts: SIL Open Font License)
-```
+Two extra read-only addresses ride along on the burn: one for the whole street and one for the item. They are derived from the Memo program, have no private key and hold nothing. They are labels, so the site can ask the chain for "every burn on the Row" or "every First Light" without a database.
 
-## Disclaimer
+### Inventory
 
-An independent project, not affiliated with or endorsed by any book, film, studio or bank. Nothing it reports is financial advice.
+The chain is the only record. `lib/ledger.ts` reads the history of the buyer's $GALLEON account and counts a transaction only if all of this is true:
+
+- it succeeded, and the wallet signed it;
+- it has exactly one purchase memo and exactly one $GALLEON burn, both made directly and not from inside another program;
+- the burn came from that wallet's own account and carries the street and item markers;
+- it burned at least the price at that time.
+
+Trading cards and the crowd on the street use the same check, so changing a link cannot dress a real wallet in something it does not own. If the chain cannot be read, a card shows no items and says so.
+
+**Changing a price:** add the old price to `PRICE_HISTORY` in `lib/ledger.ts`, as the comment there explains, so earlier purchases still count. **Never rename or reuse an item id**, and only ever add new items to the end of `ITEMS`: ids live on the chain and share links use the order.
+
+### Limited stock
+
+For a numbered item, only the first valid burns up to the limit earn a piece, in chain order. The stock is counted afresh just before the wallet opens.
+
+Nothing on the chain can refuse a burn because a shelf is empty. If two people sign for the last piece within moments of each other, both burns go through and the later one earns nothing. That buyer is told plainly, but the coins cannot be returned.
+
+## Price list
+
+From `lib/items.ts`. Prices are whole $GALLEON.
+
+| Item | Kind | Rarity | $GALLEON | Made |
+| --- | --- | --- | ---: | ---: |
+| Bramble Twist | Wand | common | 10,000 | no limit |
+| Toffee Swirl | Wand | common | 15,000 | no limit |
+| Tidebell | Wand | rare | 75,000 | no limit |
+| Stormfork | Wand | rare | 120,000 | no limit |
+| Emberheart | Wand | legendary | 750,000 | no limit |
+| The First Light | Wand | legendary | 2,500,000 | 25 |
+| Pudding the Owl | Pet | common | 25,000 | no limit |
+| Soot the Cat | Pet | common | 25,000 | no limit |
+| Sir Burble | Pet | common | 20,000 | no limit |
+| Clinkling | Pet | rare | 200,000 | no limit |
+| Cinderpip | Pet | legendary | 1,000,000 | no limit |
+| The Moon Moth | Pet | legendary | 3,000,000 | 15 |
+| Plum Duffle Robe | Robe | common | 15,000 | no limit |
+| Tidesilk Robe | Robe | rare | 90,000 | no limit |
+| Robe of Running Gold | Robe | legendary | 1,500,000 | 40 |
+| Crumple Hat | Hat | common | 12,000 | no limit |
+| Lantern Hat | Hat | rare | 80,000 | no limit |
+| Comet Crown | Hat | legendary | 900,000 | no limit |
+| Humbug Scarf | Scarf | common | 8,000 | no limit |
+| Aurora Scarf | Scarf | rare | 60,000 | no limit |
+| Cinderfox Colours | Guild colours | common | 5,000 | no limit |
+| Mossbear Colours | Guild colours | common | 5,000 | no limit |
+| Moonhare Colours | Guild colours | common | 5,000 | no limit |
+| Stormwhale Colours | Guild colours | common | 5,000 | no limit |
+
+### What is free
+
+Walking the Row, building a wizard (body, skin, hair, face and starter robe), trying things on, reading The Evening Cinder, the charts, and making and sharing a trading card. In live mode a purchase also needs a little SOL for the network fee, and so does a public owl.
+
+## Sharing a wizard
+
+| Address | What it is |
+| --- | --- |
+| `/wizard/<wallet>?look=…&wear=…` | The page to share. X shows the card as a preview. |
+| `/wizard/<wallet>/card?look=…&wear=…` | The card itself, a 1200 by 675 PNG. |
+
+`look` is the six-character face code and `wear` is a dot-separated list of item numbers. `<wallet>` can also be `guest` or a demo wizard such as `demo-04`.
+
+## The bank's posts
+
+`/api/posts` tries X's free public page for [@GalleonBank](https://x.com/GalleonBank). X often refuses, so there are two fallbacks: the `POSTS` list in `lib/news.ts`, then one letter that only points to the X page. `POSTS` is empty until you add real posts; the comment above it shows how. Never put invented ones there.
+
+## Where things are
+
+| Path | What is in it |
+| --- | --- |
+| `app/` | Pages and API routes |
+| `app/wizard/`, `components/card/` | Share page and trading cards, drawn as SVG |
+| `components/ui/` | The panels, buttons and wizard builder over the street |
+| `components/StreetCanvas.tsx`, `three/engine.ts` | Loads and runs the 3D street, after the page is ready |
+| `three/world`, `three/shops`, `three/halls` | The street, the three shops, and the owl post, newspaper and vault |
+| `three/avatar`, `three/props`, `three/fx` | Wizards, wands and pets, green fire |
+| `three/toy.ts`, `three/path.ts` | The shared painted-toy material, and where everything stands |
+| `lib/items.ts`, `lib/look.ts` | The catalogue, and faces and outfits |
+| `lib/burn.ts`, `lib/ledger.ts`, `lib/rpc.ts` | Building burns, checking them, and talking to Solana |
+| `lib/client/` | Buying and owl post in the browser, demo and live |
+| `lib/store.ts`, `lib/sound.ts`, `lib/news.ts` | Shared state, sounds (off until switched on), and stories |
+
+## Running costs
+
+The site calls no paid services. Prices come from DexScreener and GeckoTerminal, posts from X's public page and burns from Solana, all free to read within their limits. Hosting and a private RPC endpoint are the only things you may choose to pay for.
+
+The lettering is Bagel Fat One and Nunito, both under the SIL Open Font License. The copies used to draw cards are in `assets/fonts`, converted to TrueType, with their licences.
