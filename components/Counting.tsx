@@ -30,9 +30,11 @@ export function Counting({ galleons, sickles, knuts, words, standing, index, not
       if (name === "dead") return done();
       if (name === "pouring") {
         setPhase("pouring");
-        const from = performance.now();
+        // Timed from the first frame's own clock: a frame's timestamp can sit behind performance.now().
+        let from = -1;
         const step = (now: number) => {
-          const k = Math.min(1, (now - from) / 2600);
+          if (from < 0) from = now;
+          const k = Math.min(1, Math.max(0, (now - from) / 2600));
           setShown(1 - Math.pow(1 - k, 3));
           if (k < 1) frame.current = requestAnimationFrame(step);
         };
