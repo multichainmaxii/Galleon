@@ -45,11 +45,8 @@ const fromX = () => cached("x-posts", HALF_HOUR, async () => {
 
 const letter = (p: Post): Owl => ({ id: `x-${p.id}`, kind: "house", from: NAME, fromName: "The Galleon Bank", to: null, text: p.text, time: p.time, url: p.url, demo: false });
 
-/** Owl[], newest first: the bank's own posts, or one letter saying where to find them. */
+/** Owl[], newest first: only posts the bank really made, so this is empty when there are none to read. */
 export async function GET() {
   const posts = (await fromX()) ?? POSTS;
-  const letters = posts.length ? posts.map(letter) : [{
-    ...letter({ id: "visit", text: "The bank posts its news on X. Tap through to read the latest there.", time: Math.floor(Date.now() / 1000), url: X_URL }),
-  }];
-  return answer(letters, 600);
+  return answer(posts.map(letter), 600);
 }

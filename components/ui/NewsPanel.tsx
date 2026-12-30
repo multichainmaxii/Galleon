@@ -28,9 +28,9 @@ export function HousePosts() {
           <span className="seal seal-house" aria-hidden="true">G</span>
           <p className="letter-from"><strong>{p.fromName}</strong> to everybody</p>
           <p className="letter-text">{p.text}</p>
-          <p className="letter-meta">{p.id !== "x-visit" && ago(p.time, now)} <span className="tag">From X</span>{p.url && <a href={p.url} target="_blank" rel="noreferrer">Read on X<span className="sr">, opens a new tab</span></a>}</p>
+          <p className="letter-meta">{ago(p.time, now)} <span className="tag">From X</span>{p.url && <a href={p.url} target="_blank" rel="noreferrer">Read on X<span className="sr">, opens a new tab</span></a>}</p>
         </li>
-      ))}</ul> : <p className="empty">No house post today.</p>}
+      ))}</ul> : <p className="empty">No house letters in the bag just now. The freshest are always on X.</p>}
       <a className="btn btn-violet btn-wide after-letters" href={X_URL} target="_blank" rel="noreferrer"><XIcon />Follow the bank on X</a>
     </>
   );

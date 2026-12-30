@@ -4,7 +4,8 @@ export type Cleaned = { ok: true; text: string } | { ok: false; reason: string }
 
 /** Control, zero-width, direction-changing, tag and other invisible characters. */
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029\u115F\u1160\u3164\uFFA0]/gu;
-const LINK = /(?:https?|ftp|ipfs|javascript)\s*:|:\/\/|www\s*\.|\b(?:t\.me|discord\.gg|bit\.ly)\b|\b[a-z0-9-]{2,}(?:\.|\s?[([]\s?dot\s?[)\]]\s?)(?:com|net|org|io|xyz|app|fun|bond|gg|me|co|dev|info|link|site|online|shop|store|top|club|vip|live|finance|exchange|sol|eth|ru|cn|tk|to|ly|ai|uk|us|eu)\b/iu;
+/** Any name.ending counts as a link, whatever the ending: new ones appear every month. A full stop followed by a space is just a sentence. */
+const LINK = /(?:https?|ftp|ipfs|javascript)\s*:|:\/\/|www\s*\.|[a-z0-9-]{2,}\.[a-z]{2,}|\b(?:t|x)\.(?:me|com|co)\b|[a-z0-9-]\s+\.\s*[a-z]{2,}|[a-z0-9-]\s?[([{]\s?(?:dot|\.)\s?[)\]}]\s?[a-z]{2,}|\bdot\s+(?:com|net|org|io|xyz|app|fun)\b/iu;
 /** Base58 keys and signatures, and long hex. */
 const KEYLIKE = /[1-9A-HJ-NP-Za-km-z]{32,}|(?:0x)?[0-9a-f]{40,}/i;
 /** A key exported as a list of byte values. */
@@ -33,7 +34,7 @@ function looksLikePhrase(text: string): boolean {
 const COMMON = new Set(("the and for are was were his her its our your you him they them their this these those not but had has have been being " +
   "from with will would could should who whom whose which where why how did does than then there here out off any all let got get goes going went " +
   "too yes now may might shall into onto upon over very more most some many much every each just like what when").split(" ")
-  .filter((w) => !["you", "will", "that", "this", "there", "then", "they", "all", "any", "have", "into", "just", "like", "more", "much", "off", "over", "shall", "upon", "very", "what", "when", "where", "such", "some", "get", "between", "about", "above", "each", "same", "side"].includes(w)));
+  .filter((w) => !["now", "you", "will", "that", "this", "there", "then", "they", "all", "any", "have", "into", "just", "like", "more", "much", "off", "over", "shall", "upon", "very", "what", "when", "where", "such", "some", "get", "between", "about", "above", "each", "same", "side"].includes(w)));
 
 /** Folds accents and look-alike widths so slurs and links cannot hide behind them. */
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -51,7 +52,7 @@ export function clean(input: unknown): Cleaned {
   if (KEYLIKE.test(all) || BYTES.test(all) || looksLikePhrase(plain)) {
     return { ok: false, reason: "That looks like a key or a recovery phrase. Never send one to anybody, not even by owl." };
   }
-  if (LINK.test(plain)) return { ok: false, reason: "Owls do not carry links." };
+  if (LINK.test(plain)) return { ok: false, reason: "Owls do not carry links. If that was not one, leave a space after each full stop." };
   if (SLURS.some((s) => s.test(plain))) return { ok: false, reason: "The owl has refused that one. Try something kinder." };
   return { ok: true, text: [...all].slice(0, OWL_LIMIT).join("").replace(/\u200d$/u, "").trim() };
 }
