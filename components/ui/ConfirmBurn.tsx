@@ -29,7 +29,7 @@ export function ConfirmBurn({ item, onClose }: { item: Item; onClose: () => void
     setStage(null);
     if (!done.ok) {
       // After these, another press could pay twice or cannot help.
-      setProblem({ text: done.message, signature: done.signature, final: ["timeout", "too-late", "owned", "sold-out"].includes(done.reason) });
+      setProblem({ text: done.message, signature: done.signature, final: ["timeout", "too-late", "owned", "sold-out", "price-changed"].includes(done.reason) });
       return;
     }
     const { stats } = getState();
@@ -53,6 +53,7 @@ export function ConfirmBurn({ item, onClose }: { item: Item; onClose: () => void
         ) : (
           <p>This burns exactly <strong>{amount} pretend coins</strong> from your demo purse, for good. It is a demo: no real {TICKER} is touched and nothing leaves your wallet.</p>
         )}
+        {LIVE && item.limit && <p className="confirm-after">Only {item.limit} exist. If somebody claims the last one seconds before you, your burn still stands but earns no piece.</p>}
         {balance !== null && <p className="confirm-after">In your {LIVE ? "wallet" : "demo purse"}: {coins(balance)}{balance >= item.price ? <>. Afterwards: {coins(balance - item.price)}</> : null}</p>}
         {problem && (
           <p className="problem" role="alert">{problem.text}{problem.signature && <> <a href={`https://solscan.io/tx/${problem.signature}`} target="_blank" rel="noreferrer">See the transaction</a></>}</p>
