@@ -77,6 +77,14 @@ describe("demo shop", () => {
     expect(hits).toEqual([]);
     expect(w.sendTransaction).not.toHaveBeenCalled();
   });
+  it("inventory and confirm refuse with 403 and ask the chain nothing", async () => {
+    await open(false);
+    const { GET: inventory } = await import("@/app/api/inventory/[wallet]/route");
+    const { GET: confirm } = await import("@/app/api/confirm/route");
+    expect((await inventory(new Request("http://x/"), { params: Promise.resolve({ wallet: owner }) })).status).toBe(403);
+    expect((await confirm(new Request(`http://x/?signature=${signature}`))).status).toBe(403);
+    expect(hits).toEqual([]);
+  });
   it("prepare refuses with 403", async () => {
     await open(false);
     const { GET } = await import("@/app/api/prepare/route");
@@ -96,6 +104,119 @@ describe("live shop", () => {
     expect(w.sendTransaction).toHaveBeenCalledTimes(1);
     expect(hits.some((h) => h.includes(`after=${signature}`))).toBe(true);
     expect(shelf.get("emberwick:pending")).toBe("[]");
+    expect(hits[0]).toBe(`/api/inventory/${owner}?fresh=1`);
+    expect(hits[1]).toBe(`/api/prepare?wallet=${owner}&item=wand-bramble&price=10000`);
+  });
+  it("keeps the wallet shut unless a full, fresh inventory says the item is not owned", async () => {
+    const s = await open(true);
+    const w = wallet();
+    const inventory = (over: object) => () => Response.json({ wallet: owner, items: [], look: null, purchases: [], complete: true, ...over });
+    world.inventory = () => Response.json({ error: "Slow" }, { status: 503 });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "network", message: expect.stringMatching(/nothing was burned.*try again/i) });
+    world.inventory = inventory({ complete: false });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "network" });
+    world.inventory = inventory({ purchases: [purchase] });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "too-late" });
+    world.inventory = inventory({});
+    s.setState({ owned: ["wand-bramble"] });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "owned" });
+    expect(hits.some((h) => h.startsWith("/api/prepare"))).toBe(false);
+    expect(w.sendTransaction).not.toHaveBeenCalled();
+  });
+  it("stops with its own reason when the price has changed", async () => {
+    const s = await open(true);
+    const w = wallet();
+    world.prepare = () => Response.json({ error: "The price has changed, reload" }, { status: 412 });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "price-changed", message: "The price has changed, reload" });
+    expect(w.sendTransaction).not.toHaveBeenCalled();
+  });
+  it("writes the payment down before the wallet opens, where another tab can see it", async () => {
+    const records = () => JSON.parse(shelf.get("emberwick:pending") ?? "[]") as { signature: string | null }[];
+    let answer: (signature: string) => void = () => {};
+    let refuse: (e: Error) => void = () => {};
+    const first = await open(true);
+    const w = wallet(vi.fn(() => {
+      expect(records()).toMatchObject([{ wallet: owner, itemId: "wand-bramble", signature: null }]);
+      return new Promise<string>((yes, no) => { answer = yes; refuse = no; });
+    }));
+    const buying = first.buy("wand-bramble", { wallet: w });
+    await vi.waitFor(() => expect(w.sendTransaction).toHaveBeenCalled());
+    const second = await open(true);
+    const other = wallet();
+    expect(await second.buy("wand-bramble", { wallet: other })).toMatchObject({ reason: "timeout" });
+    expect(other.sendTransaction).not.toHaveBeenCalled();
+    refuse(new Error("User rejected the request."));
+    expect(await buying).toMatchObject({ reason: "rejected" });
+    expect(records()).toEqual([]);
+
+    world.confirm = () => Response.json({ status: "pending", purchase: null, granted: false });
+    const again = first.buy("wand-bramble", { wallet: w });
+    await vi.waitFor(() => expect(w.sendTransaction).toHaveBeenCalledTimes(2));
+    answer(signature);
+    expect(await again).toMatchObject({ reason: "timeout", signature });
+    expect(records()).toMatchObject([{ signature }]);
+  });
+  it("looks for another tab's payment at the last moment", async () => {
+    const s = await open(true);
+    const w = wallet();
+    world.prepare = () => {
+      shelf.set("emberwick:pending", JSON.stringify([{ wallet: owner, itemId: "wand-bramble", signature: null, at: Date.now() }]));
+      return prepared("50000000000");
+    };
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "timeout" });
+    expect(w.sendTransaction).not.toHaveBeenCalled();
+  });
+  it("does not take a lost connection for a change of heart", async () => {
+    const s = await open(true);
+    expect(await s.buy("wand-bramble", { wallet: wallet(vi.fn(async () => { throw new Error("Request cancelled: network timeout"); })) })).toMatchObject({ reason: "timeout" });
+    expect(shelf.get("emberwick:pending")).toContain('"signature":null');
+  });
+  it("takes only a clear no from the user for a refusal", async () => {
+    const { whyRefused } = await import("./wire");
+    for (const text of ["User rejected the request.", "WalletSignTransactionError: User denied transaction", "User canceled", "The request was rejected by the user", "Cancelled by user"]) {
+      expect(whyRefused(new Error(text)), text).toBe("rejected");
+    }
+    expect(whyRefused({ code: 4001, message: "" })).toBe("rejected");
+    for (const text of ["Request cancelled: the connection was lost", "Request cancelled because the wallet disconnected", "The operation was canceled.",
+      "Popup closed (WalletWindowClosedError)", "Transaction rejected", "User cancelled: connection lost"]) {
+      const s = await open(true);
+      shelf.clear();
+      const w = wallet(vi.fn(async () => { throw new Error(text); }));
+      expect(await s.buy("wand-bramble", { wallet: w }), text).toMatchObject({ reason: "timeout" });
+      expect(await s.buy("wand-bramble", { wallet: w }), text).toMatchObject({ reason: "timeout" });
+      expect(w.sendTransaction, text).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("keeps the wallet shut when the payment cannot be noted down", async () => {
+    const s = await open(true);
+    const w = wallet();
+    const refusing = () => { throw new Error("QuotaExceededError"); };
+    for (const getItem of [() => "[]", () => null, refusing]) {
+      vi.stubGlobal("localStorage", { getItem, setItem: refusing });
+      expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "storage", message: expect.stringMatching(/nothing was burned/) });
+    }
+    // A write that is quietly dropped is no better.
+    vi.stubGlobal("localStorage", { getItem: () => "[]", setItem: () => {} });
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "storage" });
+    expect(w.sendTransaction).not.toHaveBeenCalled();
+  });
+  it("needs no more storage for the signature than it had for the note, and prefers its own memory if that fails", async () => {
+    const s = await open(true);
+    world.confirm = () => Response.json({ status: "pending", purchase: null, granted: false });
+    let room = Infinity;
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => shelf.get(k) ?? null,
+      setItem: (k: string, v: string) => { if (v.length > room) throw new Error("QuotaExceededError"); shelf.set(k, v); },
+    });
+    const w = wallet(vi.fn(async () => { room = shelf.get("emberwick:pending")!.length; return signature; }));
+    expect(await s.buy("wand-bramble", { wallet: w })).toMatchObject({ reason: "timeout", signature });
+    expect(shelf.get("emberwick:pending")).toContain(signature);
+    shelf.clear();
+    room = Infinity;
+    const other = wallet(vi.fn(async () => { room = 0; return signature; }));
+    expect(await s.buy("wand-bramble", { wallet: other })).toMatchObject({ reason: "timeout", signature });
+    expect(await s.buy("wand-bramble", { wallet: other })).toMatchObject({ reason: "timeout", signature });
+    expect(other.sendTransaction).toHaveBeenCalledTimes(1);
   });
   it("stops before the wallet when it should", async () => {
     const s = await open(true);

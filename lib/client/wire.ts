@@ -23,16 +23,27 @@ export async function get<T>(path: string): Promise<Got<T>> {
   }
 }
 
-/** This device's storage, with a stand-in for private windows that block it. */
+/** This device's storage, with a stand-in for when it is full or a private window blocks it. */
 const spare = new Map<string, string>();
 export function load(key: string): unknown {
+  // Something is in `spare` only after a failed write, so there it is newer than what storage holds.
   let text = spare.get(key) ?? null;
-  try { text = localStorage.getItem(key) ?? text; } catch { /* blocked */ }
+  if (text === null) try { text = localStorage.getItem(key); } catch { /* blocked */ }
   try { return text === null ? null : JSON.parse(text); } catch { return null; }
 }
-export function save(key: string, value: unknown) {
+/** Writes to this device and reads it back. False means it is not there, and nothing has changed. */
+export function keep(key: string, value: unknown): boolean {
   const text = JSON.stringify(value);
-  try { localStorage.setItem(key, text); spare.delete(key); } catch { spare.set(key, text); }
+  try {
+    localStorage.setItem(key, text);
+    if (localStorage.getItem(key) !== text) return false;
+    spare.delete(key);
+    return true;
+  } catch { return false; }
+}
+/** Like `keep`, but falls back on this page's memory, which a reload empties. */
+export function save(key: string, value: unknown) {
+  if (!keep(key, value)) spare.set(key, JSON.stringify(value));
 }
 
 export type Refusal = "rejected" | "no-fee" | "unclear";
@@ -47,7 +58,11 @@ export function whyRefused(error: unknown): Refusal {
     e = inner;
   }
   const text = parts.join(" ").toLowerCase();
-  if (/reject|denied|declin|cancel|windowclosed/.test(text)) return "rejected";
+  // Wallets also say "cancelled", "rejected" or "closed" when the link drops after the payment has
+  // gone out. Only words that name the user as the one who said no are a clear no.
+  const lost = /time(?:d)?[ -]?out|network|fetch|\brpc\b|gateway|socket|blockhash|disconnect|connection/.test(text);
+  const no = "(?:reject|den(?:y|ied)|declin|cancel)";
+  if (!lost && new RegExp(`\\buser (?:has )?${no}|\\b${no}\\w* by (?:the )?user\\b`).test(text)) return "rejected";
   if (/insufficient (?:lamports|funds for (?:fee|rent))|no record of a prior credit/.test(text)) return "no-fee";
   return "unclear";
 }

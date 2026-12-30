@@ -2,6 +2,8 @@ import { ImageResponse } from "next/og";
 import { CARD_SIZE, CardFace } from "@/components/card/CardFace";
 import { readRequest, resolveCard } from "@/components/card/data";
 import { cardFonts } from "@/components/card/fonts";
+import { caller, inLane, tooMany } from "@/lib/rpc";
+import { LIVE } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,11 +14,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ wallet: 
   const { wallet } = await params, query = new URL(req.url).searchParams;
   const asked = readRequest(wallet, { look: query.get("look"), wear: query.get("wear") });
   if (typeof asked === "string") return say(400, asked);
+  if (LIVE && asked.real && tooMany(req, "crowd")) return say(429, "The card press needs a breather. Try again in a minute.");
   try {
-    const card = await resolveCard(asked);
+    const card = await inLane("crowd", () => resolveCard(asked), caller(req));
     // Drawn in full before answering, so a failure is a proper error and not half a picture.
     const png = await new ImageResponse(<CardFace card={card} />, { ...CARD_SIZE, fonts: await cardFonts() }).arrayBuffer();
-    const settled = card.source !== "unread" && card.complete;
+    const settled = card.source !== "unread" && card.complete && !card.missing;
     return new Response(png, { headers: {
       "content-type": "image/png",
       "cache-control": settled ? `public, max-age=60, s-maxage=${card.source === "demo" ? 3600 : 120}, stale-while-revalidate=600` : "no-store",

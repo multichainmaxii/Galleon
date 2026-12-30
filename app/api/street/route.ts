@@ -1,9 +1,10 @@
+import { after } from "next/server";
 import { DEMO_WIZARDS, demoOwls } from "@/lib/demo";
 import { inventoryOf, recentOwls, recentPurchases } from "@/lib/ledger";
 import { ITEM_BY_ID } from "@/lib/items";
 import { decodeLook, lookFor, nameFor, type Outfit, type Wizard } from "@/lib/look";
 import { answer, cached, route } from "@/lib/rpc";
-import { LIVE_OWLS } from "@/lib/site";
+import { LIVE, LIVE_OWLS } from "@/lib/site";
 import type { Purchase, StreetFeed } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -37,4 +38,18 @@ const feed = () => cached("street", 25_000, async (): Promise<StreetFeed> => {
     purchases, owls: LIVE_OWLS ? posted : demoOwls(Date.now() / 1000),
   };
 });
-export const GET = () => route(async () => answer(await feed(), 20));
+const regulars = (): StreetFeed => ({ wizards: DEMO_WIZARDS.slice(0, CROWD), purchases: [], owls: LIVE_OWLS ? [] : demoOwls(Date.now() / 1000) });
+
+/** How long visitors look at an empty street before the regulars turn up without the buyers. */
+const WAIT = 2_500;
+export const GET = () => route(async () => {
+  if (!LIVE) return answer(regulars(), 20);
+  const job = feed();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const quick = await Promise.race([job, new Promise<null>((done) => { timer = setTimeout(done, WAIT, null); })]).finally(() => clearTimeout(timer));
+  if (quick) return answer(quick, 20);
+  // Let the reading finish, so the next visitor gets it at once.
+  const rest = job.catch(() => undefined);
+  try { after(() => rest); } catch { /* not inside a Next request */ }
+  return answer(regulars());
+});

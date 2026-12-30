@@ -13,6 +13,8 @@ export type Card = {
   /** "chain": checked. "demo": pretend. "unread": a real wallet whose history could not be read, so nothing is claimed. */
   source: "chain" | "demo" | "unread";
   /** False when older purchases may be missing. */ complete: boolean;
+  /** The link asks for something the wallet does not seem to have. It may have been bought a moment ago, so do not store this card. */
+  missing: boolean;
 };
 /** A visitor without a wallet: "guest", or the longer id the builder keeps on their device. */
 const isGuest = (id: string) => /^(guest(-[a-z0-9]{4,12})?|me)$/.test(id);
@@ -35,16 +37,19 @@ const RANK: Record<Rarity, number> = { common: 0, rare: 1, legendary: 2 };
 const listed = (outfit: Outfit) => ITEMS.filter((i) => outfit[i.slot] === i.id).sort((a, b) => RANK[b.rarity] - RANK[a.rarity] || b.price - a.price);
 
 export async function resolveCard(r: CardRequest, live = LIVE, read: typeof inventoryOf = inventoryOf): Promise<Card> {
-  const make = (look: Look, outfit: Outfit, rest: Pick<Card, "burned" | "source" | "complete">): Card => {
+  const make = (look: Look, outfit: Outfit, rest: Pick<Card, "burned" | "source" | "complete"> & { missing?: boolean }): Card => {
     const items = listed(outfit);
-    return { wallet: r.wallet, name: r.name, short: r.real ? `${r.wallet.slice(0, 4)}…${r.wallet.slice(-4)}` : isGuest(r.wallet) ? "Visiting wizard" : "Row regular", look, outfit, items, rarity: items[0]?.rarity ?? "common", ...rest };
+    return { wallet: r.wallet, name: r.name, short: r.real ? `${r.wallet.slice(0, 4)}…${r.wallet.slice(-4)}` : isGuest(r.wallet) ? "Visiting wizard" : "Row regular", look, outfit, items, rarity: items[0]?.rarity ?? "common", missing: false, ...rest };
   };
   const fallback = r.look ?? r.demoLook ?? lookFor(r.wallet);
   if (!live || !r.real) {
     const outfit = r.outfit ?? {};
     return make(fallback, outfit, { burned: listed(outfit).reduce((sum, i) => sum + i.price, 0), source: "demo", complete: true });
   }
-  const inventory = await read(r.wallet).catch(() => null);
+  const lacks = (items: string[]) => Object.values(r.outfit ?? {}).some((id) => !items.includes(id));
+  let inventory = await read(r.wallet).catch(() => null);
+  // A card shared straight after a purchase can arrive before our short-lived copy knows of it.
+  if (inventory && lacks(inventory.items)) inventory = (await read(r.wallet, { fresh: true }).catch(() => null)) ?? inventory;
   if (!inventory) return make(fallback, {}, { burned: null, source: "unread", complete: false });
   let outfit: Outfit = {};
   if (r.outfit) outfit = wearable(r.outfit, inventory.items);
@@ -54,5 +59,5 @@ export async function resolveCard(r: CardRequest, live = LIVE, read: typeof inve
     if (item && inventory.items.includes(itemId)) outfit[item.slot] ??= itemId;
   }
   const raw = inventory.purchases.reduce((sum, p) => sum + BigInt(p.burned), 0n);
-  return make(r.look ?? decodeLook(inventory.look) ?? fallback, outfit, { burned: Number(raw / 10n ** BigInt(TOKEN.decimals)), source: "chain", complete: inventory.complete });
+  return make(r.look ?? decodeLook(inventory.look) ?? fallback, outfit, { burned: Number(raw / 10n ** BigInt(TOKEN.decimals)), source: "chain", complete: inventory.complete, missing: lacks(inventory.items) });
 }

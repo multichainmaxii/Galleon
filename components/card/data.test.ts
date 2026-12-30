@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ITEMS } from "@/lib/items";
 import type { Inventory } from "@/lib/types";
 import { readRequest, resolveCard, type CardRequest } from "./data";
@@ -29,6 +29,32 @@ describe("live cards", () => {
   it("claims nothing when the chain cannot be read", async () => {
     const card = await resolveCard(ask(WALLET, { wear: String(n("wand-firstlight")) }), true, async () => { throw new Error("away"); });
     expect(card).toMatchObject({ outfit: {}, items: [], burned: null, source: "unread" });
+  });
+  it("reads again when the link asks for something the inventory lacks", async () => {
+    const link = ask(WALLET, { wear: String(n("wand-tidebell")) });
+    const asked: unknown[] = [];
+    const read = (after: string[]) => async (_: string, how?: { fresh?: boolean }) => { asked.push(how?.fresh ?? false); return owns({ items: how?.fresh ? after : [] })(); };
+    expect(await resolveCard(link, true, read(["wand-tidebell"]))).toMatchObject({ outfit: { wand: "wand-tidebell" }, missing: false });
+    expect(asked).toEqual([false, true]);
+    expect(await resolveCard(link, true, read([]))).toMatchObject({ outfit: {}, missing: true });
+    asked.length = 0;
+    expect((await resolveCard(ask(WALLET, { wear: String(n("pet-cat")) }), true, async (...a) => { asked.push(a[1]); return owns()(); })).missing).toBe(false);
+    expect(asked).toEqual([undefined]);
+  });
+  it("answers no-store while something is missing", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/site", async (real) => ({ ...(await real<typeof import("@/lib/site")>()), LIVE: true }));
+    vi.doMock("@/components/card/CardFace", () => ({ CARD_SIZE: { width: 1, height: 1 }, CardFace: () => null }));
+    vi.doMock("@/components/card/fonts", () => ({ cardFonts: async () => [] }));
+    vi.doMock("next/og", () => ({ ImageResponse: class { arrayBuffer = async () => new ArrayBuffer(1); } }));
+    let items: string[] = [];
+    vi.doMock("@/lib/ledger", () => ({ inventoryOf: async () => owns({ items })() }));
+    const { GET } = await import("@/app/wizard/[wallet]/card/route");
+    const card = () => GET(new Request(`http://x/?wear=${n("wand-tidebell")}`), { params: Promise.resolve({ wallet: WALLET }) });
+    expect((await card()).headers.get("cache-control")).toBe("no-store");
+    items = ["wand-tidebell"];
+    expect((await card()).headers.get("cache-control")).toContain("s-maxage=120");
+    vi.doUnmock("@/lib/site"); vi.doUnmock("@/lib/ledger");
   });
   it("keeps demo ids labelled as demo", async () => {
     expect((await resolveCard(ask("demo-01"), true, owns())).source).toBe("demo");
