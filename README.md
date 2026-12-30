@@ -7,9 +7,21 @@ A counting house and an assay office for Solana.
 
 Both work from a public address alone. The search box on the home page takes either kind of address and `/go/<address>` sends it to the right counter. Both result pages produce a share card at `…/card` that is also used as the link preview.
 
-The hero is the inside of a vault, drawn with three.js (`components/vault-scene.ts`): columns of stacked coins lit by a lantern that follows the pointer. The coin faces are lettered on a canvas and turned into relief at load, so there are no image or model assets. Where WebGL is unavailable a plain glow is shown instead.
+## The look
 
-The look is gothic: Pirata One for the lettering, Cormorant Garamond for reading text and a pen hand for the parchment pages. Frames, paper, wood grain and ink drawings are all SVG or CSS (`components/Ornaments.tsx`, `app/globals.css`); nothing is taken from the films.
+Bright, bubbly and loud: a purple wizard sky, emerald and mint, warm gold and cream, in chunky outlined shapes. Spicy Rice is the display face, Nunito the reading face and DM Mono sets the contract address.
+
+Every picture on the site is drawn in code. There are no image, video or model files.
+
+- **The scenes** are real-time three.js (`components/three/`): the banking hall on the home page, the green-flame whoosh between pages, the Counting House (a purse pouring onto a scale, with the Sorting Hat), the Assay Office (a potions lab with a cauldron, eight bottles and a stamp) and the Exchange (a coin-counting machine with a lever).
+- **The cast** (goblin banker, dragon, owls, hat) are built from primitives and rigged as joint hierarchies, then animated procedurally with springs and squash-and-stretch.
+- **Coins** are rigid discs with their own small physics (`coins.ts`); sparks, smoke and confetti are particle systems (`particles.ts`).
+- **One renderer** serves the whole site (`engine.ts`). Its canvas moves into whichever scene is most in view, and a scene that loses it keeps a snapshot of its last frame. Quality steps down on phones (pixel ratio, shadows, particle and coin counts) and resolution drops before frame rate does.
+- **Loading**: no 3D code is in the first load. The engine and each scene are fetched after the page has painted.
+- **Reduced motion**: each scene draws one finished frame and holds still, there is no whoosh, and the figures arrive final. Without WebGL the page shows a coin in place of each scene and everything else works.
+- **Sound** is synthesised with Web Audio (`lib/sound.ts`), off until the visitor turns it on.
+- **The headline banner** lists the last wallets and tokens checked. It is held in server memory (`lib/recent.ts`), so each instance has its own short list and forgets it on restart.
+- **Share cards and icons** are drawn on the server with `next/og` (`lib/card.tsx`).
 
 ## Running it
 
@@ -54,20 +66,19 @@ A token is only counted if it has a pool with at least $1,000 behind it. Where t
 
 Authority tests weigh less for coin that has traded for over a year with more than $1m in its pools, so issued stablecoins read as *tarnished* rather than *leprechaun gold*. A test that cannot be run is shown as untested and the certificate says it is incomplete.
 
-## The art and the teller
-
-The paintings, the looping films behind them and the ink sketches were generated for this project through Orbio's image and video tools, from prompts describing original scenes; none is taken from a film or a book. The films play only while on screen and never for visitors who ask for reduced motion.
+## The teller
 
 The head teller's remark is written by a language model from figures the bank has already worked out. It never decides a verdict. Token symbols are stripped to a short plain word before they reach the model, and an answer that is long, carries a link or reads like advice is thrown away in favour of a stock line.
+
 
 ## Layout
 
 ```
 app/            pages, share-card routes, stylesheet
-components/     3D vault scene, paintings, the teller, ornaments, search box, converter
-lib/            currency, addresses, RPC, Orbio, market data, vault, assay, scoring, the teller
-public/art/     paintings, looping films and ink sketches
-assets/         fonts and paintings for share cards (fonts: SIL Open Font License)
+components/     page pieces: search box, exchange, the two result shows, top bar, badges
+components/three/  the 3D engine, the cast and the five scenes
+lib/            currency, addresses, RPC, Orbio, market data, vault, assay, scoring, the teller, sound, recent checks
+assets/         fonts for the share cards and icons (SIL Open Font License)
 ```
 
 ## Disclaimer

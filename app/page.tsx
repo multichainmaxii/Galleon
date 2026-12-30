@@ -1,12 +1,11 @@
-import { VaultScene } from "@/components/VaultScene";
+import { Bottle, StandingBadge } from "@/components/Badges";
 import { Converter } from "@/components/Converter";
-import { TestIcons } from "@/components/Icons";
-import { Doodles, Flourish, Shield } from "@/components/Ornaments";
-import { Ink, Painting } from "@/components/Painting";
+import { Hero } from "@/components/Hero";
 import { Omnibox } from "@/components/Omnibox";
-import { GBP_PER_GALLEON, KNUTS_PER_GALLEON, KNUTS_PER_SICKLE, purseFromGbp, SICKLES_PER_GALLEON, STANDINGS } from "@/lib/currency";
-import { roman } from "@/lib/format";
+import { Ticker } from "@/components/Ticker";
+import { KNUTS_PER_GALLEON, KNUTS_PER_SICKLE, SICKLES_PER_GALLEON, STANDINGS } from "@/lib/currency";
 import { getRates } from "@/lib/rates";
+import { headlines } from "@/lib/recent";
 
 export const revalidate = 60;
 
@@ -20,227 +19,124 @@ const TESTS: [string, string, string][] = [
   ["lock", "The Lock", "Can the pool's backing be carried off in the night?"],
   ["age", "The Age", "How long has it circulated? Most false coin is gone in days."],
 ];
-
-const reach = (n: number) => (n === 0 ? "nothing at all" : n === 1 ? "a single Galleon" : `${n.toLocaleString("en-GB")} & over`);
+const POTIONS = ["#22d67a", "#58b8ff", "#b79cff", "#ffc93c", "#ff6fb5", "#7af0b0", "#ff8a66", "#6d3be0"];
+const VERDICTS: [string, string, string, string][] = [
+  ["goblin-minted", "Goblin-Minted", "Under 20 marks", "Sound coin. It rings true on the counter."],
+  ["tarnished", "Tarnished", "20 to 49 marks", "Real enough, with marks you should read first."],
+  ["leprechaun-gold", "Leprechaun Gold", "50 marks and over", "Glitters tonight. Gone by morning."],
+];
 
 export default async function Home() {
   const rates = await getRates();
-  const sol = rates ? purseFromGbp(rates.solGbp) : null;
-
-  const ticker = [
-    sol && (
-      <>
-        1 SOL <i>◆</i> <b className="gold-text">{sol.galleons} Galleons</b> {sol.sickles} Sickles {sol.knuts} Knuts
-      </>
-    ),
-    <>
-      1 Galleon <i>◆</i> <b className="gold-text">{SICKLES_PER_GALLEON} Sickles</b>
-    </>,
-    <>
-      1 Sickle <i>◆</i> <b className="gold-text">{KNUTS_PER_SICKLE} Knuts</b>
-    </>,
-    <>
-      1 Galleon <i>◆</i> <b className="gold-text">{KNUTS_PER_GALLEON} Knuts</b>
-    </>,
-    <>
-      The peg <i>◆</i> <b className="gold-text">£{GBP_PER_GALLEON} to the Galleon</b>
-    </>,
-    <>
-      Goblin-minted <i>◆</i> Tarnished <i>◆</i> Leprechaun gold
-    </>,
-  ].filter(Boolean);
+  const standing = [
+    ...(rates ? [`1 SOL fetches ${rates.galleonsPerSol.toFixed(2)} Galleons at today's rate`] : []),
+    `${SICKLES_PER_GALLEON} Sickles to the Galleon`,
+    `${KNUTS_PER_SICKLE} Knuts to the Sickle`,
+    `${KNUTS_PER_GALLEON} Knuts to the Galleon`,
+    "Goblins confirm: the gold is still shiny",
+    "Dragon found asleep on the job, again",
+  ];
 
   return (
     <>
       <section className="hero">
-        <VaultScene fallback={null} />
-        <div className="hero-frame" aria-hidden="true" />
-        <div className="wrap hero-inner">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="hero-crest" src="/art/crest.webp" alt="" width={440} height={356} fetchPriority="high" decoding="async" />
-          <h1 className="wordmark">Galleon</h1>
-          <p className="wordmark-sub" style={{ "--i": 1 } as React.CSSProperties}>
-            The Goblin Bank of Solana
-          </p>
-          <p className="hero-tag" style={{ "--i": 2 } as React.CSSProperties}>
-            Count your gold. <em>Catch the fakes.</em>
-          </p>
-          <p className="hero-sub" style={{ "--i": 2 } as React.CSSProperties}>
-            Any wallet, weighed out in Galleons, Sickles and Knuts. Any token, tested for leprechaun gold.
-          </p>
-          <div style={{ "--i": 3, width: "100%", display: "grid", justifyItems: "center" } as React.CSSProperties}>
-            <Omnibox id="enter" />
-          </div>
+        <Hero />
+        <div className="hero-title">
+          <h1>Galleon</h1>
+          <p className="hero-sub">The Goblin Bank of Solana</p>
         </div>
-        {sol && (
-          <p className="hero-foot">
-            <i />
-            <span>
-              One SOL buys <b>{sol.galleons} Galleons</b>, {sol.sickles} Sickles &amp; {sol.knuts} Knuts
-            </span>
-            <i />
-          </p>
-        )}
-      </section>
-
-      <div className="ticker" aria-hidden="true">
-        <div className="ticker-track">
-          {[0, 1].map((copy) => (
-            <div key={copy}>
-              {[...ticker, ...ticker].map((item, i) => (
-                <span key={i}>{item}</span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <section className="section" id="counters">
-        <div className="wrap">
-          <div className="section-head" data-reveal>
-            <p className="kicker">Two counters</p>
-            <h2>
-              One bank. <span className="gold-text">Two questions.</span>
-            </h2>
-            <p>How much do I have, and is this thing real? Both answered from nothing more than a public address.</p>
-            <Flourish />
-          </div>
-
-          <div className="desk" data-reveal>
-            <div className="book">
-              <article className="leaf left">
-                <h3>
-                  The Counting House <small>{"{your wallet}"}</small>
-                </h3>
-                <p className="hand">
-                  every holding weighed, priced at the day&rsquo;s rate &amp; set out in Galleons, Sickles and Knuts. dust with
-                  no real market is left on the floor.
-                </p>
-                <ul aria-label="Standings at the bank">
-                  {STANDINGS.map((s) => (
-                    <li key={s.title}>
-                      {Doodles.dot}
-                      <span>
-                        {s.title} <small>{`{${reach(s.from)}}`}</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Ink name="k-coins" className="d-coins" />
-                <Ink name="s-dragon-guarded" className="d-dragon" />
-                <Ink name="k-key" className="d-key" />
-              </article>
-              <article className="leaf right">
-                <h3>
-                  The Assay Office <small>{"{any token}"}</small>
-                </h3>
-                <p className="hand">eight tests, a score out of a hundred &amp; one of three seals pressed in wax:</p>
-                <ul>
-                  <li>
-                    <i className="wax sound" />
-                    <span>
-                      Goblin-minted <small>{"{under 20 marks}"}</small>
-                    </span>
-                  </li>
-                  <li>
-                    <i className="wax caution" />
-                    <span>
-                      Tarnished <small>{"{20 to 49}"}</small>
-                    </span>
-                  </li>
-                  <li>
-                    <i className="wax fault" />
-                    <span>
-                      Leprechaun gold <small>{"{50 & over}"}</small>
-                    </span>
-                  </li>
-                </ul>
-                <p className="hand" style={{ marginTop: "1.4rem", maxWidth: "none" }}>
-                  it looks exactly like the real thing
-                  <br />
-                  &mdash; until morning.
-                </p>
-                <Ink name="k-scales" className="d-scales" />
-                <Ink name="k-eye" className="d-eye" />
-                <Ink name="k-serpent" className="d-serpent" />
-                <Ink name="k-potion" className="d-potion" />
-              </article>
-            </div>
-          </div>
+        <div className="wrap hero-search">
+          <Omnibox id="enter" />
+          <p className="tagline">Count your gold. Catch the fakes.</p>
         </div>
       </section>
 
-      <section className="section" id="rates">
-        <div className="wrap">
-          <div className="section-head" data-reveal>
-            <p className="kicker">The exchange</p>
-            <h2>
-              Rates unchanged <span className="gold-text">in living memory.</span>
-            </h2>
+      <Ticker first={headlines()} standing={standing} />
+
+      <section className="wrap section" id="counters">
+        <h2 className="title">Two counters. One very rich bank.</h2>
+        <div className="duo">
+          <article className="card pop counter-card mint">
+            <p className="kicker">For wallets</p>
+            <h3>The Counting House</h3>
             <p>
-              Seventeen and twenty-nine are both prime, which is exactly as awkward as it sounds. The Galleon is pegged at
-              £{GBP_PER_GALLEON}; the rest follows from the day&rsquo;s price of SOL.
+              Paste any Solana wallet. A bottomless purse pours the lot onto the big scale, every coin reckoned in Galleons, Sickles and Knuts, and
+              the Sorting Hat shouts your standing for the whole hall to hear.
             </p>
-          </div>
-          <div className="exchange">
-            <article className="card crested" data-reveal>
-              <span className="plaque">Convert a sum</span>
-              {rates ? <Converter rates={rates} /> : <p>No price could be had for SOL just now. Try again shortly.</p>}
-            </article>
-            <article className="card crested" data-reveal style={{ "--i": 1 } as React.CSSProperties}>
-              <span className="plaque">The table of rates</span>
-              <div className="shields">
-                <Shield metal="gold" figure={String(SICKLES_PER_GALLEON)} label="Sickles to the Galleon" />
-                <Shield metal="silver" figure={String(KNUTS_PER_SICKLE)} label="Knuts to the Sickle" />
-                <Shield metal="bronze" figure={String(KNUTS_PER_GALLEON)} label="Knuts to the Galleon" />
-              </div>
-            </article>
-          </div>
+            <ol className="ladder">
+              {STANDINGS.map((s, i) => (
+                <li key={s.title}>
+                  <StandingBadge index={i} />
+                  <b>{s.title}</b>
+                  <span>{s.from === 0 ? "a fresh vault" : `from ${s.from.toLocaleString("en-GB")} G`}</span>
+                </li>
+              ))}
+            </ol>
+          </article>
+          <article className="card pop counter-card lilac">
+            <p className="kicker">For tokens</p>
+            <h3>The Assay Office</h3>
+            <p>
+              Paste any token. Into the cauldron it goes. Eight potions test it for the marks of leprechaun gold, and then the big stamp comes down.
+            </p>
+            <ul className="stamps">
+              {VERDICTS.map(([key, word, range, line]) => (
+                <li key={key} className={key}>
+                  <b className="stamp">{word}</b>
+                  <span>
+                    <i>{range}</i>
+                    {line}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </article>
         </div>
       </section>
 
-      <section className="section" id="tests">
-        <div className="wrap">
-          <div className="teller-head" data-reveal>
-            <figure className="portrait framed">
-              <Painting name="goblin" still />
-              <figcaption>The Head Teller</figcaption>
-            </figure>
-            <div>
-              <p className="kicker">The assayer&rsquo;s method</p>
-              <h2>
-                Eight tests. <span className="gold-text">No mercy.</span>
-              </h2>
-              <p>
-                Leprechaun gold looks exactly like the real thing until it is gone. These are the places where the difference
-                shows, and he has been looking at them for longer than you have been alive.
-              </p>
-              <Flourish />
-            </div>
-          </div>
-          <ul className="tests-grid">
-            {TESTS.map(([icon, title, body], i) => (
-              <li key={title} className="card test" data-reveal style={{ "--i": i % 4 } as React.CSSProperties}>
-                <span className="n">{roman(i + 1)}</span>
-                <span className="icon">{TestIcons[icon]}</span>
-                <h3>{title}</h3>
-                <p>{body}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <section className="wrap section" id="exchange">
+        <h2 className="title">The Exchange</h2>
+        <p className="lede">Muggles check charts in dollars. Wizards count their fortune in Galleons. Type a sum and pull the lever.</p>
+        {rates ? (
+          <Converter rates={rates} />
+        ) : (
+          <p className="card">The exchange board is dark for a moment. The goblins are fetching a fresh price for SOL.</p>
+        )}
+        <ul className="rates">
+          <li className="gold">
+            <b>{SICKLES_PER_GALLEON}</b>
+            <span>Sickles to the Galleon</span>
+          </li>
+          <li className="silver">
+            <b>{KNUTS_PER_SICKLE}</b>
+            <span>Knuts to the Sickle</span>
+          </li>
+          <li className="bronze">
+            <b>{KNUTS_PER_GALLEON}</b>
+            <span>Knuts to the Galleon</span>
+          </li>
+        </ul>
+        <p className="fine">One Galleon is reckoned at five pounds sterling. The price of SOL is fetched fresh every minute.</p>
       </section>
 
-      <section className="finale-section">
-        <Painting name="bank" />
-        <div className="wrap finale" data-reveal>
-          <p className="kicker">The doors are open</p>
-          <h2>
-            Bring it to <span className="gold-text">the goblins.</span>
-          </h2>
-          <p>A wallet to be counted or a coin to be tested. Either way, somebody down there already knows the answer.</p>
-          <Omnibox />
-        </div>
+      <section className="wrap section" id="tests">
+        <h2 className="title">The Eight Tests</h2>
+        <p className="lede">Every token gets the full shelf. Each potion asks one question, and each bad answer adds marks against.</p>
+        <ol className="tests">
+          {TESTS.map(([id, title, body], i) => (
+            <li key={id} className="card pop test">
+              <Bottle shape={i} colour={POTIONS[i]} />
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="wrap section finale">
+        <h2 className="title">Your vault is waiting.</h2>
+        <p className="lede">The goblins have the scale polished and the cauldron hot.</p>
+        <Omnibox id="enter-again" />
       </section>
     </>
   );

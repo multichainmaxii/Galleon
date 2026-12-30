@@ -51,11 +51,11 @@ export type Standing = {
 
 /** The ladder of standings at the bank, lowest first. */
 export const STANDINGS: { title: string; note: string; from: number }[] = [
-  { title: "Empty Purse", from: 0, note: "The goblins have counted twice. It did not take long." },
-  { title: "Counter Customer", from: 1, note: "Served at the front desk, between larger matters." },
-  { title: "Passbook Holder", from: 100, note: "An account in good order." },
-  { title: "Strongbox Holder", from: 1_000, note: "A door of one's own, and a key to match." },
-  { title: "Deep Vault", from: 10_000, note: "A long cart ride down. The clerks know the name." },
+  { title: "Empty Purse", from: 0, note: "A fresh vault, swept and waiting. Every fortune starts with a single Galleon." },
+  { title: "Counter Customer", from: 1, note: "Known at the front desk. The goblins nod when you walk in." },
+  { title: "Passbook Holder", from: 100, note: "An account in fine order, and a quill kept sharp for it." },
+  { title: "Strongbox Holder", from: 1_000, note: "A door of your own, and a key to match." },
+  { title: "Deep Vault", from: 10_000, note: "A long ride down. The clerks know the name." },
   { title: "Dragon-Guarded", from: 100_000, note: "Kept on the lowest level, behind something with teeth." },
 ];
 
