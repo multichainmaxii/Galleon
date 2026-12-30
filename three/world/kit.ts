@@ -10,7 +10,8 @@ import { toyOwn, type ToyOptions } from "../toy";
 
 /** Seconds since the street opened. One uniform shared by every shader here. */
 export const time = { value: 0 };
-export const FOG = { color: "#70409a", near: 20, far: 135 } as const;
+/** The fog itself is made in three/film.ts. These keep hand-written shaders from adding a second one. */
+export const FOG = { color: "#2b3340", near: 1e5, far: 2e5 } as const;
 
 export type V3 = [number, number, number];
 export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>

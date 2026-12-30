@@ -1,6 +1,6 @@
 /** Assembles the Row and runs it. The makers are passed in so scenery can be tried on its own. */
 import {
-  ACESFilmicToneMapping, Box3, Color, DirectionalLight, DynamicDrawUsage, Fog, HemisphereLight, InstancedMesh, Matrix4, Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  Box3, DirectionalLight, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer,
 } from "three";
 import { ITEM_BY_ID } from "@/lib/items";
 import { getState, onStreet, setState, subscribe } from "@/lib/store";
@@ -9,6 +9,8 @@ import { makeRig, type Rig, type Spot } from "../controls";
 import { makeCrowd, makeMe, type MakeAvatar } from "../crowd";
 import { makeOwlflight } from "../owlflight";
 import { doorstep, PLACES, PLACE_BY_ID, streetAt, type PlaceId } from "../path";
+import { makeFilm } from "../film";
+import { dropForge, forge, lamps, trimLamps } from "../surface";
 import { disposeToys } from "../toy";
 import { makeFlock } from "./flock";
 import { makeGate } from "./gate";
@@ -25,16 +27,6 @@ export type Makers = { building(id: PlaceId, q: Quality): Building; avatar: Make
 type Later = { at: number; run(): void };
 
 /** Deep violet corners, drawn over the finished picture. */
-function vignette() {
-  const m = new ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false,
-    vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
-    fragmentShader: `varying vec2 vP; void main(){ float d = dot(vP * vec2(.72, .78), vP * vec2(.72, .78)); gl_FragColor = vec4(.09, .03, .20, smoothstep(.45, 1.35, d) * .55); }`,
-  });
-  const q = new Mesh(new PlaneGeometry(2, 2), m); q.frustumCulled = false; q.renderOrder = 99;
-  return q;
-}
-
 /** Soft pools of shade that keep everybody's feet on the ground. */
 function footing(count: number) {
   const m = new ShaderMaterial({
@@ -53,12 +45,14 @@ function footing(count: number) {
 export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean }, make: Makers): Promise<StreetHandle> {
   const q = opts.quality, reduced = opts.reducedMotion, cap = [1, 1.5, 2][q];
   const renderer = new WebGLRenderer({ canvas, antialias: q > 0, powerPreference: "high-performance", stencil: false });
-  renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+  renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = q === 2; renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(FOG.color);
-  const scene = new Scene(); scene.fog = new Fog(new Color(FOG.color), FOG.near, FOG.far);
-  const key = new DirectionalLight("#ffc08a", 2.4), rim = new DirectionalLight("#86a0ff", 1.2);
-  scene.add(new HemisphereLight("#b9a0ff", "#5a2456", 1.2), key, key.target, rim, rim.target);
+  const pause = () => new Promise<void>((done) => setTimeout(done, 0));
+  const scene = new Scene(), film = makeFilm(renderer, q);
+  lamps.length = 0; scene.environment = await forge(renderer, q, pause); scene.environmentIntensity = 0.9;
+  const key = new DirectionalLight("#9db4d6", 0.75), rim = new DirectionalLight("#5f7fae", 0.35);
+  scene.add(new HemisphereLight("#6f86ac", "#2a211b", 0.42), key, key.target, rim, rim.target);
   // Phones keep the painted shade under each wizard; a real shadow pass draws everybody twice.
   if (q === 2) { key.castShadow = true; key.shadow.mapSize.setScalar(1536); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: 1, far: 46 }); }
 
@@ -82,8 +76,8 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     spots.push({ id: p.id, building, inverse, bounds: new Box3(new Vector3(-4.7, 0, -7), new Vector3(4.7, p.side ? 8.5 : 13, 0.5)) });
     scene.add(building.object); await breathe();
   }
-  const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), veil = vignette(), feet = footing(16);
-  scene.add(me.object, crowd.object, feet.mesh, veil);
+  const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), feet = footing(16);
+  scene.add(me.object, crowd.object, feet.mesh);
 
   let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, ratio = Math.min(cap, window.devicePixelRatio || 1), meter = 16, calm = 0, fps = 60, started = false;
   /** The frame time and sharpness before the first cut, to tell a slow phone from a browser that is simply capped at 30 frames. */
@@ -103,7 +97,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const fit = () => {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     if (w === wide && h === high) return;
-    wide = w; high = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); rig.resize(w, h);
+    wide = w; high = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); film.resize(w * ratio, h * ratio); rig.resize(w, h);
     // Resizing wipes the picture, so draw again before the browser shows it.
     if (started) render();
     wake();
@@ -119,6 +113,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
       const p = PLACE_BY_ID[s.id], ahead = p.s - rig.s, on = s.id === place || (ahead > (place ? -13 : -10) && ahead < near);
       s.building.object.visible = on; if (on && ahead < 48) s.building.update(dt, t);
     }
+    trimLamps(rig.stance.x, rig.stance.z - 2, t);
     sky.follow(eye.x, eye.z); ground.near(eye.z); houses.near(-eye.z);
     for (const a of world) a.update(dt, t);
     // the lantern light walks with you, over your shoulder
@@ -128,7 +123,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     tmp.set(Math.sin(yaw + tilt), 0, Math.cos(yaw + tilt)); key.position.copy(look).addScaledVector(tmp, 13); key.position.y = 13.5;
     rim.target.position.copy(look); rim.position.copy(look).addScaledVector(tmp, -14); rim.position.y = 9;
   }
-  const render = () => { if (!lost && !gone) renderer.render(scene, rig.camera); };
+  const render = () => { if (!lost && !gone) film.render(scene, rig.camera, t); };
   function loop(at: number) {
     raf = 0; if (!awake()) return;
     const raw = last ? (at - last) / 1000 : 1 / 60; last = at;
@@ -145,7 +140,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
         if (cuts >= 3 && meter > first.ms * 0.9) { next = ceiling = first.ratio; capped = true; }
         else { ceiling = Math.min(ceiling, ratio * 0.97); next = Math.max(Math.min(0.62, top), ratio * 0.86); cuts++; }
       } else if (meter < 17.4 && ratio < ceiling && calm > 6) next = Math.min(ceiling, ratio * 1.1);
-      if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); render(); meter = Math.min(meter, 20); }
+      if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); film.resize(wide * ratio, high * ratio); render(); meter = Math.min(meter, 20); }
       if (next !== ratio || calm > 6 || meter > 21) calm = 0;
     }
     if (reduced) { idle = rig.busy() || crowd.pending() ? 0 : idle + 1; if (idle > 3) return; }
@@ -202,8 +197,8 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
       if (gone) return; gone = true; cancelAnimationFrame(raf); raf = 0;
       offStore(); offStreet(); watcher.disconnect(); rig.dispose();
       document.removeEventListener("visibilitychange", onHide); canvas.removeEventListener("webglcontextlost", onLost); canvas.removeEventListener("webglcontextrestored", onBack);
-      for (const s of spots) s.building.dispose(); for (const a of world) a.dispose(); me.dispose(); crowd.dispose(); sweep(veil, [veil.material]); sweep(feet.mesh, [feet.mesh.material]); feet.mesh.dispose();
-      key.shadow.map?.dispose(); disposeToys(); renderer.dispose();
+      for (const s of spots) s.building.dispose(); for (const a of world) a.dispose(); me.dispose(); crowd.dispose(); sweep(feet.mesh, [feet.mesh.material]); feet.mesh.dispose();
+      key.shadow.map?.dispose(); disposeToys(); film.dispose(); dropForge(); renderer.dispose();
       const w = window as Window & { __row?: StreetHandle }; if (w.__row === handle) delete w.__row;
     },
   };

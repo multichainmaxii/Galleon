@@ -2,6 +2,7 @@ import { Color, Group, InstancedMesh, Matrix4, Mesh, Points, BufferGeometry, Buf
 import { rng } from "@/lib/look";
 import type { Actor, Quality } from "../contracts";
 import { beside, PLACES, streetAt } from "../path";
+import { lamps } from "../surface";
 import { mergeToy, PALETTE, toy, type Part } from "../toy";
 import { ball, box, FOG, lathe, living, M, makeGlows, OUT, sweep, time, tube, type Glow, type V3 } from "./kit";
 
@@ -36,7 +37,7 @@ export function makeLamps(q: Quality, more: Glow[] = []): Actor {
     let at = s; for (const p of PLACES) if (p.side === side && Math.abs(p.s - at) < 5) at = p.s + (at < p.s ? -5.1 : 5.1);
     const p = beside(at, side * 4.25), m = streetAt(at), mat = M(p.x, 0, p.z, 0, Math.atan2(m.x - p.x, m.z - p.z) + (r() - 0.5) * 0.4, (r() - 0.5) * 0.12, 0.9 + r() * 0.16);
     spots.push(mat); v.set(0, 2.92, 0.98).applyMatrix4(mat);
-    glows.push({ x: v.x, y: v.y, z: v.z, size: 2.7, color: "#ff9f3e", flicker: 0.8 }); pools.push({ x: v.x, y: 0.2, z: v.z, size: 3.6, color: "#ff8a30", flicker: 0.6 });
+    lamps.push({ x: v.x, y: v.y, z: v.z, color: "#ff9440", power: 15 }); glows.push({ x: v.x, y: v.y, z: v.z, size: 1.1, color: "#ff9f3e", flicker: 0.8 }); pools.push({ x: v.x, y: 0.2, z: v.z, size: 3.6, color: "#ff8a30", flicker: 0.6 });
   }
   const posts = new InstancedMesh(post, toy("#ffffff", { vertex: true, rough: 0.45 }), spots.length);
   spots.forEach((m, i) => posts.setMatrixAt(i, m));
@@ -63,11 +64,11 @@ export function makeLamps(q: Quality, more: Glow[] = []): Actor {
     }
   });
   const lamp = lathe([[0, -0.42], [0.2, -0.4], [0.33, -0.26], [0.36, -0.22], [0.42, -0.02], [0.4, 0.04], [0.36, 0.2], [0.33, 0.25], [0.18, 0.4], [0, 0.42]], [7, 9, 13][q]);
-  const lamps = new InstancedMesh(lamp, glass, paper.length), bulbs = new InstancedMesh(bulb, glass, spots.length);
-  paper.forEach((p, i) => { lamps.setMatrixAt(i, p.m); lamps.setColorAt(i, c.set(p.c)); });
+  const papers = new InstancedMesh(lamp, glass, paper.length), bulbs = new InstancedMesh(bulb, glass, spots.length);
+  paper.forEach((p, i) => { papers.setMatrixAt(i, p.m); papers.setColorAt(i, c.set(p.c)); });
   const hang = M(0, 3.12, 0.98), m = new Matrix4();
   spots.forEach((s, i) => { bulbs.setMatrixAt(i, m.multiplyMatrices(s, hang)); bulbs.setColorAt(i, c.set("#ffb14a")); });
-  lamps.frustumCulled = bulbs.frustumCulled = false;
+  papers.frustumCulled = bulbs.frustumCulled = false;
   const breeze = living("#ffffff", { vertex: true, side: 2 }, "bunting", `transformed.z += sin(uTime * 2.1 + position.x * 1.7 + position.z) * .07; transformed.x += sin(uTime * 1.4 + position.z * 2.) * .03;`);
   const line = new Mesh(mergeToy(flags), breeze); new Set(flags.map((f) => f.geo)).forEach((g) => g.dispose());
 
@@ -83,6 +84,6 @@ export function makeLamps(q: Quality, more: Glow[] = []): Actor {
   });
   const flies = new Points(fg, fm); flies.frustumCulled = false; flies.renderOrder = 7;
   const g1 = makeGlows(glows, 0.55), g2 = makeGlows(pools, 0.95, true);
-  object.add(posts, bulbs, lamps, line, g1, g2, flies);
-  return { object, update() {}, dispose() { sweep(object, [glass, breeze, g1.material, g2.material, fm]); fg.dispose(); posts.dispose(); bulbs.dispose(); lamps.dispose(); } };
+  object.add(posts, bulbs, papers, line, g1, g2, flies);
+  return { object, update() {}, dispose() { sweep(object, [glass, breeze, g1.material, g2.material, fm]); fg.dispose(); posts.dispose(); bulbs.dispose(); papers.dispose(); } };
 }
