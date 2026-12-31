@@ -18,7 +18,7 @@ export type Rig = {
   sync(): void; busy(): boolean; dispose(): void;
 };
 type Pose = { eye: Vector3; aim: Vector3 };
-type Options = { reduced: boolean; spots: Spot[]; wake(): void; onVanish(x: number, z: number): void; onArrive(x: number, z: number): void; onPoke(): void };
+type Options = { reduced: boolean; spots: Spot[]; wake(): void; onVanish(x: number, z: number): void; onArrive(x: number, z: number): void; onPoke(): void; /** Did the tap land on somebody nearer than `limit`? */ onTap(ray: Ray, limit: number): boolean; onTalk(): void };
 const smooth = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
 /** A hand that is never quite still: slow drift with a little life in it, -1 to 1. */
 const sway = (t: number, n: number) => 0.55 * Math.sin(t * 0.47 + n * 2.4) + 0.3 * Math.sin(t * 1.13 + n * 5.1) + 0.15 * Math.sin(t * 2.71 + n * 9.7);
@@ -228,6 +228,7 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
     aimAt(x, y);
     // my own wizard first
     hit.set(stance.x, 0.95, stance.z); if (ray.ray.distanceToPoint(hit) < 0.75) { o.onPoke(); return; }
+    if (o.onTap(ray.ray, ground())) { emit({ type: "sound", name: "tap" }); o.wake(); return; }
     const id = pick(x, y);
     if (id) { emit({ type: "sound", name: "tap" }); if (id !== place) setState({ place: id }); return; }
     if (close) return;
@@ -272,6 +273,7 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
     if (e.key === "Enter" && e.target === canvas) { // the nearest door
       const d = PLACES.reduce((a, b) => (Math.abs(b.s - rig.s - 4) < Math.abs(a.s - rig.s - 4) ? b : a)); setState({ place: d.id }); return;
     }
+    if (e.key.toLowerCase() === "t") { o.onTalk(); return; }
     const k = KEY[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k) return;
     keys.add(k); if (k !== "shift") e.preventDefault(); o.wake();
   };

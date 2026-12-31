@@ -14,6 +14,7 @@ import { setUi, setView, toast, useUi } from "./ui";
 import { mergeOwls, useStreetData } from "./useStreetData";
 import { dressMe, loadMe } from "./wizard";
 import { SHOP } from "./names";
+import { Speech } from "./Speech";
 
 // Each of these is its own download, so the first screen stays small.
 const StreetCanvas = lazy(() => import("@/components/StreetCanvas"));
@@ -70,7 +71,7 @@ function Hint() {
   if (visited) return null;
   if (!ready) return <div className="hint" role="status"><p>{late ? "The lamps are slow to light tonight." : "Lighting the lamps\u2026"}</p>{late && <button type="button" className="btn btn-small btn-oak" onClick={() => setView("plain")}>Use plain panels</button>}</div>;
   if (hover) return <div className="hint hint-place"><p><strong>{SHOP[hover].name}</strong> {SHOP[hover].tag}</p></div>;
-  return learned ? null : <div className="hint"><p>Drag to stroll. Tap a shop to step inside.</p></div>;
+  return learned ? null : <div className="hint"><p>Drag to stroll. Tap a shop, or a shopkeeper.</p></div>;
 }
 
 function Panels() {
@@ -110,6 +111,7 @@ export function Row({ hero }: { hero: ReactNode }) {
       <MapDock />
       <Panels />
       <Pops />
+      <Speech />
       {wallet && <Guard onFail={() => { setUi({ walletOpen: false, walletWanted: false }); toast("The wallet door would not open. Reload and try again."); }}><Suspense fallback={null}><WalletHost /></Suspense></Guard>}
     </div>
   );

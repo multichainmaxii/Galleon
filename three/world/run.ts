@@ -1,6 +1,6 @@
 /** Assembles the alley and runs it. The makers are passed in so scenery can be tried on its own. */
 import {
-  Box3, DirectionalLight, Frustum, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  Box3, DirectionalLight, Frustum, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D, type Material,
 } from "three";
 import { ITEM_BY_ID } from "@/lib/items";
 import { STREET } from "@/lib/site";
@@ -8,14 +8,16 @@ import { getState, onStreet, setState, subscribe } from "@/lib/store";
 import type { Actor, Building, Fx, Quality } from "../contracts";
 import { makeRig, type Rig, type Spot } from "../controls";
 import { makeCrowd, makeMe, type MakeAvatar } from "../crowd";
+import { makeResidents } from "../residents";
 import { makeOwlflight } from "../owlflight";
 import { doorstep, PLACES, PLACE_BY_ID, streetAt, type PlaceId } from "../path";
 import { makeFilm } from "../film";
-import { BODY_COUNT, bodies, dropForge, forge, lamps, moonward, trimLamps, type Lamp } from "../surface";
+import { audition, CAP, ladder, makePace } from "../pace";
+import { bakeLamps, BODY_COUNT, bodies, dropForge, forge, lamps, moonward, trimLamps, type Lamp } from "../surface";
 import { burnAt, burnLight } from "../fx";
 import type { VaultBuilding } from "../halls/vault";
 import { disposeToys } from "../toy";
-import { makeAfar, type Afar } from "./afar";
+import { haste, makeAfar, type Afar } from "./afar";
 import { makeFlock } from "./flock";
 import { makeGate } from "./gate";
 import { makeGround } from "./ground";
@@ -25,8 +27,8 @@ import { makeLamps } from "./lamps";
 import { makeSky } from "./sky";
 import { makeSmoke } from "./smoke";
 
-export type StreetInfo = { calls: number; triangles: number; fps: number; quality: Quality; /** Pixels drawn per page pixel, and how much of the lens has been given up to keep pace (0 to 3). */ ratio: number; thrift: number };
-export type StreetHandle = { dispose(): void; step(dt: number, frames?: number): void; info(): StreetInfo; /** Jump to a point along the alley, in metres. */ go(s: number): void; /** Where my wizard is along the alley. */ at(): number };
+export type StreetInfo = { calls: number; triangles: number; fps: number; quality: Quality; /** Pixels drawn per page pixel, and which chain of lens effects is on (0 plainest, 2 full). */ ratio: number; plan: Quality; /** Milliseconds a frame took in the opening benchmark. */ bench: number };
+export type StreetHandle = { dispose(): void; step(dt: number, frames?: number): void; info(): StreetInfo; /** Jump to a point along the alley, in metres. */ go(s: number): void; /** Where my wizard is along the alley. */ at(): number; /** For measuring: holds one rung of the quality ladder. */ pin(rung: number): void };
 export type Makers = { building(id: PlaceId, q: Quality): Building; avatar: MakeAvatar; fx(q: Quality): Fx };
 type Later = { at: number; run(): void };
 
@@ -45,9 +47,9 @@ function footing(count: number) {
   };
 }
 
-export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean; /** This machine cannot keep pace even with every saving made: start again one step plainer. */ onSlow?: () => void }, make: Makers): Promise<StreetHandle> {
-  const q = opts.quality, reduced = opts.reducedMotion, cap = [1, 1.5, 2][q];
-  const renderer = new WebGLRenderer({ canvas, antialias: q > 0, powerPreference: "high-performance", stencil: false });
+export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean; /** Called while loading, never later: the benchmark says this machine needs the plainer street. */ onSlow?: () => void }, make: Makers): Promise<StreetHandle> {
+  const q = opts.quality, reduced = opts.reducedMotion, dpr = window.devicePixelRatio || 1, sharp = Math.min(CAP[q], dpr);
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = q === 2; renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(FOG.color);
@@ -82,18 +84,16 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     afar.set(p.id, { copy: makeAfar(building.object, [0.06, 0.04, 0.05][q]), box }); await breathe();
   }
   // The lantern somebody is holding just out of frame: it finds the face at a shop door or in the builder.
-  const face: Lamp = { x: 0, y: 2.2, z: 0, color: "#ffe2c4", power: 0, bare: true }; lamps.push(face);
+  const face: Lamp = { x: 0, y: 2.2, z: 0, color: "#ffe2c4", power: 0, bare: true, live: true }; lamps.push(face);
+  bakeLamps(renderer); await breathe();
   const vault = spots.find((s) => s.id === "vault")?.building as VaultBuilding | undefined;
-  const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), feet = footing(16);
-  scene.add(me.object, crowd.object, feet.mesh);
+  const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), folk = await makeResidents(make.avatar, q, breathe), feet = footing(22);
+  scene.add(me.object, crowd.object, folk.object, feet.mesh);
 
-  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, ratio = Math.min(cap, window.devicePixelRatio || 1), meter = 16, calm = 0, fps = 60, started = false, thrift = 0, bodyCount = 0, visited: PlaceId | null = null;
-  /** The frame time and sharpness before the first cut, to tell a slow phone from a browser that is simply capped at 30 frames. */
-  let first: { ms: number; ratio: number } | null = null, cuts = 0, late = 0, capped = false, ceiling = ratio;
-  const top = ratio, floor = Math.min([0.75, 1.25, 1.6][q], top), leastEver = Math.min([0.62, 1, 1.6][q], top), spark = new Vector3(), tmp = new Vector3(), look = new Vector3();
-  /** Too slow whatever is given up, and not merely a browser that holds itself to 30 frames. */
-  let onSlow = q === 2 ? opts.onSlow : undefined;
-  const struggle = () => { if (!onSlow || meter < 27 || Math.abs(meter - 33.3) < 0.8) return; const tell = onSlow; onSlow = undefined; tell(); };
+  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, started = false, bodyCount = 0, visited: PlaceId | null = null;
+  const rungs = ladder(q, dpr), spark = new Vector3(), tmp = new Vector3(), look = new Vector3(); let pace = makePace(rungs.length, 0), bench = 0, pinned = false;
+  /** The canvas never changes size to save time, since that stalls the whole page: only what is drawn behind it does. */
+  const climb = (n: number) => { haste.value = rungs[n].plan === 0 ? 1.5 : 1; film.plan(rungs[n].plan); film.resize(wide * rungs[n].ratio, high * rungs[n].ratio); };
   const awake = () => started && !gone && !lost && !document.hidden;
   const wake = () => { idle = 0; if (!raf && awake()) { last = 0; raf = requestAnimationFrame(loop); } };
   const rig: Rig = makeRig(canvas, {
@@ -101,6 +101,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     onVanish(x, z) { if (!reduced) fx.sparkle(spark.set(x, 1, z), "#a8713a", 18); },
     onArrive(x, z) { if (!reduced) later.push({ at: t + 0.05, run: () => { fx.sparkle(spark.set(x, 1, z), "#d9a35a", 24); } }); },
     onPoke() { me.actor.play("wave"); },
+    onTap: (ray, limit) => folk.tap(ray, limit), onTalk() { if (folk.talk()) wake(); },
   });
   const owl = add(makeOwlflight(q, fx, rig.camera));
 
@@ -108,7 +109,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const fit = () => {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     if (w === wide && h === high) return;
-    wide = w; high = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); film.resize(w * ratio, h * ratio); rig.resize(w, h);
+    wide = w; high = h; renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); climb(pace.rung()); rig.resize(w, h);
     // Resizing wipes the picture, so draw again before the browser shows it.
     if (started) render();
     wake();
@@ -117,9 +118,9 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     if (!reduced) t += dt;
     time.value = t;
     for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= t) later.splice(i, 1)[0].run();
-    rig.update(dt, t); me.place(rig); me.update(dt, t); crowd.step(dt, t, rig);
-    feet.clear(); feet.put(rig.stance.x, rig.stance.z, 0.72); crowd.each(feet.put);
-    bodies.value[0].set(rig.stance.x, 1.72, rig.stance.z); bodyCount = 1; crowd.each(shadow); for (let i = bodyCount; i < 4; i++) bodies.value[i].y = 0;
+    rig.update(dt, t); me.place(rig); me.update(dt, t); crowd.step(dt, t, rig); folk.step(dt, t, rig);
+    feet.clear(); feet.put(rig.stance.x, rig.stance.z, 0.72); crowd.each(feet.put); folk.each(feet.put);
+    bodies.value[0].set(rig.stance.x, 1.72, rig.stance.z); bodyCount = 1; folk.each(shadow); crowd.each(shadow); for (let i = bodyCount; i < 4; i++) bodies.value[i].y = 0;
     sight.setFromProjectionMatrix(view.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse));
     const eye = rig.camera.position, near = [16, 30, 60][q], place = getState().place;
     if (place) visited = place; else if (rig.closeness() < 0.12) visited = null;
@@ -128,7 +129,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
       const far = afar.get(s.id), seen = on && (!far || sight.intersectsBox(far.box));
       s.building.object.visible = seen; if (seen && ahead < 48) s.building.update(dt, t);
       // Phones keep the full model for the shop being visited; from the lane nobody can tell.
-      far?.copy.set(s.id !== visited && (q < 2 || ahead > 7.5 || ahead < -4.5), ahead > [9, 14, 11][q], ahead > [14, 19, 16][q], ahead > [20, 30, 27][q]);
+      const way = ahead * haste.value; far?.copy.set(s.id !== visited && (q < 2 || way > 7.5 || way < -4.5), way > [9, 14, 11][q], way > [14, 19, 16][q], way > [20, 30, 27][q]);
     }
     {
       const k = rig.closeness(), dx = eye.x - rig.stance.x, dz = eye.z - rig.stance.z, n = Math.hypot(dx, dz) || 1;
@@ -154,22 +155,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     raf = 0; if (!awake()) return;
     const raw = last ? (at - last) / 1000 : 1 / 60; last = at;
     advance(Math.min(0.05, raw)); render();
-    if (raw < 0.25) { meter += (raw * 1000 - meter) * 0.06; fps = 1000 / meter; }
-    // To keep pace, let go of focus first, then the widest bloom, and only then a few pixels: a soft picture hides everything the street is made of.
-    calm += raw;
-    if (!reduced && calm > 1.6) {
-      let next = ratio, eased = false;
-      if (capped && first && meter > first.ms * 1.3) { capped = false; first = null; cuts = 0; }
-      if (meter > 21 && !capped) {
-        first ??= { ms: meter, ratio };
-        if (thrift < 2) { film.ease(++thrift); eased = true; }
-        // Two cuts without a faster frame means pixels were never the problem, so give everything back.
-        else if (cuts >= 2 && meter > first.ms * 0.9) { next = ceiling = first.ratio; capped = true; struggle(); if (meter < 36) film.ease((thrift = 0)); }
-        else { const least = meter > 30 ? leastEver : floor; if (ratio > least + 0.01) { ceiling = Math.min(ceiling, ratio * 0.97); next = Math.max(least, ratio * 0.86); cuts++; } else if (thrift < 3) film.ease(++thrift); else if (++late > 2) struggle(); }
-      } else if (meter < 17.4 && calm > 6) { if (ratio < ceiling) next = Math.min(ceiling, ratio * 1.1); else if (thrift > 0 && meter < 17) film.ease(--thrift); }
-      if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); film.resize(wide * ratio, high * ratio); render(); meter = Math.min(meter, 20); }
-      if (next !== ratio || eased || calm > 6 || meter > 21) calm = 0;
-    }
+    const next = reduced || pinned ? null : pace.frame(raw * 1000); if (next !== null) climb(next);
     if (reduced) { idle = rig.busy() || crowd.pending() ? 0 : idle + 1; if (idle > 3) return; }
     raf = requestAnimationFrame(loop);
   }
@@ -182,7 +168,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     if (here) at.set(d.x + Math.sin(d.yaw) * 1.5 + Math.cos(d.yaw) * 0.98, 0.15, d.z + Math.cos(d.yaw) * 1.5 - Math.sin(d.yaw) * 0.98);
     else { const c = streetAt(rig.s); at.set(rig.stance.x + c.tx * 2 + c.tz * 1.1, 0.15, rig.stance.z + c.tz * 2 - c.tx * 1.1); }
     const power = Math.min(1.7, 0.75 + Math.log10(Math.max(1000, amount)) * 0.13);
-    later.push({ at: t + 0.35, run: () => rig.punch(power) }, { at: t + 0.45, run: () => { fx.sparkle(me.actor.wandTip(tmp), "#4dff9a", 20); fx.burn(at, power); } }, { at: t + 1.95, run: () => { if (vault && id === "vault") vault.flare(power * 0.75); } }, { at: t + 1.9, run: () => me.actor.play("cheer") }, { at: t + 2.2, run: () => fx.sparkle(me.actor.crown(tmp), "#ffc53d", 30) });
+    later.push({ at: t + 0.35, run: () => rig.punch(power) }, { at: t + 0.45, run: () => { fx.sparkle(me.actor.wandTip(tmp), "#4dff9a", 20); fx.burn(at, power); } }, { at: t + 1.95, run: () => { if (vault && id === "vault") vault.flare(power * 0.75); } }, { at: t + 1.9, run: () => { me.actor.play("cheer"); folk.cheer(id); } }, { at: t + 2.2, run: () => fx.sparkle(me.actor.crown(tmp), "#ffc53d", 30) });
     wake();
   }
   const offStreet = onStreet((e) => {
@@ -211,20 +197,41 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   document.addEventListener("visibilitychange", onHide); canvas.addEventListener("webglcontextlost", onLost); canvas.addEventListener("webglcontextrestored", onBack);
   const watcher = new ResizeObserver(fit); watcher.observe(canvas);
   fit(); me.sync(); follow(); advance(1 / 60);
-  await renderer.compileAsync(scene, rig.camera).catch(() => undefined);
+  // Everybody already waiting in the lane is modelled now, not in the middle of a walk.
+  for (let i = 0; i < 12 && crowd.pending(); i++) { crowd.step(0, t, rig); await breathe(); }
+  scene.traverse((o) => { if (o instanceof Mesh) for (const m of [o.material].flat() as Material[]) m.forceSinglePass = true; });
+  for (const o of [houses.object, ground.object]) { o.updateMatrixWorld(true); o.traverse((n) => { n.matrixAutoUpdate = n.matrixWorldAutoUpdate = false; }); }
+  // Shaders depend on what they draw into, so they are prepared for the film, and then every corner of the street is drawn once out of sight.
+  renderer.setRenderTarget(film.target); await renderer.compileAsync(scene, rig.camera).catch(() => undefined); renderer.setRenderTarget(null);
+  const rehearse = (root: Object3D) => {
+    const was: [Object3D, boolean, boolean][] = [], others: Object3D[] = scene.children.filter((o) => o !== root && o.visible && !("isLight" in o)); for (const o of others) o.visible = false;
+    root.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    film.target.scissorTest = true; film.target.scissor.set(0, 0, 2, 2); renderer.setRenderTarget(film.target); renderer.render(scene, rig.camera); renderer.setRenderTarget(null); film.target.scissorTest = false;
+    for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } for (const o of others) o.visible = true;
+  };
+  for (const o of [...scene.children]) { if (gone) break; if (!("isLight" in o)) { rehearse(o); await breathe(); } }
+  if (!reduced && !lost) {
+    const gl = renderer.getContext(), pixel = new Uint8Array(4), draw = () => { film.render(scene, rig.camera, t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+    for (const plan of new Set(rungs.map((r) => r.plan))) { film.plan(plan); draw(); await breathe(); }
+    const costs: number[] = [], cost = (n: number) => { climb(n); draw(); draw(); let least = 1e3; for (let i = 0; i < 4; i++) { const from = performance.now(); draw(); least = Math.min(least, performance.now() - from); } return (costs[n] = least); };
+    const best = audition(rungs.length, cost, 12.5); bench = costs[best] ?? cost(best);
+    if (q === 2 && rungs[best].plan === 0) opts.onSlow?.();
+    pace = makePace(rungs.length, best); climb(best); await breathe();
+  }
   started = true;
   render(); wake();
 
   const handle: StreetHandle = {
     step(dt, frames = 1) { fit(); const d = Math.min(0.05, dt); for (let i = 0; i < frames; i++) advance(d); render(); },
-    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fps: Math.round(fps), quality: q, ratio: Math.round(ratio * 100) / 100, thrift }),
+    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fps: Math.round(pace.fps()), quality: q, ratio: rungs[pace.rung()].ratio, plan: rungs[pace.rung()].plan, bench: Math.round(bench * 10) / 10 }),
     go(s) { rig.jump(s); },
     at: () => rig.s,
+    pin(n) { pinned = true; pace = makePace(rungs.length, Math.min(n, rungs.length - 1)); climb(pace.rung()); },
     dispose() {
       if (gone) return; gone = true; cancelAnimationFrame(raf); raf = 0;
       offStore(); offStreet(); watcher.disconnect(); rig.dispose();
       document.removeEventListener("visibilitychange", onHide); canvas.removeEventListener("webglcontextlost", onLost); canvas.removeEventListener("webglcontextrestored", onBack);
-      arch?.dispose(); for (const a of afar.values()) a.copy.dispose(); for (const s of spots) s.building.dispose(); for (const a of world) a.dispose(); me.dispose(); crowd.dispose(); sweep(feet.mesh, [feet.mesh.material]); feet.mesh.dispose();
+      arch?.dispose(); for (const a of afar.values()) a.copy.dispose(); for (const s of spots) s.building.dispose(); for (const a of world) a.dispose(); me.dispose(); crowd.dispose(); folk.dispose(); sweep(feet.mesh, [feet.mesh.material]); feet.mesh.dispose();
       key.shadow.map?.dispose(); disposeToys(); film.dispose(); dropForge(); renderer.dispose();
       const w = window as Window & { __row?: StreetHandle }; if (w.__row === handle) delete w.__row;
     },

@@ -269,3 +269,10 @@ a { color: inherit; } img, svg { display: block; max-width: 100%; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .pop, .pop::before { animation: none !important; } .pop-sparks, .pop-ring, .motes { display: none; }
 }
+
+/* A resident speaking: parchment, a gilt edge, and a tail that points at whoever it is. */
+.speech { position: fixed; left: 0; top: 0; z-index: 20; width: max-content; max-width: min(272px, calc(100vw - 32px)); padding: 10px 14px 11px; pointer-events: none; color: #2a1d12; background: linear-gradient(#e6d7b2, #cfbb8e); border: 1px solid #8a683a; border-radius: 5px; box-shadow: 0 8px 26px rgb(0 0 0 / .55), inset 0 0 18px rgb(120 80 30 / .28); will-change: transform; }
+.speech strong { display: block; font: 700 14px/1.2 "Cormorant SC", Georgia, serif; letter-spacing: .04em; color: #6d3f14; }
+.speech p { margin: 2px 0 0; font-size: 15px; line-height: 1.35; font-weight: 600; }
+.speech::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 12px; height: 12px; background: #cfbb8e; border: solid #8a683a; border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) { .speech { animation: speech .22s ease-out; } @keyframes speech { from { opacity: 0; } } }

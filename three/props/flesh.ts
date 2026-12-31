@@ -31,8 +31,17 @@ function distance(m: Ready, x: number, y: number, z: number): number {
   return Math.hypot(px, py, pz) - (r + ((m.r2 ?? r) - r) * t);
 }
 
-/** Skins the muscles. `cell` is the mesh size in metres. */
+type Kept = { pos: Float32Array; nor: Float32Array; bone: number[][]; weight: number[][]; idx: number[]; count: number };
+const kept = new Map<string, Kept>();
+/** Skins the muscles. `cell` is the mesh size in metres. A creature is only ever sculpted once; the next one like it is a copy. */
 export function flesh(muscles: readonly Muscle[], cell: number): Flesh {
+  const bones: Bone[] = []; for (const m of muscles) if (!bones.includes(m.bone)) bones.push(m.bone);
+  const key = JSON.stringify([cell, muscles.map(({ bone, ...m }) => [bones.indexOf(bone), m])]), copy = (k: Kept): Flesh => ({ pos: k.pos.slice(), nor: k.nor.slice(), bone: k.bone.map((l) => l.map((i) => bones[i])), weight: k.weight.map((l) => l.slice()), idx: k.idx.slice(), count: k.count });
+  let k = kept.get(key);
+  if (!k) { const f = sculpt(muscles, cell); kept.set(key, (k = { ...f, bone: f.bone.map((l) => l.map((b) => bones.indexOf(b))) })); }
+  return copy(k);
+}
+function sculpt(muscles: readonly Muscle[], cell: number): Flesh {
   const list: Ready[] = muscles.map((m) => ({ ...m, k: m.k ?? 0.02, inv: m.turn ? new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromEuler(new Euler(m.turn[0], m.turn[1], m.turn[2]))).transpose() : null }));
   const at = (x: number, y: number, z: number) => {
     let d = 1e3;

@@ -6,7 +6,7 @@ import { makePet, makeWand } from "../props";
 import { BODYWORK, cloth, cometMaterial, glowMaterial, tick } from "./cloth";
 import { STUFF } from "./dye";
 import { buildHat, buildScarf, cometShape, HAT_BENDS, HAT_TOP, hatScale, LAMP_DROP, type HatId } from "./extras";
-import { buildHead, HEAD } from "./face";
+import { buildHead, faceOf, HEAD } from "./face";
 import { buildHair } from "./hair";
 import { act, chance, J, MOVE_TIME, newPose, pull, spring, type Move, type Spring } from "./motion";
 import { B, BODY, EYE_YAW, FACE, HAT, NAMES, PARENT, hatRadius, headY, restPose, restWorld, type Body, type BoneName, type Joint } from "./rig";
@@ -88,7 +88,7 @@ class Wizard {
 
   private rebuild(look: Look, o: Outfit) {
     this.clear();
-    const b = (this.body = BODY[BODIES[look.body]]), face = FACE[FACES[look.face]], hat = isHat(o.hat) ? o.hat : null, scarf = isScarf(o.scarf) ? o.scarf : null;
+    const b = (this.body = BODY[BODIES[look.body]]), face = faceOf(look), hat = isHat(o.hat) ? o.hat : null, scarf = isScarf(o.scarf) ? o.scarf : null;
     const k0 = hatScale(b), bends = hat ? (HAT_BENDS[hat].map(([x, y, z]) => [x * k0, y * k0, z * k0]) as [P3, P3, P3]) : undefined;
     this.rest = restPose(b, face, bends);
     const world = restWorld(this.rest), batch = () => new Batch(world);

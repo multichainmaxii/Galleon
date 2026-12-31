@@ -20,3 +20,6 @@ export function dye(paint: ColorRepresentation, kind: Dye): Color {
 }
 /** Old metal and natural stuff used all over the wardrobe. */
 export const STUFF = { brass: "#a87b3c", gold: "#b98a42", iron: "#3a3c40", linen: "#a99c82", parchment: "#b8a884", horn: "#7d6446", oxblood: "#4e2622", tan: "#6a4730", saddle: "#4b3122", pitch: "#17130f", ink: "#1c2230" } as const;
+
+/** Somebody who is not a wizard. Residents only: players choose from lib/look.ts. */
+export type Folk = { folk?: "goblin" };

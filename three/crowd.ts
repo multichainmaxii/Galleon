@@ -1,12 +1,12 @@
 /** Everyone in the alley: my wizard, and the neighbours out for an evening stroll. */
-import { CanvasTexture, Group, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
+import { CanvasTexture, Frustum, Group, Matrix4, Sphere, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
 import { ITEM_BY_ID } from "@/lib/items";
 import { GUEST_LOOK, hash, rng, type Look, type Outfit, type Wizard } from "@/lib/look";
 import { getState } from "@/lib/store";
 import type { Actor, AvatarActor, Quality } from "./contracts";
 import type { Rig } from "./controls";
 import { beside, PLACES, streetAt } from "./path";
-import { makeAfar, type Afar } from "./world/afar";
+import { haste, makeAfar, type Afar } from "./world/afar";
 
 export type MakeAvatar = (look: Look, outfit: Outfit, q: Quality) => AvatarActor;
 export const FLOOR = 0.09;
@@ -34,7 +34,7 @@ export function makeMe(make: MakeAvatar, q: Quality): Me {
   };
 }
 
-function label(name: string, demo: boolean) {
+export function label(name: string, demo: boolean) {
   const c = document.createElement("canvas"); c.width = 384; c.height = 80;
   const g = c.getContext("2d");
   if (g) {
@@ -100,13 +100,14 @@ export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: numb
       return;
     }
   }
+  const eyes = new Frustum(), through = new Matrix4(), round = new Sphere(new Vector3(), 1.6); let beat = 0;
   function step(dt: number, t: number, rig: Rig) {
-    reconcile();
+    reconcile(); beat++; eyes.setFromProjectionMatrix(through.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse));
     const { place, builder } = getState(); if (!place && !builder) company(rig); const shop = place ? PLACES.find((p) => p.id === place) : undefined;
     // only the nearest two are named, and never two in the same part of the picture
     const named: Walker[] = []; for (const w of walkers) { const a = w.s - rig.s; if (a < -2 || a > 11) continue; const i = named.findIndex((o) => a < o.s - rig.s); named.splice(i < 0 ? named.length : i, 0, w); }
     if (named[1] && Math.sign(named[1].lane) === Math.sign(named[0].lane)) named.length = 1; if (named.length > 2) named.length = 2;
-    for (const w of walkers) {
+    for (const [n, w] of walkers.entries()) {
       w.greet -= dt; w.wait -= dt;
       const c = streetAt(w.s), up = Math.atan2(c.tx, c.tz); let face = w.dir > 0 ? up : up + Math.PI, going = 0;
       const gap = Math.hypot(w.actor.object.position.x - rig.stance.x, w.actor.object.position.z - rig.stance.z);
@@ -126,9 +127,11 @@ export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: numb
       // step out of the way of a doorstep portrait
       const there = ahead > -3.2 && ahead < sight && !(builder && ahead < 5) && !(shop && Math.abs(w.s - shop.s) < (shop.side ? 4.6 : 18));
       w.show = Math.min(1, Math.max(0, w.show + (there ? dt : -dt) * 3.5)); o.visible = w.show > 0.01; o.scale.setScalar(0.001 + w.show * (2 - w.show));
-      w.plain.set(gap > [2, 2.6, 3.6][q], false, gap > [8, 9, 11][q]);
+      w.plain.set(gap * haste.value > [2, 2.6, 3.6][q], false, gap * haste.value > [8, 9, 11][q]);
       w.tag.visible = there && !place && named.includes(w);
-      if (o.visible) { w.actor.update(dt, t); if (w.tag.visible) { w.actor.crown(crown); const k = Math.min(1.1, 0.42 + Math.max(0, ahead + 3) * 0.045); w.tag.scale.set(1.75 * k, 0.365 * k, 1); w.tag.position.set(crown.x, crown.y + 0.1 + 0.2 * k, crown.z); } }
+      // Out of the picture nobody needs to breathe, and far down the lane every other frame is plenty.
+      round.center.set(p.x, 1, p.z); if (o.visible && !eyes.intersectsSphere(round)) o.visible = false;
+      if (o.visible) { if (gap < 11) w.actor.update(dt, t); else if ((beat + n) % 2) w.actor.update(dt * 2, t); if (w.tag.visible) { w.actor.crown(crown); const k = Math.min(1.1, 0.42 + Math.max(0, ahead + 3) * 0.045); w.tag.scale.set(1.75 * k, 0.365 * k, 1); w.tag.position.set(crown.x, crown.y + 0.1 + 0.2 * k, crown.z); } }
     }
   }
   return {

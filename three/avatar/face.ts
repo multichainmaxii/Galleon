@@ -1,13 +1,16 @@
 /** Head and face, modelled in head space: origin at the middle of the head, looking along +Z. */
 import { BufferGeometry, Color, Matrix4, Vector3 } from "three";
 import { FACES, HAIR_COLORS, SKINS, type Look } from "@/lib/look";
-import { dye, STUFF } from "./dye";
+import { dye, STUFF, type Folk } from "./dye";
 import { B, brow3, FACE, MOUTH_Y, NOSE_Y, faceZ, headDepth, headWidth, headY, relief, restPose, type Body, type Face } from "./rig";
 import { blob, clamp, grid, lerp, lit, lock, mat, mix, ring, smooth, type AddOptions, type Bind, type Kit, type P3, type Paint, type PaintFn } from "./sculpt";
 
 type FaceName = (typeof FACES)[number];
 const SKIN: AddOptions = { mat: "skin" };
-export const skinOf = (look: Look) => dye(SKINS[look.skin], "skin");
+const goblin = (look: Look & Folk) => look.folk === "goblin";
+export const skinOf = (look: Look) => (goblin(look) ? dye("#9a9468", "skin") : dye(SKINS[look.skin], "skin"));
+/** A goblin has the same bones as anybody, a much longer nose and very little patience in the brow. */
+export const faceOf = (look: Look): Face => { const f = FACE[FACES[look.face]]; return goblin(look) ? { ...f, eye: f.eye * 0.9, nose: [0.066, 0.95, -0.5], color: "#c99a2f", brow: { ...f.brow, thick: f.brow.thick * 1.5, tilt: [-0.3, -0.24] } } : f; };
 export const flushOf = (look: Look, skin = skinOf(look)) => mix(skin, look.skin === 5 ? "#8f6a52" : "#8c3426", look.skin > 2 && look.skin !== 5 ? 0.13 : 0.16);
 
 function mouth(k: Kit, b: Body, f: Face, face: FaceName, skin: Color) {
@@ -70,7 +73,7 @@ function socket(k: Kit, b: Body, f: Face, e: 1 | -1, at: Matrix4, skin: Color, s
 }
 
 export function buildHead(k: Kit, b: Body, look: Look): void {
-  const { matte, s } = k, H = b.head, U = H.w / 0.2, skin = skinOf(look), face = FACES[look.face], f = FACE[face], rest = restPose(b, f);
+  const { matte, s } = k, H = b.head, U = H.w / 0.2, skin = skinOf(look), face = FACES[look.face], f = faceOf(look), rest = restPose(b, f);
   const flush = flushOf(look, skin), shade = mix(skin, look.skin === 5 ? "#2c3326" : "#3a1a14", 0.42), hair = dye(HAIR_COLORS[look.hairColor], "hair");
   const bald = look.hair === 0, fuzz = mix(skin, hair, 0.3), stubble = face === "bearded" || face === "sly" ? mix(skin, hair, face === "sly" ? 0.16 : 0.4) : null;
   const skinPaint: PaintFn = (c, p) => {
@@ -103,6 +106,8 @@ export function buildHead(k: Kit, b: Body, look: Look): void {
     put(lock([[-e * 0.013, 0.006, 0.006], [-e * 0.012, 0.031, 0.007], [e * 0.008, 0.043, 0.006], [e * 0.026, 0.027, 0.005], [e * 0.026, -0.002, 0.005], [e * 0.013, -0.028, 0.006], [-e * 0.002, -0.036, 0.006]], (t) => 0.0062 - 0.002 * Math.abs(t - 0.4), { sides: s(7, 5), steps: s(18, 10) }), (c, _p, _u, v) => c.copy(skin).lerp(flush, 0.7 - 0.4 * v));
     put(lock([[-e * 0.004, 0.016, 0.0075], [e * 0.01, 0.01, 0.0085], [e * 0.008, -0.012, 0.0085], [-e * 0.007, -0.02, 0.009]], () => 0.0042, { sides: 6, steps: s(9, 6) }), mix(skin, flush, 0.3));
   }
+  if (goblin(look)) for (const e of [1, -1]) // ears like folded leaves, notched by a long career
+    matte.add(lock([[e * H.w * 0.86, -0.012, -0.004], [e * H.w * 1.22, 0.012, -0.018], [e * H.w * 1.72, 0.052, -0.042], [e * H.w * 2.12, 0.104, -0.07]], (t) => 0.036 * (1 - t) ** 0.75 * (0.75 + 0.6 * t) + 0.002, { sides: s(12, 8), steps: s(18, 10), flat: 0.3, face: [0, 0.1, 1], groove: [1, 0.35] }), (c, _p, _u, v) => c.copy(skin).lerp(flush, 0.25 + 0.5 * v), B.head, SKIN);
   // Nostrils.
   const wide = f.nose[1], ny = H.h * (NOSE_Y + f.nose[2] * 0.12 - 0.068);
   for (const e of [1, -1]) { const x = e * 0.082 * wide * H.w; matte.add(blob(0.0058 * U * wide, 0.0032 * U, 0.005 * U, 8, 6), mix(shade, "#120605", 0.72), B.head, { at: mat([x, ny + 0.001, faceZ(b, f, x, ny) - 0.0022], [0.5, 0, e * 0.35]), ...SKIN }); }

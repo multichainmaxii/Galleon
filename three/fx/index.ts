@@ -67,7 +67,7 @@ export function makeFx(q: Quality): Fx {
   const Q = pool(quads, square(), { aFrom: 4, aSeed: 4, aTint: 4, aInfo: 3 }, new ShaderMaterial({ uniforms: { uTime }, vertexShader: quadVertex, fragmentShader: quadFragment, ...airy }), 6);
   const all = [C, L, Y, Q];
 
-  const lamp: Lamp = { x: REST, y: 1, z: REST, color: "#26f07a", power: 0 };
+  const lamp: Lamp = { x: REST, y: 1, z: REST, color: "#26f07a", power: 0, live: true };
   lamps.push(lamp);
   let now = 0, born = -REST, force = 0, burnUntil = -1, quadsUntil = -1;
   const take = (p: Pool, at: Vector3) => { const i = p.next; p.next = (i + 1) % p.count; p.at.aFrom.setXYZW(i, at.x, at.y, at.z, now); return i; };

@@ -14,10 +14,12 @@ export type State = {
   /** Amount burned on this device in demo mode, added to the counter and labelled. */
   demoBurned: number;
   sound: boolean; builder: boolean;
+  /** Whoever has just been tapped, and what they said. */
+  says: { who: string; line: string; n: number } | null;
 };
 let state: State = {
   place: null, hover: null, ready: false, me: null, owned: [], balance: null, trying: null,
-  stats: null, stock: {}, crowd: [], owls: [], demoBurned: 0, sound: false, builder: false,
+  stats: null, stock: {}, crowd: [], owls: [], demoBurned: 0, sound: false, builder: false, says: null,
 };
 const listeners = new Set<() => void>();
 export const getState = () => state;

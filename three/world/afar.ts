@@ -5,6 +5,8 @@
  */
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, SkinnedMesh, InstancedMesh, type Object3D } from "three";
 
+/** How much further away everything is treated as being: above 1 on a machine that is struggling, so plain copies come sooner. */
+export const haste = { value: 1 };
 /** `cell` is metres. The copy borrows every attribute but position from the original. */
 export function plainer(g: BufferGeometry, cell: number): BufferGeometry {
   const at = g.attributes.position, n = at.count, src = at.array as Float32Array, pos = new Float32Array(n * 3), index = g.index;

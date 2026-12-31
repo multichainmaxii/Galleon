@@ -70,7 +70,7 @@ if (wzEye > .5) normal = normalize(vNormal);
 if (vFx.w > 1.5) normal = normalize(normal + (wzKnit - .5) * .35 * normalize(vViewPosition));`;
 /** Lamplight again, for the two things it treats differently: hair shines in a band, and skin lets it in. */
 const LAMP = `if (wz == 13 || wzEye > .5) e = mix(e, vec3(dot(e, vec3(.42, .42, .16))), .5); if (wz == 14) { float th = dot(wzT, hv) + (wzStrand - .5) * .22, sn = sqrt(max(0., 1. - th * th)); sp = 0.; reflectedLight.directSpecular += e * (pow(sn, 120.) * .10 * wzStrand + pow(sn, 22.) * .45 * diffuseColor.rgb); }
-if (wz == 13) { float wr = saturate((dot(normal, l) + .55) / 1.55); reflectedLight.directDiffuse += uLampC[i] * at * max(0., wr * wr - nl * .6) * vec3(.30, .14, .09) * .318 * material.diffuseContribution; }`;
+if (wz == 13) { float wr = saturate((dot(normal, l) + .55) / 1.55); reflectedLight.directDiffuse += C * at * max(0., wr * wr - nl * .6) * vec3(.30, .14, .09) * .318 * material.diffuseContribution; }`;
 const FINISH = `{ float nv = saturate(dot(normal, normalize(vViewPosition))), edge = pow(1. - nv, 3.); vec3 got = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
 if (wz == 14) outgoingLight -= (vec3(.05, .075, .12) + diffuseColor.rgb * .12) * sfRim * uRim * .85;
 if (wz == 13) outgoingLight += got * vec3(.42, .22, .15) * edge; else if (wz == 8) outgoingLight += got * edge * 1.1;
@@ -95,7 +95,7 @@ vFl = mat3(modelViewMatrix) * aFx.xyz;
     swap("float metalnessFactor =", "if (wz == 14) roughnessFactor = .58; if (wz == 13) roughnessFactor = mix(.50, .70, toyNoise(vSp * 23.) * .6 + toyNoise(vSp * 71.) * .4); roughnessFactor = mix(roughnessFactor, .44, wzSoak * .8); if (wzEye > .5) roughnessFactor = .07;\nfloat metalnessFactor =");
     swap("#include <clearcoat_normal_fragment_begin>", `${NORMAL}\n#include <clearcoat_normal_fragment_begin>`);
     swap("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\nif (wz != 14 && wzEye < .5) totalEmissiveRadiance += vColor.rgb * vFx.z;${id ? `\n${FRAGMENT[id]}` : ""}`);
-    swap("vec3 e = uLampC[i] * at * nl;", `vec3 e = uLampC[i] * at * nl; ${LAMP}`);
+    swap("vec3 e = C * at * nl;", `vec3 e = C * at * nl; ${LAMP}`);
     swap("#include <opaque_fragment>", `${FINISH}\n#include <opaque_fragment>`);
   };
   const base = m.customProgramCacheKey();
