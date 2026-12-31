@@ -170,7 +170,7 @@ diffuseColor`);
 export function makeGround(q: Quality): Actor & { near(z: number): void } {
   const object = new Group(), stone = toy("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), fadeA = [4, 5, 6][q], fadeB = [7.8, 14, 14.5][q], sett = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), true, fadeA, fadeB, "sett"), far = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1.15 }), false, fadeA, fadeB, "far");
   const close: { m: Mesh[]; far: Mesh | null; from: number; to: number }[] = [], beds: { deep: Mesh; flat: Mesh; from: number; to: number }[] = [], laid: { mesh: Mesh; full: BufferGeometry; light: BufferGeometry | null; from: number; to: number }[] = [];
-  const add = (g: BufferGeometry, k: MeshStandardMaterial) => { const m = new Mesh(g, k); m.receiveShadow = true; object.add(m); return m; };
+  const add = (g: BufferGeometry, k: MeshStandardMaterial) => { const m = new Mesh(g, k); m.receiveShadow = true; m.renderOrder = k === sett ? 0 : k === stone ? 1 : 2; object.add(m); return m; };
   const span = q === 1 ? 8 : 11, piece = [11, 4, 5.5][q];
   for (let a = START; a < END; a += span) {
     const to = Math.min(END, a + span), m: Mesh[] = [], trim = edges(q, a, to); for (const s of [trim.y, trim.z, trim.x]) { const g = s.geometry(); if (g) m.push(add(g, stone)); }

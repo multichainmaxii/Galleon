@@ -4,7 +4,7 @@
  * it uses, so a whole building of stone, oak, slate and iron is still one draw call.
  */
 import {
-  Color, GLSL3, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, OrthographicCamera, PlaneGeometry, PMREMGenerator, RawShaderMaterial,
+  Color, GLSL3, ShaderChunk, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, OrthographicCamera, PlaneGeometry, PMREMGenerator, RawShaderMaterial,
   RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, BackSide, UnsignedByteType, Vector3, WebGLArrayRenderTarget, WebGL3DRenderTarget, HalfFloatType, CustomBlending, OneFactor, type Texture, type WebGLRenderer,
 } from "three";
 import type { Quality } from "./contracts";
@@ -128,13 +128,15 @@ export function dropForge() { for (const b of baked) b.dispose(); baked = []; gl
 const list = (f: (m: (typeof MATS)[Mat]) => number) => `float[16](${NAMES.map((n) => f(MATS[n]).toFixed(3)).join(",")})`;
 export type SurfaceLook = { /** 0 to 1: soot, damp and wear. */ grime: number; rim: number; relief: number; mat: Mat; /** Colours and layers come from the vertices. */ vertex: boolean; rough: number | null; metal: number | null; wetness: number };
 
+/** A light behind a surface adds nothing, so its highlight is not worked out either. */
+const FACING = "vec3 irradiance = dotNL * directLight.color;", LIGHTS = ShaderChunk.lights_physical_pars_fragment.replace(FACING, `if (dotNL <= 0.) return;\n\t${FACING}`);
 export function dress(m: MeshStandardMaterial, k: SurfaceLook) {
   const fine = level === 2;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uAtlas: atlas, uGlowC: glowC, uGlowD: glowD, uLive: liveAt, uLiveC: liveC, uLives: lives, uBeat: clock, uBody: bodies, uMoon: moonward, uWet: wet, uGrime: { value: k.grime }, uRim: { value: k.rim }, uRelief: { value: k.relief }, uMat: { value: matIndex(k.mat) }, uOwn: { value: [k.rough ?? -1, k.metal ?? -1, k.wetness] } });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
 ${k.vertex ? "attribute float aMat;" : "uniform float uMat;"}
-uniform float uBeat; varying vec3 vSp, vSn, vSw, vAx, vAy, vAz; varying float vBeat; flat varying float vMat;`)
+uniform float uBeat; varying vec3 vSp, vSn, vSw; flat varying vec3 vAx, vAy, vAz; varying float vBeat; flat varying float vMat;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vSp = position; vSn = normal; vMat = ${k.vertex ? "aMat" : "uMat"};
 mat3 sfT = mat3(modelMatrix);
@@ -151,7 +153,7 @@ vSw = (modelMatrix * sfW).xyz; { float s = floor(vSw.z / 6.4) * 2.3; s = mix(s, 
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 precision highp sampler2DArray; precision highp sampler3D;
 uniform sampler2DArray uAtlas; uniform sampler3D uGlowC, uGlowD; uniform vec3 uLive[${LIVE}]; uniform vec3 uLiveC[${LIVE}]; uniform int uLives; uniform vec3 uBody[4]; uniform vec3 uMoon; uniform float uWet, uGrime, uRim, uRelief; uniform float uOwn[3];
-varying vec3 vSp, vSn, vSw, vAx, vAy, vAz; varying float vBeat; flat varying float vMat;
+varying vec3 vSp, vSn, vSw; flat varying vec3 vAx, vAy, vAz; varying float vBeat; flat varying float vMat;
 const float SF_TILE[16] = ${list((x) => 1 / x.tile)}; const float SF_METAL[16] = ${list((x) => x.metal)}; const float SF_RELIEF[16] = ${list((x) => x.relief)};
 vec4 sfT; vec3 sfN; float sfDamp;
 /* how much of a light at l reaches p past the people in the lane: each is an upright shape, sharp at the feet and soft far off */
@@ -170,6 +172,7 @@ ${fine ? `  vec3 w = pow(an, vec3(6.)); w /= w.x + w.y + w.z; vec4 tx = texture(
     : `  vec3 px = dFdx(p), py = dFdy(p); vec2 uv, gx, gy; vec3 a, b; if (an.x > an.y && an.x > an.z) { uv = p.zy; gx = px.zy; gy = py.zy; a = vAz; b = vAy; } else if (an.y > an.z) { uv = p.xz; gx = px.xz; gy = py.xz; a = vAx; b = vAz; } else { uv = p.xy; gx = px.xy; gy = py.xy; a = vAx; b = vAy; }
   sfT = textureGrad(uAtlas, vec3(uv, vMat), gx, gy); vec2 n = (sfT.xy * 2. - 1.) * amt; sfN = a * n.x + b * n.y;`}
 }`)
+      .replace("#include <lights_physical_pars_fragment>", () => LIGHTS)
       .replace("#include <color_fragment>", `#include <color_fragment>
 sfRead();
 diffuseColor.rgb *= sfT.z * 2.1;

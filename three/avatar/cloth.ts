@@ -58,9 +58,9 @@ else if (wz == 15 && vFx.w < 0.) { wzEye = 1.; vec3 e = normalize(vFx.xyz); floa
   diffuseColor.rgb *= 1. - .62 * smoothstep(.05, .62, e.y) ; }
 else if (wz == 8 && vFx.w < 1.5) { // tweed: a broken twill of three yarns, soaked and muddy near the ground
   float a = atan(vSp.x, vSp.z) * .24; vec2 k = vec2(a, vSp.y) / .0125; float px = fwidth(vSp.y) + length(vec2(dFdx(vSp.x), dFdy(vSp.x))), f = 1. - smoothstep(.003, .009, px);
-  float rib = abs(fract(k.y + abs(fract(k.x * .25) - .5) * 4.) - .5) * 2., slub = toyNoise(vSp * vec3(55., 160., 55.)), felt = toyNoise(vSp * 13.) * .6 + toyNoise(vSp * 37.) * .4;
+  float rib = abs(fract(k.y + abs(fract(k.x * .25) - .5) * 4.) - .5) * 2., slub = .5, felt = toyNoise(vSp * 13.) * .6 + toyNoise(vSp * 37.) * .4; if (f > 0.) slub = toyNoise(vSp * vec3(55., 160., 55.));
   diffuseColor.rgb *= (.80 + .40 * felt) * mix(1., .72 + .38 * rib + .24 * (slub - .5), f); }
-if (wz == 8 || wz == 9) { wzSoak = smoothstep(.50, .17, vSp.y + (toyNoise(vSp * vec3(9., 3., 9.)) - .5) * .22); diffuseColor.rgb *= 1. - .42 * wzSoak; }
+if ((wz == 8 || wz == 9) && vSp.y < .62) { wzSoak = smoothstep(.50, .17, vSp.y + (toyNoise(vSp * vec3(9., 3., 9.)) - .5) * .22); diffuseColor.rgb *= 1. - .42 * wzSoak; }
 if (wz == 14 || wzEye > .5) {}
 else if (vFx.w > 1.5) { vec2 k = vFx.xy / vec2(.0125, .0115); float col = fract(k.y) - .5, v = sin((k.x + abs(col) * 1.5) * 6.2832) * .5 + .5, f = 1. - smoothstep(.2, .7, max(fwidth(k.x), fwidth(k.y))); wzKnit = mix(.75, smoothstep(.0, .75, v) * smoothstep(.5, .28, abs(col)), f); diffuseColor.rgb *= .42 + .85 * wzKnit; }
 else if (vFx.y < 1.) { float px = fwidth(vFx.y), on = 1. - smoothstep(.0006, .0014 + px, abs(vFx.y)), sx = fract(vFx.x / .0105), dash = smoothstep(.1, .22, sx) * smoothstep(.76, .64, sx), f = 1. - smoothstep(.0012, .0045, px);

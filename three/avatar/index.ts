@@ -112,7 +112,7 @@ class Wizard {
       const geo = part.build();
       if (!geo) continue;
       const mesh = new SkinnedMesh(geo, material());
-      mesh.castShadow = true; mesh.receiveShadow = this.q > 0;
+      mesh.castShadow = true; mesh.receiveShadow = this.q > 0; mesh.renderOrder = -3;
       mesh.boundingSphere = geo.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.7);
       mesh.bind(this.skeleton, new Matrix4());
       this.inner.add(mesh); this.meshes.push(mesh);

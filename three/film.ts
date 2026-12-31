@@ -40,7 +40,8 @@ export function makeFilm(renderer: WebGLRenderer, q: Quality): Film {
   // Eleven bits of light are plenty and take half the memory traffic of sixteen.
   const slim = renderer.extensions.has("EXT_color_buffer_float") ? { format: RGBFormat, type: UnsignedInt101111Type } : { type: HalfFloatType };
   const main = new WebGLRenderTarget(4, 4, { ...slim, minFilter: LinearFilter, magFilter: LinearFilter, samples: [0, 4, 4][q], depthTexture: new DepthTexture(4, 4, UnsignedIntType) });
-  const haze = rt(), lit = rt(), down = Array.from({ length: LEVELS }, rt), up = Array.from({ length: LEVELS - 1 }, rt);
+  const soft = () => new WebGLRenderTarget(4, 4, { ...(q === 2 ? { type: HalfFloatType } : slim), minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
+  const haze = rt(), lit = rt(), down = Array.from({ length: LEVELS }, soft), up = Array.from({ length: LEVELS - 1 }, soft);
   const mood = { fog: new Color("#18232e"), far: new Color("#1f2e40"), density: { value: 0.0165 }, exposure: { value: 1.5 } }, flare = { value: 0 }, flareAt = new Vector3(0, -99, 0), eye = new Vector3(), unproject = new Matrix4(), clock = { value: 0 }, lens = { value: new Vector2(8, 0) }, texel = { value: new Vector2() };
 
   const fog = pass(`varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInv; uniform vec3 uEye, uFog, uFar, uFlareAt; uniform float uDensity, uTime, uFlare; uniform vec3 uLamp[9]; uniform vec3 uLampC[9]; ${HASH}

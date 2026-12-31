@@ -17,10 +17,10 @@ export function makeSmoke(pots: Chimney[], q: Quality): Actor {
 void main(){ float l = fract(uTime * .05 + aAt.w + aSeed.x * 3.), a = uTime * .35 + aSeed.x * 20.; float lean = l * l;
   vec3 p = aAt.xyz + vec3(lean * 4.6 + sin(a + l * 5.) * .35 * l, l * 5.4 - lean * 1.2, lean * 1.1 + cos(a * .8 + l * 4.) * .3 * l);
   float s = .20 + l * 1.75, r = aSeed.y * 6.28 + l * (aSeed.y - .5) * 2.; vP = position.xy; vK = vec3(l, aSeed); vec4 mv = modelViewMatrix * vec4(p, 1.);
-  mv.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * s; gl_Position = projectionMatrix * mv; }`,
+  mv.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * s; gl_Position = l > .93 ? vec4(2., 2., 2., 1.) : projectionMatrix * mv; }`,
     fragmentShader: `varying vec2 vP; varying vec3 vK; ${NOISE}
-void main(){ float l = vK.x, r = length(vP); if (r > 1.) discard; float n = fbm(vP * (1.5 + l) + vK.yz * 40. + l * 1.4); float a = smoothstep(1., .1, r + (n - .5) * 1.1); 
-  a *= smoothstep(0., .07, l) * pow(1. - l, 1.4) * .44; vec3 c = mix(vec3(.105, .112, .125), vec3(.05, .055, .066), smoothstep(.35, .7, n)); c += vec3(.16, .07, .025) * exp(-l * 14.); gl_FragColor = vec4(c, a); }`,
+void main(){ float l = vK.x, r = length(vP); if (r > 1.) discard; float fade = smoothstep(0., .07, l) * pow(1. - l, 1.4) * .44 * (1. - smoothstep(.86, .93, l)); if (fade < .004) discard; float n = fbm(vP * (1.5 + l) + vK.yz * 40. + l * 1.4); float a = smoothstep(1., .1, r + (n - .5) * 1.1); 
+  a *= fade; vec3 c = mix(vec3(.105, .112, .125), vec3(.05, .055, .066), smoothstep(.35, .7, n)); c += vec3(.16, .07, .025) * exp(-l * 14.); gl_FragColor = vec4(c, a); }`,
   });
   const object = new Mesh(g, m); object.frustumCulled = false; object.renderOrder = 4;
   return { object, update() {}, dispose() { g.dispose(); quad.dispose(); m.dispose(); } };

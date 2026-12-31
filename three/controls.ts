@@ -11,7 +11,7 @@ export type Stance = { x: number; z: number; yaw: number; speed: number };
 export type Rig = {
   s: number; camera: PerspectiveCamera; stance: Stance;
   update(dt: number, t: number): void; resize(w: number, h: number): void;
-  /** Jump straight to a point along the alley. */ jump(s: number): void;
+  /** Jump straight to a point along the alley. */ jump(s: number): void; /** Back to how a visit opens, standing at this point. */ rest(s: number, high: boolean): void; /** Whether the view is still up at the gate, or on its way down. */ high(): boolean;
   /** What the lens is looking at: metres away, and how shallow. */ lens: { distance: number; depth: number };
   /** 0 out in the lane, 1 at a shop door or in the wizard builder. */ closeness(): number;
   /** A burn: the camera leans in, then the pop jolts it. */ punch(power: number): void;
@@ -35,7 +35,7 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
   const drag = { id: -1, x: 0, y: 0, x0: 0, y0: 0, at: 0, moved: false, axis: 0 };
   let mouse = false, mx = 0, my = 0;
 
-  const rig: Rig = { s: FIRST, camera, stance, update, resize, jump, sync, busy, dispose, lens, closeness: () => shift, punch };
+  const rig: Rig = { s: FIRST, camera, stance, update, resize, jump, rest, high: () => perched || crane, sync, busy, dispose, lens, closeness: () => shift, punch };
 
   function lanePose(s: number, p: Pose) {
     const intro = MathUtils.clamp((4 - s) / 9, 0, 1), run = Math.min(1, Math.abs(pace) / 9), back = 6.5 + intro * 5.7 + run * 1.1, a = streetAt(s + 10 + Math.max(0, pace) * 0.8);
@@ -155,6 +155,12 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
     now.eye.copy(p.eye); now.aim.copy(p.aim); frame();
   }
   function jump(s: number) { rig.s = MathUtils.clamp(s, FIRST, LAST); v = 0; goal = null; flight.on = false; settle(); if (perched) { perched = false; lanePose(rig.s, lane); now.eye.copy(lane.eye); now.aim.copy(lane.aim); held = -1; frame(); } o.wake(); }
+
+  function rest(s: number, high: boolean) {
+    rig.s = s; v = 0; goal = null; flight.on = false; held = 0; settle();
+    // Somebody who stepped in meanwhile still gets the way down from the gate.
+    if (high && !close && !perched) { perched = true; perchPose(lane); now.eye.copy(lane.eye); now.aim.copy(lane.aim); frame(); }
+  }
 
   function update(dt: number, t: number) {
     clock = t; leanAt += dt;

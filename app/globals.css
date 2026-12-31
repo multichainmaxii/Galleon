@@ -77,12 +77,12 @@ a { color: inherit; } img, svg { display: block; max-width: 100%; }
 .address-said:empty { display: none; }
 .wallet-button { padding-inline: 11px 13px; gap: 5px; }
 .me-button { overflow: hidden; } .me-button svg { width: 44px; height: 44px; border-radius: 3px; }
-.burn-counter { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 10px 0 7px; border-radius: 5px; background: radial-gradient(70px 40px at 16px 60%, rgb(69 224 142 / .24), transparent), linear-gradient(#111815, #0a0e0c); box-shadow: inset 0 0 0 1px #050404, inset 0 0 0 2px rgb(69 224 142 / .32), 0 3px 8px rgb(0 0 0 / .6); }
+.burn-counter { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 10px 0 7px; border-radius: 5px; background: radial-gradient(circle 20px at 19.5px 50%, rgb(69 224 142 / .3), transparent), radial-gradient(70px 40px at 16px 60%, rgb(69 224 142 / .24), transparent), linear-gradient(#111815, #0a0e0c); box-shadow: inset 0 0 0 1px #050404, inset 0 0 0 2px rgb(69 224 142 / .32), 0 3px 8px rgb(0 0 0 / .6); }
 .burn-counter p { min-width: 0; line-height: 1.12; display: grid; }
 .burn-counter strong { font: 800 clamp(13px, 4.1vw, 17px)/1.15 var(--read); font-variant-numeric: tabular-nums; white-space: nowrap; color: #8dffc0; text-shadow: 0 0 12px rgb(69 224 142 / .5); }
 .burn-counter span { font-size: 11.5px; font-weight: 700; color: #b5c9bb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .burn-counter em { font-style: normal; color: var(--gilt); }
-.burn-flame { flex: none; width: 25px; height: 25px; color: var(--ember); filter: drop-shadow(0 0 6px rgb(69 224 142 / .65)); animation: flicker 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.burn-flame { flex: none; width: 25px; height: 25px; color: var(--ember); animation: flicker 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
 .burn-counter[data-pop=true] { animation: thump .55s var(--ease), flare 1.4s ease-out; }
 
 .ribbon { position: absolute; z-index: 24; left: 50%; top: calc(var(--top) + 116px); translate: -50% 0; width: max-content; max-width: calc(100vw - 8px); padding: 5px 16px 6px; background: linear-gradient(#6a2f29, #4a201c); color: #f6e8d2; font-size: min(12.5px, 3.05vw); line-height: 1.25; text-align: center; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); pointer-events: none; }
@@ -93,6 +93,7 @@ a { color: inherit; } img, svg { display: block; max-width: 100%; }
 .dusk { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(60% 26% at 50% 66%, #6b4524, transparent), linear-gradient(#0c1118, #222c35 50%, #17130f 74%, #090807); transition: opacity 1.4s ease; }
 .dusk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .row[data-ready=true] .dusk { opacity: 0; }
+@supports (transition-behavior: allow-discrete) { .row[data-ready=true] .dusk { display: none; transition: opacity 1.4s ease, display 0s 1.4s allow-discrete; } }
 .hero::before { content: ""; position: absolute; z-index: 1; inset: 0 0 34%; background: linear-gradient(rgb(5 6 9 / .86), rgb(5 6 9 / .6) 62%, transparent); }
 .fog { position: absolute; left: -40%; width: 180%; height: 34%; bottom: 14%; background: radial-gradient(28% 50% at 22% 60%, rgb(150 160 168 / .22), transparent), radial-gradient(34% 42% at 58% 48%, rgb(176 158 132 / .2), transparent), radial-gradient(24% 50% at 86% 60%, rgb(140 152 162 / .2), transparent); animation: drift 38s ease-in-out infinite alternate; }
 .fog-back { bottom: 30%; animation-duration: 61s; animation-direction: alternate-reverse; opacity: .7; }

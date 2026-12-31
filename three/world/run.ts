@@ -48,8 +48,12 @@ function footing(count: number) {
 }
 
 export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean; /** Called while loading, never later: the benchmark says this machine needs the plainer street. */ onSlow?: () => void }, make: Makers): Promise<StreetHandle> {
-  const q = opts.quality, reduced = opts.reducedMotion, dpr = window.devicePixelRatio || 1, sharp = Math.min(CAP[q], dpr);
-  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+  const q = opts.quality, reduced = opts.reducedMotion, dpr = window.devicePixelRatio || 1, area = () => (canvas.clientWidth || window.innerWidth) * (canvas.clientHeight || window.innerHeight), roomy = q === 1 && Math.max(area(), screen.availWidth * screen.availHeight) > 6e5;
+  /** How sharp the canvas is. A laptop on the plainer street fills about two million pixels and no more, whatever its screen. */
+  const crisp = () => Math.min(CAP[q], dpr, roomy ? Math.max(1, Math.sqrt(1.9e6 / area())) : CAP[q]), sharp = crisp();
+  // Nothing shows through the street, and the depth that matters is kept with the film.
+  const plain = { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: "high-performance" } as const, own = canvas.getContext("webgl2", plain) as unknown as WebGLRenderingContext | null;
+  const renderer = new WebGLRenderer({ canvas, ...(own ? { context: own } : {}), ...plain });
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = q === 2; renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(FOG.color);
@@ -69,6 +73,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const ground = add(makeGround(q)); await breathe();
   const houses = add(makeHouses(q)); await breathe();
   const posts = add(makeLamps(q, houses.glows)); add(makeSmoke(houses.pots, q)); await breathe();
+  houses.object.traverse((n) => { if (n instanceof Mesh && n.renderOrder === 0 && ![n.material].flat().some((m: Material) => m.transparent)) n.renderOrder = -1; });
   const gate = add(makeGate(q)), arch = q < 2 ? makeAfar(gate.object, 0.025) : null; arch?.set(true); add(makeFlock(q)); await breathe();
   for (const p of PLACES) {
     let building: Building;
@@ -76,7 +81,8 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     const d = doorstep(p); building.object.position.set(d.x, 0, d.z); building.object.rotation.y = d.yaw;
     building.object.updateMatrixWorld(true);
     // Shadows are for people; the shops carry their own painted shading.
-    building.object.traverse((n) => { if (n instanceof Mesh) n.castShadow = false; });
+    // Solid fronts are drawn early, so what stands behind them is never worked out.
+    building.object.traverse((n) => { if (n instanceof Mesh) { n.castShadow = false; if (n.renderOrder === 0 && ![n.material].flat().some((m: Material) => m.transparent)) n.renderOrder = -1; } });
     const inverse = building.object.matrixWorld.clone().invert();
     spots.push({ id: p.id, building, inverse, bounds: new Box3(new Vector3(-4.7, 0, -7), new Vector3(4.7, p.side ? 8.5 : 13, 0.5)) });
     const box = new Box3().setFromObject(building.object).expandByScalar(0.6);
@@ -91,9 +97,11 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   scene.add(me.object, crowd.object, folk.object, feet.mesh);
 
   let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, started = false, bodyCount = 0, visited: PlaceId | null = null;
-  const rungs = ladder(q, dpr), spark = new Vector3(), tmp = new Vector3(), look = new Vector3(); let pace = makePace(rungs.length, 0), bench = 0, pinned = false;
+  const rungs = ladder(q, roomy ? sharp : dpr, roomy), spark = new Vector3(), tmp = new Vector3(), look = new Vector3(); let pace = makePace(rungs.length, 0), bench = 0, pinned = false;
   /** The canvas never changes size to save time, since that stalls the whole page: only what is drawn behind it does. */
-  const climb = (n: number) => { haste.value = rungs[n].plan === 0 ? 1.5 : 1; film.plan(rungs[n].plan); film.resize(wide * rungs[n].ratio, high * rungs[n].ratio); };
+  let on = 0;
+  const ratioOf = (n: number) => rungs[n].ratio * (roomy ? crisp() / sharp : 1);
+  const climb = (n: number) => { on = n; const r = ratioOf(n); haste.value = rungs[n].plan === 0 || (roomy && n > 0) ? 1.5 : 1; film.plan(rungs[n].plan); film.resize(wide * r, high * r); };
   const awake = () => started && !gone && !lost && !document.hidden;
   const wake = () => { idle = 0; if (!raf && awake()) { last = 0; raf = requestAnimationFrame(loop); } };
   const rig: Rig = makeRig(canvas, {
@@ -109,7 +117,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const fit = () => {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     if (w === wide && h === high) return;
-    wide = w; high = h; renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); climb(pace.rung()); rig.resize(w, h);
+    wide = w; high = h; renderer.setPixelRatio(crisp()); renderer.setSize(w, h, false); climb(on); rig.resize(w, h);
     // Resizing wipes the picture, so draw again before the browser shows it.
     if (started) render();
     wake();
@@ -213,17 +221,40 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   if (!reduced && !lost) {
     const gl = renderer.getContext(), pixel = new Uint8Array(4), draw = () => { film.render(scene, rig.camera, t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
     for (const plan of new Set(rungs.map((r) => r.plan))) { film.plan(plan); draw(); await breathe(); }
-    const costs: number[] = [], cost = (n: number) => { climb(n); draw(); draw(); let least = 1e3; for (let i = 0; i < 4; i++) { const from = performance.now(); draw(); least = Math.min(least, performance.now() - from); } return (costs[n] = least); };
-    const best = audition(rungs.length, cost, 12.5); bench = costs[best] ?? cost(best);
+    // Other programs can double these times from one second to the next, so this only picks a fair place to start: live frames settle it. A laptop's sharpest step has to be earned with room to spare, and only a slow one opens without its fog.
+    // Timed in the thick of the lane as well as at the gate, since a rung is only as good as its worst view. The rest of the frame belongs to the page and whatever else is running.
+    const from = rig.s, aloft = rig.high(), strolling = getState().place === null && !getState().builder, stops = strolling ? [27, 66] : [from], budget = roomy ? 13.5 : 12, RUN = 4, costs: number[] = [];
+    const audit = async (n: number) => {
+      const need = roomy ? [1.35, 1][n] ?? 0.75 : 1; let worst = 0;
+      for (let again = true; again && !gone; ) {
+        again = false; worst = 0; climb(n);
+        const w = wide, h = high;
+        for (const s of stops) {
+          if (strolling) rig.jump(s); advance(1 / 60); draw(); let least = 1e3;
+          // Several frames in one go, as in a walk, where the next one is begun while the last is still being painted.
+          for (let i = 0; i < 2; i++) { const since = performance.now(); for (let k = 1; k < RUN; k++) film.render(scene, rig.camera, t); draw(); least = Math.min(least, ((performance.now() - since) / RUN) * need); await breathe(); if (least <= budget) break; }
+          worst = Math.max(worst, least); if (w !== wide || h !== high) { again = true; break; } if (worst > budget) break;
+        }
+      }
+      return (costs[n] = worst);
+    };
+    // A rung far over budget lets the next one be passed over, but nothing is chosen until the one above it has had its turn.
+    for (let n = 0; n < rungs.length && !gone; ) {
+      const c = await audit(n);
+      if (c <= budget || n === rungs.length - 1) { if (n > 0 && costs[n - 1] === undefined) await audit(n - 1); break; }
+      n = Math.min(rungs.length - 1, n + (c > budget * 1.4 ? 2 : 1));
+    }
+    if (strolling) { const went = getState().place; rig.rest(went ? PLACE_BY_ID[went].s - 1.5 : from, aloft); advance(1 / 60); }
+    const best = audition(rungs.length, (n) => costs[n] ?? Infinity, budget); bench = costs[best] ?? Math.min(...costs.filter(Boolean));
     if (q === 2 && rungs[best].plan === 0) opts.onSlow?.();
-    pace = makePace(rungs.length, best); climb(best); await breathe();
+    pace = makePace(rungs.length, best, roomy ? Math.min(best, 1) : 0); climb(best); await breathe();
   }
   started = true;
   render(); wake();
 
   const handle: StreetHandle = {
     step(dt, frames = 1) { fit(); const d = Math.min(0.05, dt); for (let i = 0; i < frames; i++) advance(d); render(); },
-    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fps: Math.round(pace.fps()), quality: q, ratio: rungs[pace.rung()].ratio, plan: rungs[pace.rung()].plan, bench: Math.round(bench * 10) / 10 }),
+    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fps: Math.round(pace.fps()), quality: q, ratio: ratioOf(pace.rung()), plan: rungs[pace.rung()].plan, bench: Math.round(bench * 10) / 10 }),
     go(s) { rig.jump(s); },
     at: () => rig.s,
     pin(n) { pinned = true; pace = makePace(rungs.length, Math.min(n, rungs.length - 1)); climb(pace.rung()); },

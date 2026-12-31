@@ -95,7 +95,7 @@ export class Rig {
       const m = new SkinnedMesh(geo, mat);
       m.bind(this.skeleton);
       m.boundingSphere = new Sphere(new Vector3(0, 0.3, 0), 1);
-      m.castShadow = m.receiveShadow = mat === this.skin;
+      m.castShadow = m.receiveShadow = mat === this.skin; m.renderOrder = -3;
       this.meshes.push(m);
       this.object.add(m);
     }

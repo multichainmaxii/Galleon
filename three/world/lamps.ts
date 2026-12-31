@@ -113,7 +113,7 @@ export function makeLamps(q: Quality, more: Glow[] = []): Actor & { /** Sets out
   const iron = toy("#ffffff", { vertex: true }), posts: InstancedMesh[][] = [];
   [standard(q), gallows(q)].forEach((parts, i) => {
     const whole = mergeToy(parts); parts.forEach((p) => p.geo.dispose());
-    const pair = [q === 2 ? whole : plainer(whole, 0.014), plainer(whole, [0.07, 0.05, 0.035][q])].map((g, far) => { const mesh = new InstancedMesh(g, iron, kinds[i].length); mesh.frustumCulled = false; mesh.castShadow = q === 2 && !far; mesh.receiveShadow = q === 2 && !far; mesh.count = 0; held.push(mesh); return mesh; });
+    const pair = [q === 2 ? whole : plainer(whole, 0.014), plainer(whole, [0.07, 0.05, 0.035][q])].map((g, far) => { const mesh = new InstancedMesh(g, iron, kinds[i].length); mesh.frustumCulled = false; mesh.renderOrder = -2; mesh.castShadow = q === 2 && !far; mesh.receiveShadow = q === 2 && !far; mesh.count = 0; held.push(mesh); return mesh; });
     if (q < 2) whole.dispose(); posts.push(pair);
   });
   let stood = NaN;
@@ -165,9 +165,9 @@ void main(){ float s = aSeed * 60., spark = step(.965, aSeed); vec3 p = position
     uniforms: air, transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 aAt; uniform float uTime; varying vec2 vP; varying vec3 vC; varying vec2 vK; ${lit}
 void main(){ vP = vec2(position.x, position.y + .5); vec3 p = aAt.xyz; p.x += sin(uTime * .07 + aAt.w * 30.) * 1.3; float high = aAt.y; p.y = .06; vec4 mv = modelViewMatrix * vec4(p, 1.); vec3 right = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]));
-  vec3 w = p + right * position.x * (3.6 + aAt.w * 1.6) + vec3(0., vP.y * high, 0.); vC = vec3(.050, .062, .080) + min(lampSum(w + vec3(0., .3, 0.), 1.6) * .030, vec3(.30)); vK = vec2(aAt.w, smoothstep(6., 15., -mv.z) * smoothstep(60., 30., -mv.z)); gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.); }`,
+  vec3 w = p + right * position.x * (3.6 + aAt.w * 1.6) + vec3(0., vP.y * high, 0.); vC = vec3(.050, .062, .080) + min(lampSum(w + vec3(0., .3, 0.), 1.6) * .030, vec3(.30)); vK = vec2(aAt.w, smoothstep(6., 15., -mv.z) * smoothstep(60., 30., -mv.z)); gl_Position = vK.y < .003 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(w, 1.); }`,
     fragmentShader: `varying vec2 vP; varying vec3 vC; varying vec2 vK; uniform float uTime; ${NOISE}
-void main(){ vec2 p = vec2(vP.x * 2.1 + vK.x * 40. - uTime * .05, vP.y * 1.5 - uTime * .025); float n = fbm(p + fbm(p * .7) * .8); float a = smoothstep(.30, .72, n) * (1. - vP.x * vP.x) * smoothstep(0., .5, vP.y) * pow(max(0., 1. - vP.y), 1.3) * vK.y; gl_FragColor = vec4(vC, a * .55); }`,
+void main(){ float k = (1. - vP.x * vP.x) * smoothstep(0., .5, vP.y) * pow(max(0., 1. - vP.y), 1.3) * vK.y; if (k < .004) discard; vec2 p = vec2(vP.x * 2.1 + vK.x * 40. - uTime * .05, vP.y * 1.5 - uTime * .025); float n = fbm(p + fbm(p * .7) * .8); float a = smoothstep(.30, .72, n) * k; gl_FragColor = vec4(vC, a * .55); }`,
   });
   const fogs = new Mesh(mg, mm); fogs.frustumCulled = false; fogs.renderOrder = 3;
   const fire = makeFlames(flames), g1 = makeGlows(glows, 0.35), g2 = makeGlows(pools, 0.35, true);
