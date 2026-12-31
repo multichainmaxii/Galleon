@@ -26,7 +26,7 @@ const notes: [from: number, to: number | null, text: string, minutesAgo: number]
   [0, null, "My Clinkling has learned to jingle in tune. Come and hear the encore!", 4],
   [3, null, "Cinderpip hiccupped and lit every lantern on the Row at once. You are welcome.", 11],
   [6, 1, "Barnaby, that gold robe can be seen from the moon. Magnificent work.", 19],
-  [5, null, "Moonhares, gather by the Vault at lamp-up. Bring your best scarves.", 33],
+  [5, null, "Moonhares, gather by the Ember Vault at lamp-up. Bring your best scarves.", 33],
   [12, 7, "Saved you a warm spot by the green fire, Saskia.", 47],
   [9, null, "The First Light is humming again. Something splendid is about to happen.", 62],
 ];

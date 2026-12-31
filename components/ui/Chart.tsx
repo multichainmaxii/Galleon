@@ -49,11 +49,13 @@ export function Chart({ candles, hours }: { candles: Candle[]; /** Show clock ti
           const up = c.c >= c.o, top = y(Math.max(c.o, c.c)), tall = Math.max(2, y(Math.min(c.o, c.c)) - top), w = Math.max(2.5, Math.min(12, step - 2));
           return (
             <g key={c.t} className={up ? "candle-up" : "candle-down"}>
+              <path className="candle-glow" d={`M${x(i)} ${top}v${tall}`} />
               <path d={`M${x(i)} ${y(c.h)}V${top}M${x(i)} ${top + tall}V${y(c.l)}`} />
               <rect x={x(i) - w / 2} y={top} width={w} height={tall} rx={Math.min(2, w / 3)} />
             </g>
           );
         })}
+        <g className="chart-last" data-way={list[last].c >= list[last].o ? "up" : "down"}><path d={`M${LEFT} ${y(list[last].c)}H${W - RIGHT}`} /><circle cx={x(last)} cy={y(list[last].c)} r="3" /></g>
       </svg>
       <p className="chart-key"><span className="key-up" />Rose<span className="key-down" />Fell</p>
       <details>

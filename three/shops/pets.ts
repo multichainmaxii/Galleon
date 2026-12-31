@@ -1,230 +1,130 @@
-/** The Purring Cauldron: a dented copper pot that fell asleep and became a cat. */
-import { Color, InstancedMesh, Object3D, Shape, Sphere, SphereGeometry, Vector3 } from "three";
+/** The Purring Cauldron: a low coaching inn grown up around a great copper still, whose steam keeps the animals warm. */
+import { BufferAttribute, type Vector3 } from "three";
 import type { Building, Quality } from "../contracts";
-import { PALETTE } from "../toy";
-import {
-  Bag, M, assemble, ball, bay, both, door, extrude, glimmers, lamp, living, lump, plank, potted, rbox, ring, seg, sign, slab, smooth, solid, turned, vine,
-  type Glimmer, type Sway, type V3,
-} from "./kit";
+import { cage, cat, owl, rat, straw, toad } from "./beasts";
+import { barge, chimney, flank } from "./frames";
+import { ball, block, BOG, BRASS, IRON, LEAD, M, OAK, raise, rod, sawn, skin, smooth, SOOT, timber, turned, wall, Works, type Puff, type V3 } from "./kit";
+import { bootScraper, bracket, casement, chain, gutter, ironArm, lantern, moss, plankDoor, quoins, slates, step } from "./parts";
 
-const CZ = -4.15;
-const PROFILE: [number, number][] = [[1.7, 0.3], [2.9, 0.55], [3.5, 1.5], [3.62, 2.5], [3.35, 3.6], [2.85, 4.55], [2.68, 5.0]];
-function wall(y: number) {
-  for (let i = 1; i < PROFILE.length; i++) if (y <= PROFILE[i][1]) {
-    const [r0, y0] = PROFILE[i - 1], [r1, y1] = PROFILE[i];
-    return r0 + (r1 - r0) * ((y - y0) / (y1 - y0));
-  }
-  return 2.68;
-}
-const DENTS = [[-2.6, 3.35, 2.1, 1.0, 0.11], [2.95, 2.0, -1.9, 1.3, 0.12], [-2.4, 1.6, -2.6, 1.2, 0.1], [0.9, 4.45, 2.7, 0.8, 0.08]] as const;
-/** Dents and a sleepy sideways slump. */
-const slump = (p: Vector3) => {
-  const x = p.x, z = p.z - CZ, y = p.y;
-  for (const [dx, dy, dz, r, deep] of DENTS) {
-    const k = deep * (1 - smooth(0, r, Math.hypot(x - dx, y - dy, z - dz)));
-    p.x -= x * k; p.z -= z * k;
-  }
-  if (y > 0.3) {
-    const f = smooth(0.3, 1.5, y) * (1 - smooth(5, 7.5, y)) * (0.022 * Math.sin(x * 1.3 + y * 1.1) + 0.018 * Math.sin(z * 1.7 - y * 1.6));
-    p.x += x * f; p.z += z * f;
-    p.y += 0.05 * x * smooth(1, 5, y);
-  }
+const F = -1.3, WARM = "#ffcb94", SX = 2.35, SZ = -1.45;
+const settle = (p: Vector3) => {
+  const x = p.x, y = p.y; p.x += 0.02 * Math.sin(y * 0.8); p.z += 0.006 * Math.sin(x * 1.3) * smooth(0.5, 3, y);
+  p.y -= smooth(1.6, 3.2, y) * (0.055 * Math.sin(x * 0.85 + 0.6) + 0.012 * x) + smooth(4.2, 7.2, y) * 0.34 * Math.cos((Math.min(4.3, Math.abs(x + 0.4)) / 4.3) * 1.5);
 };
-const on = (az: number, y: number, r: number, tilt = 0, roll = 0) => M(Math.sin(az) * r, y, CZ + Math.cos(az) * r, 0, az, 0).multiply(M(0, 0, 0, tilt, 0, roll));
+/** Copper with fire-dark patches, and verdigris running from its seams. */
+function copper(pts: [number, number][], around: number, seams: number[]) {
+  const g = turned(pts, around), p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), n = Math.sin(a * 5 + y * 3) * 0.5 + Math.sin(a * 13 - y * 7) * 0.3 + Math.sin(a * 29 + y * 2) * 0.2; let green = 0; for (const s of seams) if (y < s + 0.02) green = Math.max(green, Math.exp(-(s - y) * 5.5) * smooth(-0.25, 0.8, n)); const soot = smooth(1.75, 1.05, y + n * 0.16) * 0.55;
+    const k = (1 - soot) * (0.86 + n * 0.16); c.set([(0.40 * (1 - green) + 0.085 * green) * k, (0.155 * (1 - green) + 0.15 * green) * k, (0.075 * (1 - green) + 0.115 * green) * k], i * 3);
+  }
+  g.setAttribute("color", new BufferAttribute(c, 3)); return g;
+}
 
 export function makePets(q: Quality): Building {
-  const time = { value: 0 }, b = new Bag(q), glow = new Bag(q), lights: Glimmer[] = [];
-  const copper = new Color("#e8743b"), dark = new Color("#a83f3a"), bright = new Color("#ffae62"), jade = new Color("#3fbf9a");
-
-  // The pot, its rolled lip and a little verdigris under it.
-  const skin = (p: Vector3, c: Color) => {
-    c.copy(dark).lerp(copper, smooth(0.3, 2.4, p.y)).lerp(bright, smooth(3.2, 5.2, p.y) * 0.5);
-    c.lerp(jade, 0.55 * smooth(0.35, 0.9, Math.sin(p.x * 2.1 + 1) * Math.sin(p.z * 1.7) + 0.4 * Math.sin(p.y * 4)) * smooth(4, 4.9, p.y));
-  };
-  b.add(turned(q, PROFILE, 22, 44), copper, M(0, 0, CZ), { tint: skin, shine: 0.85 });
-  b.add(turned(q, [[2.6, 4.9], [3.0, 5.0], [3.22, 5.2], [3.2, 5.42], [2.95, 5.52], [2.6, 5.4], [2.45, 5.1]], 14, 40), "#f08a48", M(0, 0, CZ), { shine: 1 });
-  // Patches and rivets from a long, happy life.
-  for (const [az, y, roll] of [[1.12, 3.55, 0.3], [-1.35, 1.5, -0.2], [2.4, 2.6, 0.1]]) {
-    b.in(on(az, y, wall(y) - 0.02, -0.15, roll), () => {
-      b.add(rbox(q, 0.95, 0.75, 0.14, 0.07), "#ffbe78", undefined, { shine: 1 });
-      for (const x of [-0.36, 0.36]) for (const v of [-0.26, 0.26]) b.add(ball(q, 0.055, 6), "#8c3a34", M(x, v, 0.08));
-    });
-  }
-
-  // Two front paws and a pair behind, tucked under.
-  for (const [x, z, s] of [[-1.68, -1.1, 0.8], [1.55, -1.1, 0.8], [-2.1, -6.6, 1], [2.1, -6.6, 1]]) {
-    b.in(M(x, 0, z, 0, x * 0.08, 0, s), () => {
-      b.add(lump(q, 0.72, 0.05, x), "#d9623a", M(0, 0.42, 0, 0, 0, 0, 1, 0.68, 1.15), { shine: 0.8 });
-      if (z > -4) for (const t of [-1, 0, 1]) b.add(ball(q, 0.27, 9), "#ffab6a", M(t * 0.36, 0.24, 0.66 - Math.abs(t) * 0.1, 0, 0, 0, 1, 0.92, 1.1), { shine: 0.8 });
-    });
-  }
-
-  // Ears: dormer rooms with rosy lamplit windows. One was nibbled by a dragon.
-  const ear = (w: number, h: number, nick: boolean) => {
-    const s = new Shape();
-    s.moveTo(-w, 0); s.quadraticCurveTo(-w * 0.95, h * 0.62, -w * 0.16, h * 0.97); s.quadraticCurveTo(0, h * 1.06, w * 0.16, h * 0.95);
-    if (nick) { s.lineTo(w * 0.42, h * 0.72); s.lineTo(w * 0.36, h * 0.6); s.lineTo(w * 0.7, h * 0.55); }
-    s.quadraticCurveTo(w * 0.98, h * 0.42, w, 0); s.quadraticCurveTo(0, -h * 0.16, -w, 0);
-    return s;
-  };
-  for (const [az, h, roll, nick] of [[-0.72, 2.5, 0.3, 0], [0.74, 2.25, -0.38, 1]] as const) {
-    both(b, glow, on(az * 1.0, 5.24, 2.12, -0.1, roll).multiply(M(0, 0, 0, 0, -az * 0.65, 0)), () => {
-      b.add(extrude(q, ear(1.1, h, nick === 1), 0.95, 0.2, 9), "#ec7a40", M(0, 0, -0.35), { shine: 0.8, tint: (p, c) => { c.copy(copper).lerp(bright, smooth(5.4, 7.5, p.y) * 0.8); } });
-      const inner = ear(0.72, h * 0.66, false);
-      b.add(extrude(q, inner, 0.14, 0.05, 9), "#c23f6b", M(0, 0.36, 0.55));
-      both(b, glow, M(0, 0.55, 0.52), () => bay(b, glow, { kind: "arch", w: 0.62, h: 0.92, frame: 0.11, depth: 0.32, back: 0.2, color: "#ffd9a0", hot: "#ffc9a8", warm: "#ff5f8a", bars: 1, sill: false }));
-    });
-  }
-
-  // Eyes, nose and whiskers.
-  const eyes: [number, number][] = [[-0.47, 1], [0.47, 0.92]], eyeY = 3.92;
-  for (const [az, s] of eyes) both(b, glow, on(az, eyeY, wall(eyeY) - 0.02, -0.34, 0).multiply(M(0, 0, 0, 0, 0, az * -0.35, s)), () => {
-    b.add(ring(q, 0.72, 0.15, 26), "#8e3437", M(0, 0, 0.12, 0, 0, 0, 1, 0.92, 1.3), { shine: 0.7 });
-    const hot = new Color("#fff2a0"), amber = new Color("#ff9d14"), mid = new Vector3();
-    glow.add(new SphereGeometry(0.7, seg(q, 18), seg(q, 10), 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), "#fff", M(0, 0, 0.06, 0, 0, 0, 1, 0.92, 0.5),
-      { tint: (p, c) => { if (mid.lengthSq() === 0) mid.setFromMatrixPosition(on(az, eyeY - 0.15, wall(eyeY) + 0.3)); c.copy(hot).lerp(amber, smooth(0.1, 0.75, p.distanceTo(mid))); } });
-    b.add(ball(q, 0.2, 10), "#4a1d2c", M(0.02, -0.04, 0.38, 0, 0, 0, 0.62, 1.75, 0.45));
-    b.add(ball(q, 0.075, 7), "#fffbe6", M(-0.12, 0.2, 0.47));
+  const STO = "#6a6457", w = new Works(q, 47), fine = q > 0, inn = { inside: true } as const, WALL = "#5f594e", WASH = "#a3967b";
+  const WX = -1.52, WWd = 1.62, wy = 0.92, wh = 1.42, DX = 0.27, AX = -3.42;
+  /* ---------- rubble front ---------- */
+  const arch = (x: number) => 2.05 + 0.32 * Math.sqrt(Math.max(0, 1 - (x / 0.66) ** 2));
+  w.in(M(0, 0, F), () => {
+    w.in(M(-1.55, 0, 0), () => w.put(wall(5.4, 3.15, [{ x: WX + 1.55, y: wy, w: WWd, h: wh }, { x: DX + 1.55, y: 0.18, w: 1.28, h: 2.3 }, { x: AX + 1.55, y: 0, w: 1.32, h: 2.05 }], { deep: 0.42, rough: 0.05, step: 0.36 }), WALL, "ashlar", undefined, { vary: 0 }));
+    quoins(w, -4.25, 0.03, 0, 3.1, 1, STO); w.put(wall(0.6, 3.15, [], { rough: 0.04 }), WALL, "ashlar", M(3.95, 0, 0), { vary: 0 }); quoins(w, 4.25, 0.03, 0, 3.1, -1, STO);
+    // stone heads and jambs, each one cut and set
+    for (const [cx, half, top, n] of [[AX, 0.66, 2.05, 7]] as const) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + ((i + 0.5) / n) * Math.PI; w.put(sawn([[-0.105, 0], [0.105, 0], [0.145, 0.3], [-0.145, 0.3]], 0.3, 0.014, 1), STO, "rock", M(cx + Math.sin(a) * half, top + Math.cos(a) * 0.0 + Math.cos(a) * half * 0.5, 0.02, 0, 0, -a * 0.8), { vary: 0.35 }); } w.put(skin((u, v) => { const x = (u - 0.5) * 1.32; return [cx + x, top - 0.02 + v * (arch(x) - top + 0.02), -0.12]; }, 8, 1), "#0d0c0c", "plain", undefined, { inside: true }); for (const s of [-1, 1]) for (let j = 0; j < 6; j++) w.put(block(j % 2 ? 0.3 : 0.2, 0.33, 0.3, 0.018), STO, "rock", M(cx + s * (half + (j % 2 ? 0.13 : 0.08)), 0.17 + j * 0.345, 0.02), { vary: 0.35 }); }
+    w.put(block(WWd + 0.5, 0.24, 0.3, 0.025), STO, "rock", M(WX, wy + wh + 0.12, 0.03)); for (const s of [-1, 1]) for (let j = 0; j < 4; j++) w.put(block(j % 2 ? 0.28 : 0.18, 0.34, 0.24, 0.02), STO, "rock", M(WX + s * (WWd / 2 + (j % 2 ? 0.13 : 0.08)), wy + 0.18 + j * 0.355, 0.015), { vary: 0.35 });
+    if (fine) for (let x = -4.1; x < 1.0; x += 0.48 + w.r() * 0.2) if (Math.abs(x - DX) > 0.85 && Math.abs(x - AX) > 0.95) w.put(block(0.42 + w.r() * 0.1, 0.26 + w.r() * 0.1, 0.2, 0.05), SOOT, "rock", M(x, 0.14, 0.05, 0, (w.r() - 0.5) * 0.1, (w.r() - 0.5) * 0.06), { vary: 0.4 });
   });
-  const nose = new Shape();
-  nose.moveTo(0, -0.24); nose.bezierCurveTo(-0.12, -0.14, -0.38, 0.0, -0.32, 0.14); nose.bezierCurveTo(-0.26, 0.24, -0.08, 0.2, 0, 0.14); nose.bezierCurveTo(0.08, 0.2, 0.26, 0.24, 0.32, 0.14); nose.bezierCurveTo(0.38, 0, 0.12, -0.14, 0, -0.24);
-  b.add(extrude(q, nose, 0.34, 0.09, 7), "#ff6f91", on(0.02, 3.52, wall(3.5) - 0.06, -0.25), { shine: 0.5 });
-  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
-    const az = side * 0.3, y = 3.5 - i * 0.13, r = wall(y) - 0.03, x = Math.sin(az) * r, z = CZ + Math.cos(az) * r, d = 0.16 - i * 0.2;
-    const pts: V3[] = [[x, y, z], [x + side * 0.6, y + d * 0.6, z + 0.32], [x + side * 1.35, y + d * 0.9, z + 0.12], [x + side * (2.05 - i * 0.12), y + d * 0.55 - 0.1, z - 0.25]];
-    b.add(vine(q, pts, (u) => 0.042 * (1 - u * 0.7), 9, 5), "#ffe2a3", undefined, { shine: 0.8, sway: (p, o) => { const k = Math.max(0, Math.abs(p.x) - 1) * 0.03; o.set(0, k, 0, side + i * 0.4); } });
-  }
+  /* window of cages, with the cat on its sill */
+  casement(w, F, { x: WX, y: wy, w: WWd, h: wh, nx: 3, ny: 2, mode: 0, cell: [0.15, 0.2], recess: 0.2, sill: false }); w.put(block(WWd + 0.42, 0.13, 0.52, 0.03), STO, "rock", M(WX, wy - 0.05, F + 0.12, 0.04)); for (const s of [-1, 1]) bracket(w, [WX + s * 0.72, wy - 0.12, F + 0.02], 0.26, 0.3, 0.14, STO, "rock");
+  cat(w, [WX + 0.38, wy + 0.02, F + 0.13], 0.1, 1.12, "#66574a", { pale: "#b5a488" });
+  w.put(block(WWd + 0.5, 0.06, 1.4, 0.004), "#4a3626", "timber", M(WX, wy + 0.02, F - 0.95), inn); w.put(block(WWd + 1.1, 2.3, 0.05, 0.002), "#6b5a43", "plaster", M(WX, 1.7, F - 1.62), inn); for (const s of [-1, 1]) w.put(block(0.05, 2.3, 1.3, 0.002), "#5b4a36", "timber", M(WX + s * 1.12, 1.7, F - 1.0), inn); w.put(block(WWd + 1.1, 0.05, 1.4, 0.002), "#2b1f18", "timber", M(WX, 2.62, F - 0.95), inn);
+  w.beam([WX - 1.05, 1.62, F - 1.42], [WX + 1.05, 1.62, F - 1.42], 0.045, 0.4, OAK, { ...inn, parts: 1 });
+  // the stock, out of its cages and up at the glass: a wakeful owl on a stump, a toad, a rat, and a kitten in a basket
+  const by = wy + 0.05, bz = F - 0.52, box = (x: number, z: number, W: number, h: number) => { w.put(block(W, h, 0.3, 0.008), "#5b432f", "timber", M(x, by + h / 2, z), inn); for (const y of [0.03, h - 0.03]) w.put(block(W + 0.012, 0.02, 0.312, 0.003), IRON, "iron", M(x, by + y, z), inn); };
+  w.put(turned([[0.13, 0], [0.105, 0.04], [0.095, 0.2], [0.11, 0.3], [0, 0.3]], 12), "#6a5238", "bark", M(WX - 0.55, by, bz), inn); owl(w, [WX - 0.55, by + 0.3, bz], 0.18, 1.35, "#a08a6a", { ...inn, pale: "#e2d6ba", tufts: true, awake: true });
+  box(WX - 0.12, bz, 0.4, 0.27); toad(w, [WX - 0.13, by + 0.27, bz + 0.01], 0.22, 1.25, "#7d7a4c", { ...inn, pale: "#cfc596" });
+  box(WX + 0.23, bz - 0.12, 0.28, 0.4); rat(w, [WX + 0.22, by + 0.4, bz - 0.08], -0.2, 1.2, "#8d8478", { ...inn, pale: "#ddd3c0" });
+  box(WX + 0.6, bz, 0.46, 0.26); w.put(turned([[0, 0], [0.2, 0], [0.235, 0.05], [0.245, 0.09], [0.225, 0.09], [0.2, 0.035], [0, 0.03]], 18), "#6f5233", "cloth", M(WX + 0.6, by + 0.26, bz), inn); cat(w, [WX + 0.6, by + 0.29, bz], 0.35, 0.82, "#b08a5c", { ...inn, pale: "#e6dac2", phase: 2.7 }); cage(w, [WX - 0.62, 1.65, F - 1.4], 0.2, 0.5, { ...inn, hold: "owl", coat: "#7a6a54", seed: 3.1 }); cage(w, [WX + 0.02, 1.65, F - 1.4], 0.19, 0.42, { ...inn, hold: "cat", coat: "#3a3431", seed: 4.2 }); cage(w, [WX + 0.62, 1.65, F - 1.4], 0.2, 0.5, { ...inn, hold: "owl", coat: "#4a3a2c", seed: 5.0 });
+  if (fine) { straw(w, [WX, wy + 0.05, F - 0.6], 0.85, 0.4, q === 2 ? 170 : 60, inn); for (let i = 0; i < 0; i++) w.put(turned([[0.045, 0], [0.05, 0.03], [0.045, 0.11], [0.03, 0.13], [0.034, 0.15], [0, 0.15]], 9), ["#5a4a30", "#3b4a42", "#6b5a3c", "#4a2f26", "#54503f"][i], "glaze", M(WX + 0.62 + (i % 3) * 0.11, wy + 0.05, F - 0.45 - (i > 2 ? 0.13 : 0)), inn); }
+  w.put(turned([[0.15, 0], [0.14, 0.02], [0.05, 0.1], [0.012, 0.13], [0.012, 0.3], [0, 0.3]], 14), "#6d5a38", "brass", M(WX + 0.02, 2.28, F - 0.62), { ...inn, ghost: true }); w.put(turned([[0, -0.08], [0.03, -0.05], [0.036, 0], [0, 0.04]], 8), "#ffffff", "glaze", M(WX + 0.02, 2.27, F - 0.62), { glow: [8, 4.3, 1.6], ghost: true, vary: 0 }); w.light([WX + 0.02, 2.14, F - 0.6], WARM, 5.2, 3.2); w.light([WX - 0.15, 1.75, F - 0.12], WARM, 1.9, 1.9); w.light([WX + 0.1, 1.7, F - 1.0], "#ffe0b8", 1.2, 1.3); w.torch([WX, 1.2, F + 1.0], 3.4);
 
-  // The collar: rosy leather, brass studs, one very proud bell.
-  const collarY = 2.62;
-  b.add(turned(q, [[3.5, -0.24], [3.72, -0.24], [3.78, -0.12], [3.78, 0.12], [3.7, 0.24], [3.45, 0.24]], 6, 44, false), "#d8345f", M(0, collarY, CZ, 0.02, 0, 0));
-  for (let i = 0; i < seg(q, 20); i++) {
-    const az = 0.62 + (i / seg(q, 20)) * (Math.PI * 2 - 1.1);
-    b.add(ball(q, 0.1, 6), PALETTE.gold, on(az, collarY, 3.78).multiply(M(0, 0, 0, 0, 0, 0, 1, 1, 0.6)), { shine: 1 });
-  }
+  /* door */
+  plankDoor(w, M(DX, 0.22, F - 0.09), { w: 0.96, h: 2.04, color: "#4a2c26", frame: OAK, hinge: -1, light: true }); step(w, M(DX, 0, F + 0.4), 1.7, 0.23, 0.66, "#67625a"); bootScraper(w, DX - 0.98, 0, F + 0.56);
+  // a gilded board under the eaves
+  w.in(M(-0.98, 2.78, F + 0.16, 0.1, 0, 0, 0.88), () => { w.put(block(3.6, 0.36, 0.07, 0.014), "#1f1a16", "timber", undefined, { vary: 0 }, true); w.beam([-1.85, 0.2, 0.03], [1.85, 0.2, 0.03], 0.05, 0.14, BOG, { parts: 2 }); w.beam([-1.82, -0.2, 0.02], [1.82, -0.2, 0.02], 0.045, 0.1, BOG, { parts: 2 }); for (const s of [-1, 1]) w.put(block(0.05, 0.46, 0.13, 0.01), IRON, "iron", M(s * 1.72, 0, 0.0)); }); w.light([-0.72, 2.45, F + 0.95], WARM, 0.9, 2.6);
 
-  for (const x of [-1.0, 1.0]) b.add(vine(q, [[x, 2.75, CZ + 3.55], [x, 3.12, CZ + 3.95], [x, 3.3, CZ + 4.25], [x, 3.2, CZ + 4.36]], () => 0.06, 8, 6), PALETTE.gold, undefined, { shine: 1 });
-
-  // The door is where the purr comes out.
-  both(b, glow, M(0, 0.22, CZ + 3.3), () => door(b, glow, { kind: "arch", w: 1.45, h: 1.86, color: "#1fa79c", trim: "#7d3a34", depth: 0.78 }));
-  slab(b, 3.3, 0.18, 1.9, M(0.05, 0, -0.6, 0, 0.1, 0), "#9382c4");
-  slab(b, 2.0, 0.16, 0.85, M(-0.05, 0.16, -0.62, 0, -0.1, 0), "#b19fdc");
-
-  // Cheek windows. The big one holds perches, cushions and a snoozer.
-  both(b, glow, on(0.72, 0.62, 3.2, 0.02), () => {
-    bay(b, glow, { kind: "arch", w: 1.75, h: 1.5, frame: 0.18, depth: 0.84, back: 0.42, color: "#f2a63c", hot: "#ffeaa0", warm: "#ff8a2a" });
-    const cushion = (x: number, y: number, z: number, s: number, color: string) => {
-      b.add(lump(q, 0.3, 0.04, x, 1), color, M(x, y, z, 0, 0, 0, s * 1.15, s * 0.5, s));
-      b.add(ball(q, 0.05, 6), PALETTE.gold, M(x, y + 0.14 * s, z, 0, 0, 0, 1, 0.6, 1));
-    };
-    cushion(-0.45, 0.16, 0.7, 1.1, "#ff6fa3"); cushion(-0.42, 0.4, 0.7, 0.9, "#6ad8d0"); cushion(0.42, 0.16, 0.72, 1.15, "#8a5be0");
-    // A round snoozer, all curl and two ears.
-    b.add(lump(q, 0.25, 0.05, 3), "#3b2a55", M(0.42, 0.42, 0.7, 0, 0, 0, 1.15, 0.72, 0.9));
-    b.add(ball(q, 0.15, 9), "#4a3768", M(0.25, 0.48, 0.86));
-    for (const x of [0.17, 0.33]) b.add(turned(q, [[0.055, 0], [0.03, 0.07], [0.002, 0.12]], 3, 6), "#4a3768", M(x, 0.59, 0.86));
-    // A perch with a fat bird on it.
-    b.add(vine(q, [[-0.62, 1.02, 0.66], [0, 0.98, 0.7], [0.62, 1.05, 0.66]], () => 0.035, 5, 5), "#7a4732");
-    b.add(turned(q, [[0, 0], [0.13, 0.03], [0.17, 0.14], [0.12, 0.26], [0, 0.31]], 8, 10), "#ffc53d", M(-0.18, 0.99, 0.7));
-    b.add(turned(q, [[0.035, 0], [0.002, 0.08]], 2, 5), "#ff7a3c", M(-0.18, 1.18, 0.83, Math.PI / 2));
+  /* ---------- the stable arch: perches and hanging wicker ---------- */
+  w.in(M(AX, 0, F), () => {
+    w.put(block(2.1, 2.9, 0.05, 0.002), "#54483a", "ashlar", M(0, 1.45, -1.9), inn); for (const s of [-1, 1]) w.put(block(0.05, 2.9, 1.5, 0.002), "#54483a", "ashlar", M(s * 0.95, 1.45, -1.15), inn); w.put(block(2.0, 0.04, 2.2, 0.002), "#4a4238", "rock", M(0, 0.02, -0.9), inn); w.put(block(2.0, 0.05, 1.6, 0.002), "#2b1f18", "timber", M(0, 2.65, -1.1), inn);
+    w.beam([-0.9, 1.55, -1.1], [0.9, 1.55, -1.1], 0.055, 0.055, OAK, { ...inn, parts: 1 }); owl(w, [-0.32, 1.58, -1.1], 0.2, 1.15, "#6b543c", { ...inn, tufts: true }); owl(w, [0.05, 1.58, -1.1], -0.1, 0.95, "#8b7d68", { ...inn, pale: "#c2b69c" }); owl(w, [0.36, 1.58, -1.12], -0.3, 1.05, "#4a3a2c", inn);
+    cage(w, [-0.33, 0.04, -0.75], 0.28, 0.66, { ...inn, hold: "cat", coat: "#6b5a48", seed: 6.1 }); cage(w, [0.3, 0.04, -0.95], 0.25, 0.72, { ...inn, hold: "owl", coat: "#7a6a54", seed: 7.7 }); straw(w, [0, 0.04, -0.55], 0.7, 0.55, fine ? 140 : 30, inn);
+    w.light([0.05, 2.15, -0.62], WARM, 5.2, 3); w.put(turned([[0, -0.07], [0.03, -0.04], [0.035, 0], [0, 0.05]], 8), "#ffffff", "glaze", M(0.05, 2.28, -0.62), { glow: [7, 3.7, 1.4], ghost: true, vary: 0 }); w.put(turned([[0.13, 0], [0.12, 0.02], [0.04, 0.09], [0.01, 0.35]], 12), "#6d5a38", "brass", M(0.05, 2.3, -0.62), { ...inn, ghost: true });
   });
-  both(b, glow, on(-0.76, 0.85, 3.3, 0.02), () => bay(b, glow, { kind: "round", w: 1.05, h: 1.1, frame: 0.17, depth: 0.55, back: 0.33, color: "#f2a63c", hot: "#ffeaa0", warm: "#ff8a2a", bars: 2, sill: false }));
-
-  // The tail is the chimney.
-  const tail: V3[] = [[2.0, 1.0, -6.4], [3.4, 1.5, -6.9], [4.05, 3.0, -6.7], [3.6, 4.6, -6.4], [3.3, 6.2, -6.2], [3.9, 7.5, -6.0], [4.35, 8.2, -5.9], [3.95, 8.95, -5.8], [3.25, 8.75, -5.8]];
-  const swish: Sway = (p, o) => { const k = smooth(2, 9, p.y); o.set(k * 0.34, 0, k * 0.12, -p.y * 0.42); };
-  const cream = new Color("#ffd9a8");
-  b.add(vine(q, tail, (u) => (0.6 - 0.22 * u) * Math.sqrt(Math.min(1, (1 - u) * 14 + 0.12)), 56, 12), copper, undefined,
-    { sway: swish, shine: 0.75, tint: (p, c) => { const stripe = smooth(0.1, 0.5, Math.sin(p.y * 4.2 + p.x * 0.8)); c.copy(copper).lerp(dark, stripe * 0.85).lerp(cream, smooth(8.0, 8.5, p.y)); } });
-  for (let i = 0; i < 5; i++) lights.push({ kind: "puff", at: [3.1, 8.95, -5.8], go: [-0.5 + i * 0.1, 2.1, 0.2], size: 0.62, color: ["#ff8fce", "#b08cff", "#6fe8c8"][i % 3], rate: 0.17, seed: i / 5, sway: [0.34, 0, 0.12, -3.7], strength: 0.75 });
-
-  // The brew: a heap of pastel suds always about to spill.
-  const suds = ["#ff7cc6", "#a878ff", "#5fe6bd", "#ff9f9f", "#6cc0ff"];
-  glow.add(turned(q, [[2.7, 0], [1.6, 0.1], [0, 0.16]], 5, 24), "#ff8fd0", M(0, 5.2, CZ));
-  for (let i = 0; i < 19; i++) {
-    const a = i * 2.4, r = 2.35 * Math.sqrt((i + 0.4) / 19), s = 0.62 + ((i * 7) % 5) * 0.1 - r * 0.05;
-    b.add(lump(q, s, 0.02, i, q === 0 ? 1 : 2), suds[(i * i * 3 + (i >> 2)) % 5], M(Math.sin(a) * r, 5.45 + (2.4 - r) * 0.42, CZ + Math.cos(a) * r), { shine: 0.45, sway: (_, o) => { o.set(0, 0.05, 0, i * 1.3); } });
+  ironArm(w, M(-2.52, 2.5, F + 0.05), 0.5, { rise: 0.32 }); lantern(w, [-2.52, 2.47, F + 0.48], { size: 1.05, power: 11 });
+  if (fine) { // crates and a perch on the pavement
+    w.put(turned([[0.2, 0], [0.24, 0.12], [0.255, 0.3], [0.24, 0.48], [0.2, 0.6], [0.18, 0.6], [0, 0.57]], 14), "#5b4230", "timber", M(-2.52, 0.02, F + 0.32)); for (const y of [0.1, 0.5]) w.put(turned([[0.236 + (y === 0.1 ? 0 : 0.004), 0], [0.25, 0.0], [0.25, 0.045], [0.238, 0.045]], 14), IRON, "iron", M(-2.52, y, F + 0.32)); cage(w, [-2.52, 0.62, F + 0.32], 0.19, 0.46, { hold: "owl", coat: "#6b543c", seed: 8.2 });
+    for (const [x, y, z, r] of [[-4.1, 0.02, F + 0.25, 0.13], [0.98, 0.02, F + 0.32, 0.1], [-0.55, 0.02, F + 0.3, 0.1], [-2.15, 0.03, F + 0.3, 0.11], [WX - 0.7, wy + 0.03, F + 0.18, 0.05]]) moss(w, [x, y, z], r);
   }
-  b.add(lump(q, 0.42, 0.05, 4), suds[0], M(-0.25, 5.32, CZ + 3.02, 0, 0, 0, 1, 1.25, 0.7), { shine: 0.45 });
-  b.add(lump(q, 0.27, 0.05, 4), suds[0], M(-0.32, 4.85, CZ + 3.0, 0, 0, 0, 1, 1.4, 0.7), { shine: 0.45 });
-  for (let i = 0; i < seg(q, 9); i++) lights.push({ kind: "puff", at: [Math.sin(i * 2.4) * 1.5, 6.1, CZ + Math.cos(i * 2.4) * 1.2], go: [0.3 * Math.sin(i), 2.3 + (i % 3) * 0.5, 0], size: 0.6 + (i % 3) * 0.16, color: suds[(i + 1) % 5], rate: 0.13 + (i % 3) * 0.02, strength: 0.8 });
-  lights.push({ kind: "halo", at: [0, 6.4, CZ + 1], size: 3.4, color: "#ff7fd0", strength: 0.45 });
-  for (const [az] of eyes) lights.push({ kind: "halo", at: [Math.sin(az) * 3.9, eyeY, CZ + Math.cos(az) * 3.9], size: 1.7, color: "#ffa01e", strength: 0.55 });
-  lights.push({ kind: "halo", at: [2.5, 1.35, -0.5], size: 2.1, color: "#ff9a3c", strength: 0.45 });
 
-  // Outside: a basket of cushions, pots and a hooked lamp.
-  b.in(M(-2.45, 0, -0.3, 0, 0.3, 0), () => {
-    b.add(turned(q, [[0, 0], [0.36, 0], [0.47, 0.16], [0.5, 0.36], [0.45, 0.4], [0.4, 0.3], [0, 0.26]], 12, 16), "#c98a4e", undefined, { tint: (p, c) => { c.multiplyScalar(0.8 + 0.3 * Math.sin(p.y * 38)); } });
-    b.add(ring(q, 0.48, 0.055, 18), "#e9b06a", M(0, 0.38, 0, Math.PI / 2));
-    b.add(lump(q, 0.32, 0.05, 1), "#6ad8d0", M(-0.1, 0.42, 0, 0, 0, 0.3, 1.1, 0.6, 1)); b.add(lump(q, 0.28, 0.05, 2), "#ff7fae", M(0.14, 0.55, 0.05, 0, 0, -0.3, 1.1, 0.6, 1));
+  /* ---------- the great still ---------- */
+  const R = 0.98, ar = [18, 30, 44][q];
+  w.in(M(SX, 0, SZ), () => {
+    const drum = wallRing(R + 0.13, 1.12, ar); w.put(drum, "#58433a", "brick", undefined, { vary: 0 }); w.put(turned([[R + 0.2, 0], [R + 0.2, 0.16], [R + 0.12, 0.2]], ar), SOOT, "rock"); w.put(turned([[R + 0.12, 1.08], [R + 0.22, 1.1], [R + 0.22, 1.2], [R - 0.05, 1.23]], ar), SOOT, "rock");
+    w.put(copper([[0.6, 1.12], [R * 0.93, 1.2], [R * 0.995, 1.36], [R, 1.6], [R * 0.985, 1.96], [R * 0.975, 2.28], [R * 1.0, 2.31], [R * 1.0, 2.36], [R * 0.965, 2.39], [R * 0.93, 2.58], [R * 0.80, 2.8], [R * 0.60, 2.98], [R * 0.47, 3.08], [R * 0.49, 3.11], [R * 0.49, 3.16], [R * 0.45, 3.19], [R * 0.52, 3.32], [R * 0.59, 3.5], [R * 0.55, 3.7], [R * 0.4, 3.9], [R * 0.24, 4.05], [R * 0.17, 4.2]], ar, [2.28, 3.08, 1.6, 3.7]), "#ffffff", "brass", undefined, { vary: 0 });
+    const bolts = [10, 28, 44][q]; for (const [y, r] of [[2.335, R * 1.0], [3.135, R * 0.49], [1.6, R * 1.0]]) for (let i = 0; i < bolts * (r < 0.6 ? 0.55 : 1); i++) { const a = (i / (bolts * (r < 0.6 ? 0.55 : 1))) * 6.2832; if (Math.cos(a) > -0.25) w.put(ball(0.017, 5, 3), "#7d4a30", "brass", M(Math.sin(a) * r, y, Math.cos(a) * r, 0, a, 0, 1, 1, 0.7), { ghost: true }); }
+    // swan neck, running back to the condenser in the roof
+    w.put(rod([[0, 4.15, 0], [0.02, 4.55, 0], [-0.15, 4.92, -0.05], [-0.55, 5.03, -0.25], [-0.95, 4.85, -0.6], [-1.2, 4.4, -1.0]], 0.165, [10, 18, 28][q], [7, 10, 14][q], (u) => 1.05 - u * 0.35), "#8a5236", "brass"); for (const [x, y, z, r] of [[0.0, 4.32, 0, 0.0], [-0.55, 5.03, -0.25, 1.2]]) w.put(turned([[0.17, -0.035], [0.2, -0.035], [0.2, 0.035], [0.17, 0.035]], 14), BRASS, "brass", M(x, y, z, 0, r ? 0.4 : 0, r));
+    // gauge, tap and try-cocks at eye level
+    w.in(M(-0.3, 1.98, 0, 0, -0.3, 0), () => { w.in(M(0, 0, R - 0.0), () => { w.put(turned([[0.1, 0], [0.145, 0.01], [0.15, 0.05], [0.125, 0.065], [0.12, 0.05], [0, 0.05]], 20), BRASS, "brass", M(0, 0, 0, Math.PI / 2)); w.put(turned([[0, 0], [0.118, 0], [0.118, 0.004], [0, 0.004]], 18), "#b5a682", "paper", M(0, 0, 0.05, Math.PI / 2), { glow: [0.35, 0.19, 0.07] }); w.put(timber([0, 0, 0.058], [0.06, 0.07, 0.058], 0.009, 0.004, { c: 0.001 }), "#1a1512", "iron", undefined, { ghost: true }); if (fine) for (let i = 0; i < 9; i++) { const a = -2.2 + i * 0.55; w.put(timber([Math.sin(a) * 0.085, Math.cos(a) * 0.085, 0.056], [Math.sin(a) * 0.106, Math.cos(a) * 0.106, 0.056], 0.006, 0.003, { c: 0.001 }), "#1a1512", "iron", undefined, { ghost: true }); } }); });
+    w.in(M(0, 1.42, 0, 0, 0.42, 0), () => { w.put(turned([[0.05, 0], [0.055, 0.03], [0.03, 0.04], [0.028, 0.16], [0.045, 0.17], [0.045, 0.21], [0, 0.21]], 10), BRASS, "brass", M(0, 0, R - 0.02, Math.PI / 2)); w.put(rod([[0, 0, R + 0.16], [0, -0.05, R + 0.21], [0, -0.13, R + 0.21]], 0.02, 5, 7), BRASS, "brass"); w.beam([-0.06, 0.07, R + 0.13], [0.06, 0.07, R + 0.13], 0.018, 0.018, BRASS, { mat: "brass", parts: 1 }); });
+    if (fine) w.put(rod([[-0.86, 1.3, 0.52], [-1.06, 1.45, 0.62], [-1.08, 2.1, 0.62], [-1.05, 2.7, 0.55], [-0.95, 2.95, 0.4], [-0.66, 2.96, 0.3]], 0.03, 20, 7), "#8a5236", "brass");
+    // fire door
+    w.in(M(0, 0, 0, 0, -0.16, 0), () => { const z = R + 0.13; w.put(sawn([[-0.34, 0], [0.34, 0], [0.34, 0.36], [0.24, 0.55], [0, 0.63], [-0.24, 0.55], [-0.34, 0.36]], 0.14, 0.015, 3), "#8a8271", "rock", M(0, 0.24, z - 0.02)); w.put(sawn([[-0.25, 0], [0.25, 0], [0.25, 0.3], [0.17, 0.45], [0, 0.5], [-0.17, 0.45], [-0.25, 0.3]], 0.02, 0.002, 3), "#0c0807", "plain", M(0, 0.29, z + 0.056), { glow: [1.6, 0.36, 0.05] });
+      for (let i = 0; i < (fine ? 26 : 10); i++) { const x = (w.r() - 0.5) * 0.44, y = w.r() * 0.13; w.put(ball(0.03 + w.r() * 0.025, 5, 4), w.r() < 0.35 ? "#1a1311" : "#ffffff", "bark", M(x, 0.32 + y, z + 0.075 - y * 0.2), { ghost: true, glow: w.r() < 0.35 ? [0.7, 0.2, 0.04] : [2.6 + w.r() * 1.6, 0.55 + w.r() * 0.45, 0.07], vary: 0.6 }); } for (let i = 0; i < 6; i++) w.put(timber([-0.21 + i * 0.084, 0.29, z + 0.1], [-0.21 + i * 0.084, 0.29 + 0.46 - Math.abs(i - 2.5) * 0.05, z + 0.1], 0.016, 0.016, { c: 0.004 }), IRON, "iron", undefined, { ghost: true }); w.put(timber([-0.25, 0.5, z + 0.1], [0.25, 0.5, z + 0.1], 0.024, 0.02, { c: 0.004 }), IRON, "iron", undefined, { ghost: true }); w.put(block(0.8, 0.05, 0.34, 0.012), IRON, "iron", M(0, 0.235, z + 0.12)); w.light([0, 0.55, z + 0.34], "#ff9a4a", 1.7, 2.6); w.torch([0, 0.62, z + 0.6], 7); });
+    if (fine) for (let i = 0; i < 11; i++) w.put(turned([[0, 0], [0.05, 0], [0.056, 0.02], [0.05, 0.42], [0, 0.42]], 7), i % 3 ? "#54402e" : "#6b5136", "bark", M(-1.0 + (i % 4) * 0.1 + Math.floor(i / 4) * 0.05, 0.08 + Math.floor(i / 4) * 0.09, 1.18, Math.PI / 2, 0, 0), { vary: 0.4 });
+    w.light([0, 3.4, 1.25], WARM, 1.5, 2.6);
   });
-  potted(b, M(-3.2, 0, -0.95, 0, 0, 0, 1.05), { pot: "#5a48c8", leaf: "#00a85a", bloom: "#ffd166", seed: 3, kind: "bells" });
-  potted(b, M(3.35, 0, -0.8, 0, 0, 0, 1.0), { pot: "#2f9fb0", leaf: "#00a04a", bloom: "#ff6fae", seed: 7 });
-  b.add(vine(q, [[-1.05, 2.0, CZ + 3.4], [-1.25, 2.35, -0.35], [-1.32, 2.3, -0.15], [-1.3, 2.05, -0.13]], (u) => 0.055 * (1 - u * 0.4), 8, 5), PALETTE.gold, undefined, { shine: 1 });
-  lamp(b, glow, M(-1.3, 1.55, -0.13));
-  lights.push({ kind: "halo", at: [-1.3, 1.72, 0.05], size: 1.2, color: "#ffb14a", strength: 0.9 });
+  /* the still house: oak frame, open front, its own gable */
+  const gz = F + 0.62, gy = 4.42, gh = 1.38, pk = 1.75; w.in(M(SX, 0, 0), () => {
+    for (const s of [-1, 1]) { w.beam([s * gh, 0.3, gz], [s * gh, gy, gz], 0.2, 0.2, OAK); w.put(block(0.36, 0.32, 0.36, 0.03), STO, "rock", M(s * gh, 0.16, gz)); w.beam([s * gh, 3.35, gz], [s * (gh - 0.72), gy - 0.02, gz], 0.14, 0.13, OAK); w.beam([s * gh, gy, gz + 0.2], [s * gh, gy, -3.4], 0.18, 0.2, OAK); w.beam([s * gh, 3.05, gz], [s * gh, 3.05, F], 0.14, 0.16, OAK, { parts: 1 }); }
+    w.beam([-gh - 0.16, gy, gz], [gh + 0.16, gy, gz], 0.22, 0.2, OAK); w.beam([0, gy + 0.1, gz], [0, gy + pk - 0.1, gz], 0.15, 0.13, OAK); for (const s of [-1, 1]) w.beam([s * 0.95, gy + 0.1, gz - 0.01], [s * 0.1, gy + 0.85, gz - 0.01], 0.12, 0.1, OAK);
+    // louvres let the steam out
+    for (let i = 0; i < (fine ? 8 : 4); i++) { const y = gy + 0.2 + i * (fine ? 0.17 : 0.34), W = (gh + 0.12) * (1 - (y - gy) / pk) * 2 - 0.12; if (W > 0.15) w.put(block(W, 0.022, 0.17, 0.004), "#54402e", "timber", M(0, y, gz - 0.1, 0.62), { vary: 0.4 }, true); }
+    w.put(block(gh * 2 + 0.3, 0.04, 2.0, 0.002), "#1b1512", "timber", M(0, gy + 0.08, gz - 1.7)); w.put(wall(gh * 2, 4.4, [], { step: 0.6 }), "#5a5044", "ashlar", M(0, 0, -2.75), { inside: true }); for (const s of [-1, 1]) w.put(block(0.1, 4.4, 1.5, 0.01), "#5a5044", "ashlar", M(s * (gh + 0.0), 2.2, -2.05), { inside: true });
+    const half = gh + 0.36, rise = pk + 0.42, l = Math.hypot(half, rise), c = half / l, k = rise / l; for (const s of [-1, 1]) slates(w, { from: [s * half, gy - 0.3, gz + 0.36], u: [0, 0, -1], v: [-s * c, k, 0], n: [s * k, c, 0], long: 4.2, high: l, seed: 90 + s, sag: (u) => 0.06 * Math.sin(u * Math.PI) }); w.in(M(0, gy - 0.28, 0), () => barge(w, half, rise, gz + 0.3, OAK, 0.2)); w.put(rod([[0, gy + rise - 0.24, gz + 0.38], [0, gy + rise - 0.26, gz - 1.5], [0, gy + rise - 0.24, gz - 3.7]], 0.085, 6, 7), LEAD, "iron");
+    w.in(M(0, gy + rise - 0.3, -2.0), () => { w.put(turned([[0.2, 0], [0.19, 0.5], [0.24, 0.53], [0.24, 0.58], [0.18, 0.6]], 14), "#7d4a30", "brass"); w.put(turned([[0.36, 0.72], [0.34, 0.75], [0.1, 0.95], [0.03, 1.05], [0.02, 1.25], [0, 1.26]], 14), "#4f6f63", "brass"); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; w.put(timber([Math.sin(a) * 0.2, 0.55, Math.cos(a) * 0.2], [Math.sin(a) * 0.29, 0.76, Math.cos(a) * 0.29], 0.02, 0.02), IRON, "iron", undefined, { ghost: true }); } });
+  });
 
-  const brass = living(time);
-  const board = sign(q, brass, {
-    lines: ["THE PURRING", "CAULDRON"], w: 2.5, h: 1.0, y: -0.42, board: plank(2.72, 1.12, -0.42, 0.025, 4), color: "#0b6a68", ink: "#ffd34f", face: "#fff0a6", shade: "#123a4a", thick: 0.16,
-    extra(x) {
-      for (const px of [-1.0, 1.0]) x.add(ring(q, 0.13, 0.045, 12), PALETTE.gold, M(px, 0.16, 0, 0, 0.6, 0), { shine: 1 });
-      // The bell hangs off one corner, because the cat likes it there.
-      x.in(M(1.52, -1.0, 0.1, 0, 0, 0.12, 1.15), () => {
-        x.add(turned(q, [[0.03, 0.42], [0.16, 0.38], [0.25, 0.22], [0.28, 0.04], [0.38, -0.08], [0.36, -0.13], [0, -0.1]], 14, 18), PALETTE.gold, undefined, { shine: 1 });
-        x.add(ring(q, 0.085, 0.035, 10), PALETTE.gold, M(0, 0.49, 0), { shine: 1 });
-        x.add(ball(q, 0.11, 8), "#b5552e", M(0.02, -0.17, 0), { shine: 1 });
-      });
+  /* ---------- the big sagging roof ---------- */
+  const ey = 3.08, ez = F + 0.62, RY = 7.15, RZ = -4.25, run = ez - RZ, L = Math.hypot(run, RY - ey), up = (RY - ey) / L, out = run / L, EYES = [-1.95, 0.05];
+  slates(w, { from: [-4.62, ey - 0.06, ez], u: [1, 0, 0], v: [0, up, -out], n: [0, out, up], long: 9.2, high: L, seed: 83, sag: (u, v) => 0.13 * Math.sin(v * Math.PI) * (0.6 + 0.4 * Math.sin(u * 7)) + 0.05 * Math.sin(u * 13) * (1 - v), keep: (u, v) => !(Math.abs(u - 4.62 - SX) < gh + 0.1 && v < 2.5) && !EYES.some((x) => Math.abs(u - 4.62 - x) < 0.42 && v > 1.3 && v < 2.05) });
+  if (fine) slates(w, { from: [4.58, ey - 0.06, RZ - run], u: [-1, 0, 0], v: [0, up, out], n: [0, out, -up], long: 9.2, high: L, seed: 84, big: 2 });
+  w.put(rod([[-4.7, RY + 0.05, RZ], [-2.4, RY, RZ], [0, RY + 0.02, RZ], [2.4, RY, RZ], [4.65, RY + 0.05, RZ]], 0.11, 14, 7), LEAD, "iron"); w.beam([-4.45, ey - 0.13, F + 0.12], [0.9, ey - 0.13, F + 0.12], 0.16, 0.18, BOG);
+  if (fine) for (let i = 0; i < 13; i++) { const x = -4.3 + i * 0.42; w.beam([x, ey - 0.13, F - 0.05], [x, ey - 0.16, ez - 0.06], 0.09, 0.11, OAK, { parts: 1 }); } gutter(w, [-4.66, ey - 0.15, ez + 0.04], [0.88, ey - 0.2, ez + 0.04], { x: -4.42, to: 0.15, z: F + 0.12 });
+  // two round attic lights, side by side. Whoever sleeps up there keeps blinking.
+  for (const x of EYES) w.in(M(x, 4.52, ez - 0.72), () => {
+    const r = 0.47; w.put(skin((u, v) => { const a = -1.95 + u * 3.9, k = r + 0.16 + 0.035 * Math.sin(v * 9); return [Math.sin(a) * k * 1.06, Math.cos(a) * k + 0.02 + 0.05 * (1 - v), 0.2 - v * 1.75]; }, [9, 14, 20][q], fine ? 9 : 3), "#454b52", "iron"); w.put(skin((u, v) => { const a = -1.95 + u * 3.9, k = r + 0.08 + v * 0.1; return [Math.sin(a) * k * 1.05, Math.cos(a) * k + 0.05, 0.2]; }, 20, 1), OAK, "timber");
+    const n = fine ? 11 : 7; for (let i = 0; i < n; i++) { const a0 = (i / n) * 6.2832, a1 = ((i + 1) / n) * 6.2832; w.put(timber([Math.sin(a0) * r, Math.cos(a0) * r, 0.06], [Math.sin(a1) * r, Math.cos(a1) * r, 0.06], 0.13, 0.17, { parts: 1 }), OAK, "timber", undefined, { vary: 0.3 }); }
+    w.pane({ at: M(0, 0, 0.03), w: r * 2 - 0.06, h: r * 2 - 0.06, mode: 2, cell: [0.12, 0.15], diamond: true, round: true, seed: 6 }); w.put(turned([[0, 0], [r, 0], [r, 0.02], [0, 0.02]], 18), "#0a0a0b", "plain", M(0, 0, -0.06, Math.PI / 2)); w.beam([0, -r, 0.05], [0, r, 0.05], 0.045, 0.07, BOG, { parts: 1 }); w.beam([-r, 0.03, 0.05], [r, 0.03, 0.05], 0.04, 0.065, BOG, { parts: 1 }); w.put(block(1.3, 0.05, 0.34, 0.01), LEAD, "iron", M(0, -r - 0.12, 0.05, 0.3)); w.light([0, 0, 0.5], WARM, 0.35, 1.5);
+  });
+  for (const s of [-1, 1] as const) { flank(w, s * 4.25, 0, F + 0.02, -7.1, 3.2, s, [], { stone: true }); w.in(M(s * 4.3, ey, RZ, 0, (s * Math.PI) / 2, 0), () => { const g = run - 0.5, rise = RY - ey - 0.2; w.put(wall(g * 2, rise, [{ x: 0.1, y: 0.75, w: 0.8, h: 0.9 }], { step: 0.6, top: (x) => rise * (1 - Math.abs(x) / g) }), WASH, "plaster", undefined, { vary: 0 }); casement(w, 0, { x: 0.1, y: 0.75, w: 0.8, h: 0.9, nx: 2, mode: 1, diamond: true, sill: BOG, seed: 60 + s }); w.beam([-g, 0.08, 0.03], [g, 0.08, 0.03], 0.2, 0.15, BOG); w.beam([0, 1.75, 0.03], [0, rise - 0.2, 0.03], 0.16, 0.12, BOG); for (const e of [-1, 1]) { w.beam([e * 0.62, 0.1, 0.03], [e * 0.62, 2.2, 0.03], 0.15, 0.12, BOG); w.beam([e * g * 0.75, 0.15, 0.02], [e * 0.7, 1.9, 0.02], 0.13, 0.1, BOG); } w.in(M(0, -0.1, 0), () => barge(w, run, RY - ey + 0.05, 0.3, BOG, 0.24)); }); }
+  chimney(w, [-3.3, 5.3, -4.5], 1.15, 0.85, 3.6, 3); if (fine) for (const [x, z] of [[-4.2, 0.2], [-2.9, 0.35], [-0.9, 0.15], [0.6, 0.4], [-3.6, 1.0]]) moss(w, [x, ey + z * 1.08, ez - z * 0.86], 0.13, 0.5);
+
+  const puffs: Puff[] = []; for (let i = 0; i < (fine ? 15 : 7); i++) puffs.push({ at: [SX - 0.05, 6.95, -2.0], go: [0.8, 3.0, 0.25], size: 1.05, seed: (i * 0.618) % 1, rate: 0.1, warm: 0.12 }); for (let i = 0; i < (fine ? 7 : 3); i++) puffs.push({ at: [SX - 1.05, 2.9, SZ + 0.55], go: [-0.35, 0.8, 0.35], size: 0.34, seed: (i * 0.618 + 0.3) % 1, rate: 0.3, warm: 0.8 });
+  const yaw = 1.02, dir: V3 = [-Math.cos(yaw), 0, Math.sin(yaw)], root: V3 = [SX + gh, 4.12, gz + 0.12]; ironArm(w, M(...root, 0, Math.atan2(dir[0], dir[2]), 0), 1.75, { rise: 0.6, thick: 0.022 });
+  return raise("pets", {
+    works: w, warp: settle, focus: { y: 3.4, distance: 12 }, puffs,
+    letters: [{ text: "THE PURRING CAULDRON", size: 0.25, w: 2.82, at: M(-0.98, 2.783, F + 0.206, 0.1) }],
+    sign: {
+      at: [root[0] + dir[0] * 0.98, root[1] - 0.02, root[2] + dir[2] * 0.98], yaw,
+      build(b) {
+        for (const s of [-1, 1]) chain(b, [s * 0.5, 0, 0], [s * 0.5, -0.2, 0], 0.024); b.put(sawn([[-0.74, -0.24], [-0.4, -0.2], [0, -0.13], [0.4, -0.2], [0.74, -0.24], [0.78, -0.3], [0.78, -1.1], [0.72, -1.16], [-0.72, -1.16], [-0.78, -1.1], [-0.78, -0.3]], 0.075, 0.016), "#221c18", "timber");
+        // a sitting cat, cut from sheet brass
+        const c: [number, number][] = [[-0.12, 0], [0.13, 0], [0.24, 0.02], [0.27, 0.07], [0.22, 0.09], [0.14, 0.07], [0.145, 0.16], [0.1, 0.26], [0.07, 0.3], [0.085, 0.36], [0.08, 0.44], [0.04, 0.405], [-0.005, 0.405], [-0.045, 0.44], [-0.05, 0.35], [-0.035, 0.29], [-0.07, 0.2], [-0.09, 0.08]]; for (const s of [1, -1]) b.put(sawn(c, 0.02, 0.005, 1), BRASS, "brass", M(-0.03 * s, -0.7, 0.048 * s, 0, s < 0 ? Math.PI : 0, 0));
+        for (const x of [-0.75, 0.75]) b.beam([x, -0.28, 0], [x, -1.12, 0], 0.045, 0.11, IRON, { mat: "iron", parts: 1 });
+      },
+      letters: [{ text: "PURRING", size: 0.13, w: 0.86, at: M(0, -0.8, 0.045), both: 0.09 }, { text: "CAULDRON", size: 0.16, w: 1.3, at: M(0, -0.99, 0.045), both: 0.09 }],
     },
-  });
-  board.group.position.set(0, 3.06, CZ + 4.3);
-  board.group.rotation.set(-0.06, 0.05, 0.035);
-
-  // Copper eyelids, hinged across the middle of each eye.
-  const lidBag = new Bag(q);
-  lidBag.add(new SphereGeometry(0.79, seg(q, 20), seg(q, 8), 0, Math.PI, 0, Math.PI), "#f08a48", M(0, 0, 0, -Math.PI / 2, 0, 0, 1, 1, 0.92), { shine: 0.9 });
-  const lidMat = living(time, { side: 2 });
-  const lids = new InstancedMesh(lidBag.build(), lidMat, 2);
-  lids.castShadow = true;
-  const o = new Object3D(), hinge = new Object3D();
-  hinge.add(o); hinge.matrixAutoUpdate = false;
-  const hinges = eyes.map(([az, s]) => { const p = new Vector3().setFromMatrixPosition(on(az, eyeY, wall(eyeY) + 0.02)); slump(p); return on(az, eyeY, 0, -0.34).setPosition(p).multiply(M(0, 0, 0, 0, 0, az * -0.35, s, s * 0.92, s * 0.76)); });
-  const blink = (i: number, open: number) => { o.rotation.x = 0.8 - open * 1.55; o.updateMatrix(); lids.setMatrixAt(i, hinge.matrix.multiplyMatrices(hinges[i], o.matrix)); };
-  blink(0, 0.6); blink(1, 0.6);
-  lids.boundingSphere = new Sphere(new Vector3(0, eyeY, CZ + 3), 3);
-
-  // Loose bubbles that drift up and pop.
-  const bubbleBag = new Bag(q);
-  bubbleBag.add(ball(q, 1, 12), "#ffffff", undefined, { shine: 0.8 });
-  const bubbleMat = living(time, { glow: "#5a2f7a", glowPower: 0.35, rim: 1.4 }), count = seg(q, 11);
-  const bubbles = new InstancedMesh(bubbleBag.build(), bubbleMat, count);
-  const c = new Color();
-  for (let i = 0; i < count; i++) bubbles.setColorAt(i, c.set(suds[i % 5]));
-  const drift = (t: number) => {
-    for (let i = 0; i < count; i++) {
-      const l = (t * (0.11 + (i % 4) * 0.018) + i * 0.618) % 1, a = i * 2.4, r = 0.5 + (i % 3) * 0.75;
-      o.rotation.set(0, 0, 0);
-      o.position.set(Math.sin(a) * r + Math.sin(t * 0.9 + i) * 0.2 * l, 5.7 + l * 3.2, CZ + Math.cos(a) * r);
-      const s = (0.14 + (i % 4) * 0.055) * smooth(0, 0.15, l) * (l > 0.95 ? 1 + (l - 0.95) * 12 : 1) * (l > 0.985 ? 0 : 1), jelly = Math.sin(t * 5 + i) * 0.06;
-      o.scale.set(s * (1 + jelly), s * (1 - jelly), s * (1 + jelly));
-      o.updateMatrix(); bubbles.setMatrixAt(i, o.matrix);
-    }
-    o.position.set(0, 0, 0); o.scale.set(1, 1, 1);
-    bubbles.instanceMatrix.needsUpdate = true;
-  };
-  drift(0);
-  bubbles.boundingSphere = new Sphere(new Vector3(0, 7.2, CZ), 4);
-
-  let last = -1;
-  return assemble({
-    q, time, body: solid(b.build({ warp: slump, ground: true }), brass), glow: glow.build({ warp: slump }), sign: board,
-    glimmer: glimmers(time, lights, new Sphere(new Vector3(0, 5, CZ), 9)), focus: { y: 3.5, distance: 14 }, movers: [lids, bubbles],
-    tick: (_, t, lit) => {
-      // Half asleep, a slow blink now and then, wide awake for a visitor.
-      const beat = t % 5.2, shut = smooth(0, 0.16, beat) * (1 - smooth(0.3, 0.62, beat)), wink = t % 15.6 > 10.4 ? 0.15 : 1;
-      const lazy = 0.62 + 0.1 * Math.sin(t * 0.6) + lit * 0.4, key = lazy * (1 - shut);
-      if (Math.abs(key - last) > 0.0005) { blink(0, key); blink(1, lazy * (1 - shut * wink)); lids.instanceMatrix.needsUpdate = true; last = key; }
-      drift(t);
-    },
-    disposers: [() => { for (const m of [lids, bubbles]) { m.geometry.dispose(); m.dispose(); } lidMat.dispose(); bubbleMat.dispose(); brass.dispose(); }],
   });
 }
+/** Brick laid in a ring. */
+function wallRing(r: number, h: number, around: number) { return turned([[r, 0], [r, h * 0.33], [r, h * 0.66], [r, h]], around); }

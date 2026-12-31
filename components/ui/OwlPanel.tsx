@@ -6,16 +6,16 @@ import { clean, OWL_LIMIT } from "@/lib/owltext";
 import { LIVE_OWLS } from "@/lib/site";
 import { emit, useStore } from "@/lib/store";
 import type { Owl } from "@/lib/types";
-import { PLACE_BY_ID } from "@/three/path";
 import { ago, short } from "./format";
 import { PLACE_ICON } from "./Icons";
 import { HousePosts } from "./NewsPanel";
 import { Panel, Tabs } from "./Panel";
 import { openWallet, toast, useUi } from "./ui";
+import { SHOP } from "./names";
 
 type Tab = "write" | "inbox" | "street" | "house";
 /** Seals are drawn from the sender, so the same friend always has the same wax. */
-const WAX = ["#e2543f", "#6b4bc9", "#0f8f63", "#d9812a", "#2f74c9"];
+const WAX = ["#6d241e", "#3b2f4a", "#2f4a3e", "#7a4a1e", "#2c3f52"];
 const wax = (id: string) => WAX[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % WAX.length];
 
 function Letter({ owl, mine, now }: { owl: Owl; mine: boolean; now: number }) {
@@ -74,7 +74,7 @@ function Write({ onSent }: { onSent: (o: Owl) => void }) {
       </div>}
       <div className="field">
         <label htmlFor={`${id}text`}>Your letter</label>
-        <textarea id={`${id}text`} rows={3} value={text} onChange={(e) => change(() => setText([...e.target.value].slice(0, OWL_LIMIT).join("")))} aria-describedby={`${id}count`} placeholder="Dear Row, today I am splendid because&hellip;" />
+        <textarea id={`${id}text`} rows={3} value={text} onChange={(e) => change(() => setText([...e.target.value].slice(0, OWL_LIMIT).join("")))} aria-describedby={`${id}count`} placeholder="Dear alley, today I am splendid because&hellip;" />
         <p id={`${id}count`} className="count">{OWL_LIMIT - length} characters left. Signed, {me?.name ?? nameFor("me")}</p>
       </div>
       {problem && <p className="problem" role="alert">{problem.text}{problem.signature && <> <a href={`https://solscan.io/tx/${problem.signature}`} target="_blank" rel="noreferrer">See the transaction</a></>}</p>}
@@ -84,11 +84,11 @@ function Write({ onSent }: { onSent: (o: Owl) => void }) {
 }
 
 export default function OwlPanel() {
-  const place = PLACE_BY_ID.owls, Icon = PLACE_ICON.owls, owls = useStore((s) => s.owls), me = useStore((s) => s.me?.wallet), [tab, setTab] = useState<Tab>("write");
+  const place = SHOP.owls, Icon = PLACE_ICON.owls, owls = useStore((s) => s.owls), me = useStore((s) => s.me?.wallet), [tab, setTab] = useState<Tab>("write");
   useEffect(() => { void loadOwls(); }, []);
   const mine = (o: Owl) => o.from === "me" || o.from === me, inbox = owls.filter((o) => o.to !== null && (o.to === me || mine(o))), street = owls.filter((o) => o.kind === "street"), got = inbox.filter((o) => o.to === me).length;
   return (
-    <Panel title={place.name} tag={place.tag} icon={<Icon />} accent={place.accent}>
+    <Panel title={place.name} tag={place.tag} icon={<Icon />}>
       <Tabs label="Owl post" value={tab} onChange={setTab} tabs={[{ id: "write", name: "Write" }, { id: "inbox", name: "Inbox", count: got }, { id: "street", name: "Street" }, { id: "house", name: "House" }]}>
         {tab === "write" && <Write onSent={(o) => setTab(o.to ? "inbox" : "street")} />}
         {tab === "inbox" && <Letters owls={inbox} mine={mine} empty={LIVE_OWLS ? "No owls on your windowsill yet. Letters to your wallet, and the ones you send, land here." : "Your windowsill is clear. In demo mode only the owls you send to one wizard are kept here."} />}

@@ -67,9 +67,9 @@ function Modal() {
                 : <a href={w.adapter.url} target="_blank" rel="noreferrer"><img src={w.adapter.icon} alt="" width={36} height={36} /><strong>{w.adapter.name}</strong><span>Get it</span></a>}
             </li>
           ))}</ul>
-          {phone && <div className="wallet-phone"><p><strong>On a phone?</strong> Open the Row inside your wallet&rsquo;s own browser:</p><div>{IN_APP.map((w) => <a key={w.name} className="btn btn-small btn-violet" href={w.href()}>{w.name}</a>)}</div></div>}
+          {phone && <div className="wallet-phone"><p><strong>On a phone?</strong> Open the Row inside your wallet&rsquo;s own browser:</p><div>{IN_APP.map((w) => <a key={w.name} className="btn btn-small btn-oak" href={w.href()}>{w.name}</a>)}</div></div>}
           <button type="button" className="btn btn-gold btn-wide" onClick={close}>Carry on as a guest</button>
-          <p className="fine">Nobody from the Row will ever ask for your recovery phrase.</p>
+          <p className="fine">Nobody on the Row will ever ask for your recovery phrase.</p>
         </>}
       </div>
     </Dialog>

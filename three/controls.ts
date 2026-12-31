@@ -1,4 +1,4 @@
-/** Walking the Row: input, the third-person camera and the flights to shop doors. */
+/** Walking the alley: input, and a camera that behaves as if somebody were operating it. */
 import { Box3, MathUtils, Matrix4, PerspectiveCamera, Ray, Raycaster, Vector2, Vector3 } from "three";
 import { emit, getState, setState } from "@/lib/store";
 import type { Building } from "./contracts";
@@ -11,60 +11,86 @@ export type Stance = { x: number; z: number; yaw: number; speed: number };
 export type Rig = {
   s: number; camera: PerspectiveCamera; stance: Stance;
   update(dt: number, t: number): void; resize(w: number, h: number): void;
-  /** Jump straight to a point along the Row. */ jump(s: number): void;
+  /** Jump straight to a point along the alley. */ jump(s: number): void;
+  /** What the lens is looking at: metres away, and how shallow. */ lens: { distance: number; depth: number };
+  /** 0 out in the lane, 1 at a shop door or in the wizard builder. */ closeness(): number;
+  /** A burn: the camera leans in, then the pop jolts it. */ punch(power: number): void;
   sync(): void; busy(): boolean; dispose(): void;
 };
 type Pose = { eye: Vector3; aim: Vector3 };
 type Options = { reduced: boolean; spots: Spot[]; wake(): void; onVanish(x: number, z: number): void; onArrive(x: number, z: number): void; onPoke(): void };
 const smooth = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
+/** A hand that is never quite still: slow drift with a little life in it, -1 to 1. */
+const sway = (t: number, n: number) => 0.55 * Math.sin(t * 0.47 + n * 2.4) + 0.3 * Math.sin(t * 1.13 + n * 5.1) + 0.15 * Math.sin(t * 2.71 + n * 9.7);
 
 export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
   const camera = new PerspectiveCamera(58, 0.5, 0.25, 420), stance: Stance = { x: 0, z: 0, yaw: Math.PI, speed: 0 };
   let W = 390, H = 780, tall = 1, v = 0, goal: number | null = null, turn = 0, shift = 0, restYaw = Math.PI, clock = 0;
-  let place: PlaceId | null = null, close = false;
-  const flight = { on: false, u: 0, time: 1, s0: 0, s1: 0, lift: 0 };
+  let place: PlaceId | null = null, close = false, trying: string | null = null;
+  /** Until somebody steps in, the camera waits on its crane above the gate. */
+  let perched = false, crane = false, trail = FIRST, pace = 0, roll = 0, held = 0, pull = 0, lean = 0, leanBy = 0, leanAt = 99, step = 0;
+  const flight = { on: false, u: 0, time: 1, s0: 0, s1: 0, lift: 0, bow: 0 }, lens = { distance: 8, depth: 0.3 }, ahead = new Vector3();
   const from: Pose = { eye: new Vector3(), aim: new Vector3() }, now: Pose = { eye: new Vector3(), aim: new Vector3() }, lane: Pose = { eye: new Vector3(), aim: new Vector3() }, near: Pose = { eye: new Vector3(), aim: new Vector3() };
   const keys = new Set<string>(), ray = new Raycaster(), local = new Ray(), hit = new Vector3(), ndc = new Vector2();
   const drag = { id: -1, x: 0, y: 0, x0: 0, y0: 0, at: 0, moved: false, axis: 0 };
   let mouse = false, mx = 0, my = 0;
 
-  const rig: Rig = { s: FIRST, camera, stance, update, resize, jump, sync, busy, dispose };
+  const rig: Rig = { s: FIRST, camera, stance, update, resize, jump, sync, busy, dispose, lens, closeness: () => shift, punch };
 
   function lanePose(s: number, p: Pose) {
-    const intro = MathUtils.clamp((4 - s) / 9, 0, 1), back = 7.4 + intro * 4.8, a = streetAt(s + 10);
+    const intro = MathUtils.clamp((4 - s) / 9, 0, 1), run = Math.min(1, Math.abs(pace) / 9), back = 6.5 + intro * 5.7 + run * 1.1, a = streetAt(s + 10 + Math.max(0, pace) * 0.8);
     // lean across the lane so the next shop front turns towards us
     let glance = 0;
     for (const k of PLACES) if (k.side) { const d = k.s - s; glance += k.side * smooth(-1.5, 3, d) * (1 - smooth(10, 17, d)); }
     // Aim along the lane, then turn a little towards the shop, keeping my wizard inside the frame.
     const me = beside(s, LANE), b = streetAt(s - 3); let fx = a.x - b.x, fz = a.z - b.z; const n = Math.hypot(fx, fz); fx /= n; fz /= n;
-    const off = -0.2 - glance * 1.4, turnTo = glance * (1.4 + tall * (glance < 0 ? 2.2 : 1.3));
-    p.eye.set(me.x - fx * back - fz * off, 3.0 + intro * 0.4, me.z - fz * back + fx * off);
+    const from = back + tall * Math.max(0, -glance) * 1.3, off = -0.2 - glance * (glance < 0 ? 1.4 : 2.3), turnTo = glance * (1.4 + tall * (glance < 0 ? 2.75 : 1.9));
+    p.eye.set(me.x - fx * from - fz * off, 2.55 + intro * 0.85 - run * 0.25, me.z - fz * from + fx * off);
     p.aim.set(me.x + fx * 11 - fz * turnTo, 2.2 + intro * 0.6 + tall * 1.15, me.z + fz * 11 + fx * turnTo);
   }
+  const board = new Vector3();
   function nearPose(p: Pose) {
     const builder = getState().builder, wide = 1 - tall;
     if (place) {
-      const d = doorstep(PLACE_BY_ID[place]), b = o.spots.find((x) => x.id === place)?.building, room = PLACE_BY_ID[place].side ? 7.9 : 11 + tall * 3.8;
-      const far = builder ? 4.6 + tall * 2.8 : MathUtils.clamp((b?.focus.distance ?? 9) * 0.78, 6.4, room), yaw = d.yaw + (PLACE_BY_ID[place].side || 1) * 0.16;
+      const d = doorstep(PLACE_BY_ID[place]), b = o.spots.find((x) => x.id === place)?.building, room = PLACE_BY_ID[place].side ? 7.9 : 11 + tall * 3.8, sign = builder ? undefined : b?.focus.sign;
+      const far = builder ? 4.6 + tall * 2.8 : MathUtils.clamp((b?.focus.distance ?? 9) * 0.78, 6.4, room) + (sign ? sign.back * tall : 0), yaw = d.yaw + (PLACE_BY_ID[place].side || 1) * (sign ? MathUtils.lerp(0.16, sign.turn, tall) : 0.16);
       const sx = d.x + Math.sin(d.yaw) * 1.1, sz = d.z + Math.cos(d.yaw) * 1.1;
       p.eye.set(sx + Math.sin(yaw) * far, 1.75 + far * 0.08, sz + Math.cos(yaw) * far);
       p.aim.set(sx, builder ? 1.05 + tall * 0.15 : 1.45 + far * 0.1 * wide + wide * 0.1 + tall * (PLACE_BY_ID[place].side ? -0.15 : 0.85), sz);
+      if (sign && b) {
+        // Solve for the tilt that sets the top of the name board just under the address bar. The picture is slid up by 19% of its height, see frame().
+        b.object.updateWorldMatrix(true, false); b.object.localToWorld(board.set(sign.x, sign.y, sign.z));
+        p.aim.x = MathUtils.lerp(sx, board.x, 0.5 * tall); p.aim.z = MathUtils.lerp(sz, board.z, 0.5 * tall);
+        const line = (W < H ? Math.min(0.24, 142 / H) + 0.19 : Math.min(0.2, 108 / H)), up = Math.atan2(board.y - p.eye.y, Math.hypot(board.x - p.eye.x, board.z - p.eye.z)), off = Math.atan((1 - 2 * line) * Math.tan(MathUtils.degToRad(camera.fov / 2)));
+        const y = p.eye.y + Math.tan(up - off) * Math.hypot(p.aim.x - p.eye.x, p.aim.z - p.eye.z); p.aim.y = Math.max(y, MathUtils.lerp(p.aim.y, y, tall));
+      }
     } else {
-      const c = streetAt(rig.s), far = 4.9 + tall * 2.5;
-      p.eye.set(stance.x - c.tx * far + 0.3, 1.75, stance.z - c.tz * far); p.aim.set(stance.x, 1.05 + tall * 0.15, stance.z);
+      const c = streetAt(rig.s), far = 3.7 + tall * 1.9;
+      p.eye.set(stance.x - c.tx * far + 0.55, 1.6, stance.z - c.tz * far); p.aim.set(stance.x, 1.0 + tall * 0.1, stance.z);
     }
+    // The shot goes on breathing after it lands: a slow push in, and a lean towards a burn.
+    const push = 0.06 * (1 - Math.exp(-held / 6)) + lean * 0.16;
+    if (!o.reduced) p.eye.lerp(p.aim, push);
   }
+  /** Above the gate, looking down over the roofs with the lane running away below. */
+  function perchPose(p: Pose) {
+    const e = streetAt(-15.5), g = streetAt(0), drift = clock * 0.05;
+    p.eye.set(e.x + Math.sin(drift) * 0.7, 11.6 + Math.sin(drift * 1.3) * 0.25, e.z); p.aim.set(g.x + (g.x - e.x) * 1.55, 5.4 + tall * 8.2, -24);
+  }
+  const waiting = () => !o.reduced && !close && canvas.closest("[inert]") !== null;
+  function punch(power: number) { if (!o.reduced) { leanBy = Math.min(1.2, power); leanAt = 0; } }
   function begin(s1: number) {
-    const ds = Math.abs(s1 - rig.s); v = 0; goal = null; turn = 0;
+    const ds = Math.abs(s1 - rig.s); v = 0; goal = null; turn = 0; crane = false; held = 0;
     if (o.reduced) { rig.s = s1; flight.on = false; settle(); o.wake(); return; }
-    from.eye.copy(now.eye); from.aim.copy(now.aim);
-    Object.assign(flight, { on: true, u: 0, time: MathUtils.clamp(1.15 + ds * 0.028, 1.15, 3), s0: rig.s, s1, lift: Math.min(4.2, ds * 0.075) });
+    from.eye.copy(now.eye); from.aim.copy(now.aim); trail = s1;
+    Object.assign(flight, { on: true, u: 0, time: MathUtils.clamp(1.45 + ds * 0.03 + Math.max(0, now.eye.y - 4) * 0.12, 1.45, 3.4), s0: rig.s, s1, lift: Math.min(3.4, ds * 0.06), bow: place && PLACE_BY_ID[place].side ? -PLACE_BY_ID[place].side * 0.8 : 0.5 });
     if (ds > 14) emit({ type: "sound", name: "whoosh" });
     o.wake();
   }
   /** Follow the store. HTML and taps both go through here. */
   function sync() {
     const st = getState(), c = st.builder || st.place !== null;
+    if (st.trying !== trying) { trying = st.trying; held = Math.max(held, 1.2); }
     if (st.place === place && c === close) return;
     const was = place; place = st.place; close = c;
     begin(place ? Math.min(LAST, PLACE_BY_ID[place].s - (PLACE_BY_ID[place].side ? 1.5 : 0)) : was ? Math.min(LAST, PLACE_BY_ID[was].s - 1.5) : rig.s);
@@ -91,25 +117,59 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
     const turnBy = Math.atan2(Math.sin(restYaw - stance.yaw), Math.cos(restYaw - stance.yaw));
     stance.yaw += turnBy * (dt === 0 || o.reduced ? 1 : 1 - Math.exp(-dt * 9));
   }
-  function frame() {
-    camera.position.copy(now.eye);
-    if (!o.reduced && !flight.on) { camera.position.x += Math.sin(clock * 0.43) * 0.05; camera.position.y += Math.sin(clock * 0.61) * 0.04; }
-    camera.lookAt(now.aim);
+  /** Where the lens should be focused, eased there the way a focus puller would. */
+  function pullFocus(dt: number) {
+    const me = Math.hypot(now.eye.x - stance.x, now.eye.y - 1.3, now.eye.z - stance.z), look = getState().hover;
+    let want = me, depth = 0.34;
+    if (perched || crane) { want = MathUtils.lerp(me, 30, perched ? 1 : 1 - smooth(0.45, 0.95, flight.u)); depth = 0.4; }
+    else if (close) {
+      // Land on the shop front, then find the wizard.
+      depth = place ? 0.95 : 0.8; if (place && held < 0.75) want = me + (PLACE_BY_ID[place].side ? 2.2 : 7);
+      if (lean > 0.05) want = me - 0.4;
+    } else if (look) { const p = PLACE_BY_ID[look], d = doorstep(p); want = Math.hypot(now.eye.x - d.x, now.eye.y - 2, now.eye.z - d.z); }
+    const k = dt === 0 || o.reduced ? 1 : 1 - Math.exp(-dt * 3.2);
+    pull = dt === 0 ? want : pull + (want - pull) * k; lens.distance = pull; lens.depth += (depth - lens.depth) * k;
+  }
+  function frame(dt = 0) {
+    camera.position.copy(now.eye); ahead.copy(now.aim);
+    if (!o.reduced) {
+      // Handheld, a touch livelier on the move; footsteps come through the operator's arms.
+      const life = perched || crane ? 0.4 : 0.8 + Math.min(1, Math.abs(pace) / 6) * 0.7, bob = Math.min(1, stance.speed / 5) * (close ? 0 : 1), far = now.eye.distanceTo(now.aim);
+      step += dt * (4 + stance.speed * 1.1);
+      camera.position.x += sway(clock, 1) * 0.045 * life; camera.position.y += sway(clock, 2) * 0.032 * life + Math.sin(step * 2) * 0.012 * bob;
+      ahead.x += sway(clock * 1.2, 3) * 0.0042 * far * life; ahead.y += sway(clock * 1.1, 4) * 0.0036 * far * life;
+      const jolt = Math.exp(-Math.max(0, leanAt - 1.55) * 7) * (leanAt > 1.55 ? 1 : 0) * leanBy;
+      if (jolt > 0.004) { camera.position.y += Math.sin(leanAt * 71) * 0.022 * jolt; ahead.x += Math.sin(leanAt * 57) * 0.03 * jolt; }
+    }
+    camera.lookAt(ahead);
+    if (!o.reduced) camera.rotateZ(roll + sway(clock * 0.8, 6) * 0.0028);
+    pullFocus(dt);
     // Slide the picture out from under the sheet (phones) or the side panel (wide screens).
     const k = shift, portrait = W < H;
     if (k > 0.001) camera.setViewOffset(W, H, portrait ? 0 : W * 0.2 * k, portrait ? H * 0.19 * k : 0, W, H); else if (camera.view?.enabled) camera.clearViewOffset();
     camera.updateMatrixWorld();
   }
   function settle() {
-    placeMe(0); shift = close ? 1 : 0;
-    const p = close ? near : lane; if (close) { nearPose(near); stance.yaw = place ? stance.yaw : Math.atan2(near.eye.x - stance.x, near.eye.z - stance.z); } else lanePose(rig.s, lane);
+    placeMe(0); shift = close ? 1 : 0; trail = rig.s; pace = roll = 0; perched = waiting(); crane = false;
+    const p = close ? near : lane; if (close) { nearPose(near); stance.yaw = place ? stance.yaw : Math.atan2(near.eye.x - stance.x, near.eye.z - stance.z); } else if (perched) perchPose(lane); else lanePose(rig.s, lane);
     now.eye.copy(p.eye); now.aim.copy(p.aim); frame();
   }
-  function jump(s: number) { rig.s = MathUtils.clamp(s, FIRST, LAST); v = 0; goal = null; flight.on = false; settle(); o.wake(); }
+  function jump(s: number) { rig.s = MathUtils.clamp(s, FIRST, LAST); v = 0; goal = null; flight.on = false; settle(); if (perched) { perched = false; lanePose(rig.s, lane); now.eye.copy(lane.eye); now.aim.copy(lane.aim); held = -1; frame(); } o.wake(); }
 
   function update(dt: number, t: number) {
-    clock = t;
-    if (!close && !flight.on) {
+    clock = t; leanAt += dt;
+    lean = leanAt < 9 ? leanBy * smooth(0, 1.5, leanAt) * (1 - smooth(2.6, 5.2, leanAt)) : 0;
+    const wait = waiting() && held >= 0;
+    if (wait !== perched && !close) {
+      perched = wait;
+      from.eye.copy(now.eye); from.aim.copy(now.aim); trail = rig.s; crane = true; v = 0; goal = null;
+      Object.assign(flight, { on: true, u: 0, time: wait ? 3.2 : 5.4, s0: rig.s, s1: rig.s, lift: 0, bow: 0 });
+    } else if (close) perched = false;
+    // Anybody who wants to walk already need not sit through the shot.
+    if (crane && !perched && (keys.size > 0 || (drag.id >= 0 && drag.moved) || goal !== null)) flight.time = Math.max(0.9, flight.time - dt * 9);
+    const speed = dt > 0 && !flight.on && !close ? v : 0; pace += (speed - pace) * (1 - Math.exp(-dt * 2.6));
+    { const p = streetAt(trail), q = streetAt(trail + 5), bend = p.tx * q.tz - p.tz * q.tx; roll += ((close ? 0 : bend * pace * 0.012) - roll) * (1 - Math.exp(-dt * 2.2)); }
+    if (!close && !flight.on && !perched) {
       const push = (keys.has("on") ? 1 : 0) - (keys.has("back") ? 1 : 0);
       if (push) { goal = null; v += (push * (keys.has("shift") ? 11 : 6) - v) * Math.min(1, dt * 6); }
       else if (goal !== null) { const d = goal - rig.s; if (Math.abs(d) < 0.08) { goal = null; v = 0; } else v += (MathUtils.clamp(d * 2.2, -6, 6) - v) * Math.min(1, dt * 7); }
@@ -121,21 +181,34 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
     if (flight.on) {
       flight.u = Math.min(1, flight.u + dt / flight.time);
       const u = flight.u, e = u * u * u * (u * (u * 6 - 15) + 10);
+      if (crane) {
+        // Down over the bellcote: the arm drops first, then the head tilts up to the lane.
+        if (perched) perchPose(lane); else lanePose(rig.s, lane);
+        const drop = smooth(0, 0.94, u) * 0.55 + e * 0.45, tilt = smooth(0.08, 1, u);
+        now.eye.lerpVectors(from.eye, lane.eye, drop); now.aim.lerpVectors(from.aim, lane.aim, tilt);
+        if (u >= 1) { flight.on = false; crane = false; }
+      } else {
       rig.s = MathUtils.lerp(flight.s0, flight.s1, smooth(0, 1, Math.min(1, u * 1.12)));
       lanePose(rig.s, lane);
       const far = Math.abs(flight.s1 - flight.s0) > 6, leave = far ? smooth(0, 0.42, u) : 0;
       if (close) nearPose(near); else { near.eye.copy(lane.eye); near.aim.copy(lane.aim); }
       const land = far ? smooth(0.5, 1, u) : e;
       now.eye.lerpVectors(from.eye, lane.eye, leave).lerp(near.eye, land); now.aim.lerpVectors(from.aim, lane.aim, leave).lerp(near.aim, land);
-      now.eye.y += Math.sin(Math.PI * u) * flight.lift;
-      if (u >= 1) flight.on = false;
+      // Out to one side and up a little, so the shop turns into view instead of just growing.
+      const arc = Math.sin(Math.PI * u) ** 2; now.eye.y += arc * flight.lift;
+      if (close) { const c = streetAt(rig.s); now.eye.x -= c.tz * flight.bow * arc; now.eye.z += c.tx * flight.bow * arc; }
+      if (u >= 1) { flight.on = false; held = 0; }
+      }
     } else {
-      const p = close ? near : lane; if (close) nearPose(near); else lanePose(rig.s, lane);
-      const k = o.reduced ? 1 : 1 - Math.exp(-dt * 7); now.eye.lerp(p.eye, k); now.aim.lerp(p.aim, k);
+      // The operator walks a pace or two behind, and turns the head a little sooner than the feet.
+      if (held >= 0 && close) held += dt;
+      trail += (rig.s - trail) * (o.reduced ? 1 : 1 - Math.exp(-dt * 4.2)); if (Math.abs(rig.s - trail) > 2.6) trail = rig.s - Math.sign(rig.s - trail) * 2.6;
+      const p = close ? near : lane; if (close) nearPose(near); else if (perched) perchPose(lane); else lanePose(trail, lane);
+      const k = o.reduced ? 1 : 1 - Math.exp(-dt * 5); now.eye.lerp(p.eye, k); now.aim.lerp(p.aim, o.reduced ? 1 : 1 - Math.exp(-dt * 6.5));
     }
     placeMe(dt);
-    shift += ((close ? 1 : 0) - shift) * (o.reduced ? 1 : 1 - Math.exp(-dt * 3.6));
-    frame();
+    shift += ((close ? 1 : 0) - shift) * (o.reduced ? 1 : 1 - Math.exp(-dt * 2.8));
+    frame(dt);
     if (mouse) { mouse = false; const id = pick(mx, my); if (id !== getState().hover) { setState({ hover: id }); canvas.style.cursor = id ? "pointer" : ""; } }
   }
   function aimAt(x: number, y: number) { const r = canvas.getBoundingClientRect(); ndc.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2); ray.setFromCamera(ndc, camera); }
@@ -187,7 +260,7 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
   };
   const leave = () => { if (getState().hover) setState({ hover: null }); canvas.style.cursor = ""; };
   const wheel = (e: WheelEvent) => {
-    e.preventDefault(); if (close || flight.on) return;
+    e.preventDefault(); if (crane && !perched) flight.time = Math.max(0.9, flight.time * 0.8); if (close || flight.on) return;
     const raw = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 400 : 1), d = MathUtils.clamp(raw, -160, 160);
     goal = null; if (o.reduced) rig.s = MathUtils.clamp(rig.s + d * 0.016, FIRST, LAST); else v = MathUtils.clamp(v + d * 0.044, -14, 14);
     o.wake();

@@ -9,7 +9,7 @@ export const LORE: readonly Story[] = [
     id: "crooked-row", title: "Why the Row Will Not Stand Up Straight", standfirst: "The builders were told to follow the ember. It did not hurry, and it did not go straight.",
     body: [
       "Long before the first shop sign, a single live ember rolled down the hill and took its time about it. It stopped to look at a puddle. It went round a sleeping badger. Where it had been, the ground stayed warm.",
-      "Sensible people build on warm ground, so they followed it, one doorstep at a time. That is why Emberwick Row has not one straight wall, and why your feet are never cold on it.",
+      "Sensible people build on warm ground, so they followed it, one doorstep at a time. That is why Emberwick Row has not one straight wall, and why the cobbles steam when it rains.",
     ],
   },
   {
@@ -27,10 +27,10 @@ export const LORE: readonly Story[] = [
     ],
   },
   {
-    id: "cloud-whale", title: "The Whale Who Came for the Lanterns", standfirst: "Her name is Ottermere, she is mostly weather, and she is very fond of you.",
+    id: "cloud-whale", title: "The Cloud Who Came for the Lanterns", standfirst: "Her name was Ottermere, she was mostly weather, and the chimneys still talk about her.",
     body: [
-      "One dusk a cloud came down for a closer look at the lights and forgot to leave. She had fins. She had opinions. The children threw her a string of lanterns, and she wore it round her middle with enormous dignity.",
-      "She drifts over the rooftops each evening. If it rains on one chimney only, she is laughing. If your hat floats off, look up and ask nicely.",
+      "One wet dusk, long ago, a cloud came down for a closer look at the lamps and got stuck between two gables. She had opinions about it. The lamplighter tied a lantern to her so that nobody would walk into her, and she wore it with enormous dignity.",
+      "The wind freed her by morning, but the fog has come down every evening since, looking for its lantern. If it curls round your boots, it means no harm. Hold your light up and let it see.",
     ],
   },
   {
@@ -44,20 +44,20 @@ export const LORE: readonly Story[] = [
     id: "cinderfox-mossbear", title: "The Great Lamp-Lighting Wager", standfirst: "Cinderfox against Mossbear, one hundred lamps, no running.",
     body: [
       "The Cinderfoxes swore they could light the whole Row before the kettle boiled. The Mossbears swore they could do it properly. The foxes finished first, with ninety-nine lamps lit and one weathercock on fire.",
-      "The bears arrived an hour later, relit the hundredth, put out the weathercock and brought sandwiches. Both guilds claim the win. Coral and teal, lime and plum: ask either side, but only if you have the evening free.",
+      "The bears arrived an hour later, relit the hundredth, put out the weathercock and brought sandwiches. Both guilds claim the win. Russet and pine, moss and plum: ask either side, but only if you have the evening free.",
     ],
   },
   {
     id: "moonhare-stormwhale", title: "The Ballad of the Late Tide", standfirst: "The Moonhares keep perfect time. The Stormwhales keep perfect weather. It took a while to agree on a picnic.",
     body: [
       "A Moonhare is never late; the moment simply waits for them. A Stormwhale is never early; the tide has to come too. When the two guilds planned one party, it was held at midnight, in a puddle, in a gale.",
-      "It is still spoken of as the best picnic the Row has ever known. Lilac and cream danced with turquoise and tangerine until the puddle ran out of water.",
+      "It is still spoken of as the best picnic the Row has ever known. Heather and cream danced with slate and copper until the puddle ran out of water.",
     ],
   },
 ];
 
 export const NEWS: readonly Notice[] = [
-  { id: "six-doors", title: "Six doors, all of them open", text: "Wands at Thistle & Spark, companions at The Purring Cauldron, finery at Moonthread & Hem, post at Hoot & Quill, stories here, and green fire at The Ember Vault." },
+  { id: "six-doors", title: "Six doors, all of them open", text: "Wands at Thistle & Spark, companions at The Purring Cauldron, finery at Moonthread & Hem, letters at Hoot & Quill, stories here in The Evening Cinder, and green fire at The Ember Vault." },
   { id: "for-good", title: "What burns stays burned", text: "A coin that goes up in green does not come back, not for kings and not for magpies. Read the price twice, then enjoy the fire." },
   { id: "numbered", title: "Some shelves are numbered", text: "Twenty-five First Lights, fifteen Moon Moths and forty Robes of Running Gold. When a shelf is bare, it stays bare." },
   { id: "free-face", title: "A splendid face costs nothing", text: "Hair, robe, grin and general roundness are free at the wizard builder. Change your mind as often as you like. The mirror enjoys the company." },

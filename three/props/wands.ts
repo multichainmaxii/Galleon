@@ -1,292 +1,211 @@
-/** Six wands. The grip is at the origin and the business end points up. */
-import { CylinderGeometry, IcosahedronGeometry, Color, Object3D, Vector3, type Bone, type BufferGeometry } from "three";
+/** Six wands, each the work of a different bench. The grip is at the origin and the business end points up. */
+import { Color, CylinderGeometry, Vector3, type BufferGeometry } from "three";
 import type { Prop, Quality } from "../contracts";
-import { BOLT, DUST, GLOW, HALO, Motes, Rig, STAR, wobble } from "./rig";
-import { ball, clamp01, coin, cutout, fade, leaf, mix, ring, sculpt, smooth, starShape, taper, turned, type Paint, type Vec } from "./shapes";
+import { TAU, blend, both, sheet } from "./kin";
+import { ARC, EMBER, GLINT, GLOW, HALO, Motes, Rig, SMOKE, wobble } from "./rig";
+import { ball, clamp01, fade, mix, ring, sculpt, smooth, taper, turned, type Vec } from "./shapes";
 
-type Parts = { rig: Rig; motes: Motes; tip: Vec; tipBone: Bone; update(dt: number, t: number): void };
-const TAU = Math.PI * 2;
+type Wand = { rig: Rig; motes: Motes; tip: Vec; update(t: number): void };
+const flat: Vec = [Math.PI / 2, 0, 0];
 
-/** Lobed column twisted along its length, like pulled sugar. */
-function twist(y0: number, y1: number, radius: (v: number) => number, lobes: number, turns: number, depth: number, around: number, along: number): BufferGeometry {
-  return sculpt(new CylinderGeometry(1, 1, 1, around, along, true), (p) => {
-    const v = p.y + 0.5, a = Math.atan2(p.x, p.z), r = radius(v) * (1 + depth * Math.cos(lobes * a));
-    const b = a + turns * TAU * v;
-    p.set(Math.sin(b) * r, mix(y0, y1, v), Math.cos(b) * r);
+/** A turned or carved shaft: the radius may depend on the way round as well as the height. */
+function shaft(y0: number, y1: number, around: number, along: number, radius: (v: number, a: number) => number, bend: (v: number) => readonly [number, number] = () => [0, 0]): BufferGeometry {
+  return sculpt(new CylinderGeometry(1, 1, 1, around, along, false), (p) => {
+    const v = p.y + 0.5, a = Math.atan2(p.x, p.z), r = Math.hypot(p.x, p.z) < 0.01 ? 0 : radius(v, a), [x, z] = bend(v);
+    p.set(Math.sin(a) * r + x, mix(y0, y1, v), Math.cos(a) * r + z);
   });
 }
+const helix = (turns: number, y0: number, y1: number, r: (v: number) => number, steps: number, from = 0): Vec[] =>
+  Array.from({ length: steps + 1 }, (_, i) => { const v = i / steps, a = from + v * TAU * turns; return [Math.sin(a) * r(v), mix(y0, y1, v), Math.cos(a) * r(v)] as const; });
+const noise = (a: number, y: number) => Math.sin(a * 3 + y * 61) * 0.5 + Math.sin(a * 7 - y * 143 + 2) * 0.3 + Math.sin(a * 13 + y * 310) * 0.2;
 
-function bramble(q: Quality): Parts {
-  const rig = new Rig("wand-bramble", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), top = rig.bone(root, 0.02, 0.36, 0), sprig = rig.bone(top, 0.036, 0.32, 0.03), bud = rig.bone(top, 0.075, 0.575, 0);
-  const bark = fade("#7a3d3a", "#c98a4c", -0.12, 0.55), young = fade("#a8623c", "#a7c957", 0.25, 0.6);
-  const strand = (off: number, r: number): Vec[] => Array.from({ length: 15 }, (_, i) => {
-    const v = i / 14, a = off + v * TAU * 1.6, w = r * (1 - v * 0.55);
-    return [Math.sin(a) * w + Math.sin(v * 5) * 0.022, mix(-0.13, 0.5, v), Math.cos(a) * w] as const;
-  });
+/** Two briar stems grown round each other, bound with waxed thread. */
+function bramble(q: Quality): Wand {
+  const rig = new Rig("wand-bramble", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0), sprig = rig.bone(root, 0.0135, 0.205, 0.004), hip = rig.bone(root, 0.014, 0.405, 0);
+  const line = (off: number, r: number, end: number): Vec[] => Array.from({ length: 23 }, (_, i) => { const v = i / 22, a = off + v * TAU * 2.1, w = r * (1 - v * 0.5); return [Math.sin(a) * w + Math.sin(v * 6) * 0.0045, mix(-0.1, end, v), Math.cos(a) * w + Math.sin(v * 9 + 1) * 0.003] as const; });
   rig.model(() => {
-    const bend = { chain: [root, top] as const, along: (p: Vector3) => smooth(0.2, 0.5, p.y) };
-    rig.add("matte", taper(strand(0, 0.026), [0.034, 0.036, 0.03, 0.026, 0.018], n(40), n(10)), bark, bend);
-    const second = strand(Math.PI, 0.026);
-    rig.add("matte", taper([...second, [0.0, 0.56, -0.01], [0.03, 0.605, 0], [0.075, 0.6, 0.005], [0.085, 0.565, 0]], [0.036, 0.032, 0.03, 0.024, 0.02, 0.012], n(48), n(10)), young, bend);
-    rig.add("matte", ball(0.05, n(14), 1, 0.8, 1), "#6d3440", root, { p: [0.005, -0.125, 0] });
-    rig.add("matte", ball(0.03, n(10), 1.2, 0.7, 1), "#8a4a48", root, { p: [0.028, -0.1, 0.022] });
-    // Thorns, fat and friendly.
-    ([[0.18, 0.6, 1], [0.27, 3.4, 0.9], [0.36, 1.9, 1], [0.45, 4.9, 0.8], [0.52, 2.6, 0.7]] as const).forEach(([y, a, s]) =>
-      rig.add("matte", taper([[0, 0, 0], [0.028, 0.012, 0], [0.05, 0.036, 0]], [0.017, 0.011, 0.002], 5, n(7)), fade("#c98a4c", "#ffd9a0", 0.01, 0.036), bend, { p: [Math.sin(a) * 0.03, y, Math.cos(a) * 0.032], r: [0, a - Math.PI / 2, 0], s: s * 1.35 }));
-    // Moss cuff above the hand.
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; rig.add("matte", ball(0.021, n(8)), i % 2 ? "#6fb23f" : "#97d14d", root, { p: [Math.sin(a) * 0.05, 0.092 + (i % 3) * 0.008, Math.cos(a) * 0.05] }); }
-    // The stubborn leaf, and a smaller one that gave in.
-    rig.add("matte", taper([[0, 0, 0], [0.03, 0.02, 0.01], [0.05, 0.035, 0.015]], [0.009, 0.007, 0.006], 5, 6), "#7fae3c", sprig);
-    rig.add("gloss", leaf(0.17, 0.062, 0.012, n(16), 0.3), (p, _n, o) => { o.set("#3fa845").lerp(new Color("#c6f05a"), clamp01(p.y / 0.17) * 0.6 + (Math.abs(p.x) < 0.007 ? 0.5 : 0)); }, sprig, { p: [0.045, 0.03, 0.015], r: [0.1, 0.2, -0.95] });
-    rig.add("gloss", leaf(0.085, 0.034, 0.009, n(12), 0.3), fade("#3fa845", "#a7e04e", 0, 0.08), top, { p: [-0.02, 0.13, 0.0], r: [0.1, -0.2, 1.1] });
-    // Lantern-berry at the tip.
-    rig.add("lit", ball(0.036, n(14), 1, 1.12, 1), fade("#ff3f86", "#ffc3a8", -0.03, 0.035), bud, { p: [0.008, -0.03, 0] });
-    for (let i = 0; i < 4; i++) rig.add("matte", leaf(0.036, 0.013, 0.005, 6, -0.4), "#7fc043", bud, { p: [0.008, 0.002, 0], r: [2.2, (i / 4) * TAU, 0] });
-  });
-  const motes = new Motes(5);
-  return {
-    rig, motes, tip: [0.03, 0.62, 0], tipBone: top,
-    update(_dt, t) {
-      const tickle = smooth(0.75, 0.8, (t * 0.23) % 1) * smooth(1, 0.9, (t * 0.23) % 1);
-      top.rotation.z = Math.sin(t * 1.4) * 0.035 + Math.sin(t * 31) * 0.03 * tickle;
-      sprig.rotation.set(Math.sin(t * 1.9) * 0.1, 0, Math.sin(t * 2.3) * 0.12 + Math.sin(t * 34) * 0.32 * tickle);
-      bud.rotation.z = Math.sin(t * 2.1 + 1) * 0.16;
-      const pulse = 1 + Math.sin(t * 2.6) * 0.18;
-      rig.lit.color.setScalar(1.25 * pulse);
-      motes.set(0, GLOW, 0.083, 0.545, 0, 0.13 * pulse, "#ff5f9a", 0.75);
-      for (let i = 1; i < 5; i++) { const l = (t * 0.32 + i * 0.25) % 1, a = i * 2.2 + t * 0.8; motes.set(i, i % 2 ? STAR : DUST, 0.05 + Math.sin(a) * 0.09, 0.5 + l * 0.2, Math.cos(a) * 0.09, (i % 2 ? 0.032 : 0.009) * Math.sin(l * Math.PI), i % 2 ? "#ffd0e0" : "#c9f56a", 0.9); }
-    },
-  };
-}
-
-function toffee(q: Quality): Parts {
-  const rig = new Rig("wand-toffee", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), drop = rig.bone(root, 0, 0.555, 0), drip = rig.bone(root, 0.032, 0.5, 0.02), bow = rig.bone(root, 0, 0.115, 0);
-  const amber = new Color("#ff9a1f"), deep = new Color("#a63c10"), honey = new Color("#ffd777");
-  const sugar: Paint = (p, _n, o) => { const r = Math.hypot(p.x, p.z), v = clamp01((p.y - 0.1) / 0.42), e = smooth(0.8, 1.2, r / mix(0.043, 0.032, v)); o.copy(deep).lerp(amber, e).lerp(honey, e * smooth(0.35, 1, v) * 0.75); };
-  const cream = new Color("#fff0d2"), rose = new Color("#f0476f");
-  rig.model(() => {
-    rig.add("gloss", twist(0.1, 0.535, (v) => mix(0.043, 0.03, v) * (1 + 0.1 * Math.sin(v * 9)), 3, 2.6, 0.27, n(24), n(30)), sugar, root);
-    // Waxed-paper wrapper, pinched and frilled at both ends.
-    rig.add("matte", twist(-0.1, 0.085, (v) => 0.044 + 0.007 * Math.sin(v * Math.PI), 10, 0.324, 0.05, q ? 40 : 20, 4), (p, _n, o) => { const a = Math.atan2(p.x, p.z) - (p.y + 0.1) * 11; o.copy(Math.sin(a * 5) > 0 ? rose : cream); }, root);
-    const frill = (up: number) => sculpt(new CylinderGeometry(1, 0.35, 1, n(36), 2, true), (p) => {
-      const v = p.y + 0.5, a = Math.atan2(p.x, p.z), r = 0.03 + v * v * 0.05 + 0.011 * v * Math.cos(a * 9);
-      p.set(Math.sin(a) * r, up * (v * 0.05 + 0.008 * v * Math.sin(a * 9 + 1)), Math.cos(a) * r);
-    });
-    for (const up of [1, -1]) {
-      const y = up > 0 ? 0.083 : -0.098;
-      const paint = fade(up > 0 ? "#f0476f" : "#fff0d2", up > 0 ? "#fff0d2" : "#f0476f", up > 0 ? 0.012 : -0.045, up > 0 ? 0.045 : -0.012);
-      rig.add("matte", frill(up), paint, root, { p: [0, y, 0] });
-      rig.add("matte", inside(frill(up)), paint, root, { p: [0, y, 0] });
-      rig.add("gloss", ring(0.036, 0.011, n(20)), "#ffa30f", root, { p: [0, y, 0], r: [Math.PI / 2, 0, 0] });
+    const cane = blend("#5b3a2a", ["#6d5a3a", (p, nn) => smooth(0.2, 0.9, nn.x) * 0.6], ["#4d5534", (p) => smooth(0.2, 0.4, p.y) * 0.75], ["#2c1d17", (p) => smooth(0.02, -0.02, Math.sin(p.y * 118) + 0.86) * 0.8]);
+    const a = line(0, 0.0072, 0.375), b = line(Math.PI, 0.0072, 0.33);
+    rig.add("bark", taper(a, [0.0098, 0.0088, 0.0078, 0.0066, 0.0056, 0.0046], n(70), n(11)), cane, root, { grain: 9 });
+    rig.add("bark", taper([...b, [0.004, 0.352, 0.007], [0.012, 0.378, 0.006], [0.016, 0.398, 0.002]], [0.0092, 0.0082, 0.0074, 0.006, 0.0042, 0.0022], n(76), n(10)), blend("#6a4530", ["#5c6139", (p) => smooth(0.18, 0.36, p.y) * 0.9]), root, { grain: 9 });
+    for (const [y, r] of [[-0.099, 0.0135], [0.372, 0.0054]] as const) rig.add("bark", ball(r, n(12), 1, 0.55, 1), "#6b513a", root, { p: [y < 0 ? 0 : a[22][0], y, y < 0 ? 0 : a[22][2]], grain: 8 });
+    // Thorns break from the bark at a slant, with a pale scar round each.
+    for (let k = 0; k < 13; k++) {
+      const v = 0.42 + k * 0.043, i = Math.min(21, Math.floor(v * 22)), p = (k % 2 ? b : a)[i], turn = k * 2.4, s = 0.75 + wobble(k) * 0.5;
+      rig.add("bark", taper([[0, -0.0015, 0], [0.0052, 0.0008, 0], [0.0095, 0.0014, 0], [0.0142, -0.0012, 0]], [0.0042, 0.0026, 0.0014, 0.0002], 5, n(7), 0.7), fade("#5d3324", "#a8764f", 0.004, 0.014, "x"), root, { p: [p[0] + Math.cos(turn) * 0.003, p[1], p[2] - Math.sin(turn) * 0.003], r: [0, turn, 0.12], s, grain: 10 });
     }
-    for (const s of [-1, 1]) rig.add("gloss", taper([[0, 0, 0.04], [s * 0.035, 0.022, 0.05], [s * 0.052, 0, 0.05], [s * 0.032, -0.014, 0.046], [0, 0, 0.04]], [0.007, 0.009, 0.01, 0.009, 0.007], 14, 6), "#ffa30f", bow, { p: [0, -0.032, 0] });
-    rig.add("gloss", ball(0.013, n(9)), "#ffcb30", bow, { p: [0, -0.032, 0.046] });
-    // A swirled caramel sits on top and never stops being warm.
-    const c1 = new Color("#ffe2a0"), c2 = new Color("#f58a1c");
-    rig.add("lit", sculpt(ball(0.064, n(32)), (p) => { const l = Math.hypot(p.x, p.y), a = Math.atan2(p.y, p.x) + l * 42; const k = 1 + 0.055 * Math.sin(a * 2) * smooth(0, 0.02, l); p.z *= 0.74 * k; p.x *= k; p.y *= k; }), (p, _n, o) => {
-      const l = Math.hypot(p.x, p.y), a = Math.atan2(p.y, p.x) + l * 42; o.copy(c2).lerp(c1, smooth(-0.35, 0.5, Math.sin(a * 2)) * 0.9).multiplyScalar(0.72 + 0.34 * smooth(-0.06, 0.06, p.y));
-    }, drop, { p: [0, 0.03, 0] });
-    rig.add("gloss", ball(0.036, n(14), 1, 0.7, 1), "#d86a14", root, { p: [0, 0.535, 0] });
-    rig.add("gloss", taper([[0, 0.03, 0], [0, 0, 0], [0, -0.045, 0]], [0.008, 0.01, 0.017], 6, n(8)), fade("#ffb648", "#ff8a1a", -0.05, 0.02), drip);
+    // Waxed linen thread, laid turn on turn, and tied off.
+    rig.add("cloth", taper(helix(19, -0.062, 0.058, (v) => 0.0158 + Math.sin(v * 9) * 0.0006, 19 * [8, 12, 16][q]), [0.0032, 0.0033, 0.0032], 19 * [8, 12, 16][q], [4, 5, 6][q]), blend("#7d6a4c", ["#4a3b2a", (p) => 0.5 + 0.5 * Math.sin(p.y * 900 + Math.atan2(p.x, p.z) * 3) - 0.4]), root, { grain: 3 });
+    rig.add("cloth", taper([[0.012, 0.055, 0.009], [0.017, 0.05, 0.012], [0.019, 0.036, 0.013], [0.0165, 0.022, 0.014]], [0.0018, 0.0018, 0.0016, 0.0022], 9, 5), "#7d6a4c", root, { grain: 3 });
+    // The stubborn leaf: folded along the rib, toothed, going brown at the edge.
+    rig.add("bark", taper([[0, 0, 0], [0.008, 0.006, 0.002], [0.016, 0.013, 0.004]], [0.0022, 0.0016, 0.0013], 5, 5), "#5c6139", sprig, { grain: 9 });
+    const leaf = (len: number, wide: number) => sheet(8, n(18), (u, v) => { const tooth = 1 + 0.13 * (((v * 11) % 1) - 0.4), w = Math.pow(Math.sin(Math.PI * Math.pow(v * 0.97 + 0.015, 0.78)), 0.85) * wide * tooth; return [u * w, v * len, Math.abs(u) * w * 0.42 - v * v * len * 0.32 + Math.sin(v * 14) * Math.abs(u) * 0.0012]; });
+    const green = blend("#4f6233", ["#8a8a55", (p) => smooth(0.0016, 0.0004, Math.abs(p.x)) + smooth(0.8, 1, Math.sin(Math.abs(p.x) * 420 - p.y * 330)) * 0.4], ["#6e4a26", (p) => smooth(0.034, 0.05, p.y) * 0.8]);
+    rig.add("leather", leaf(0.052, 0.0165), green, sprig, { p: [0.0155, 0.012, 0.004], r: [0.3, 0.35, -1.0], grain: 4, rough: 0.55 });
+    rig.add("leather", leaf(0.03, 0.0095), green, root, { p: [-0.006, 0.285, 0.004], r: [0.35, -0.5, 0.95], grain: 4, rough: 0.55 });
+    // A rosehip, lit from somewhere inside.
+    rig.add("skin", sculpt(ball(0.0092, n(16), 1, 1.25, 1), (p) => { if (p.y > 0.007) p.multiplyScalar(0.96); }), fade("#6d1f17", "#a8462a", -0.01, 0.01), hip, { p: [0.002, 0.004, 0], grain: 6, kind: "glass", ex: () => [0, 1.3, 0, 0] });
+    for (let k = 0; k < 5; k++) { const c = (k / 5) * TAU; rig.add("leather", taper([[0, 0, 0], [Math.sin(c) * 0.005, 0.004, Math.cos(c) * 0.005], [Math.sin(c) * 0.0075, 0.0105, Math.cos(c) * 0.0075]], [0.0014, 0.001, 0.0003], 4, 4), "#4a4a2c", hip, { p: [0.002, 0.0145, 0], grain: 6 }); }
   });
-  const motes = new Motes(5);
-  return {
-    rig, motes, tip: [0, 0.66, 0], tipBone: drop,
-    update(_dt, t) {
-      drop.rotation.y = Math.sin(t * 0.9) * 0.5; drop.scale.setScalar(1 + Math.sin(t * 2) * 0.03);
-      const d = (t * 0.22) % 1; drip.scale.set(1 - d * 0.15, 0.5 + smooth(0, 0.8, d) * 0.8 - smooth(0.9, 1, d) * 0.8, 1 - d * 0.15);
-      rig.lit.color.setScalar(1.2 + Math.sin(t * 2) * 0.15);
-      motes.set(0, GLOW, 0, 0.585, 0, 0.2 + Math.sin(t * 2) * 0.015, "#ff9a2e", 0.5);
-      const g = (t * 0.45) % 1.6; motes.set(1, STAR, Math.sin(g * 9) * 0.035, 0.12 + g * 0.42, 0.045, 0.055 * Math.sin(clamp01(g) * Math.PI), "#fff0c0", 1);
-      for (let i = 2; i < 5; i++) { const l = (t * 0.28 + i / 3) % 1; motes.set(i, DUST, Math.sin(i * 2.4 + l * 5) * 0.075, 0.55 + l * 0.17, Math.cos(i * 2.4 + l * 5) * 0.075, 0.009 * Math.sin(l * Math.PI), "#ffcf6b", 1); }
-    },
-  };
-}
-/** The other face of an open shell. */
-function inside(g: BufferGeometry): BufferGeometry {
-  const ix = g.index;
-  if (ix) for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); }
-  g.computeVertexNormals();
-  return g;
+  const motes = new Motes(4);
+  return { rig, motes, tip: [0.016, 0.425, 0], update(t) {
+    const w = smooth(0.8, 0.84, (t * 0.17) % 1) * smooth(1, 0.92, (t * 0.17) % 1); sprig.rotation.set(Math.sin(t * 1.9) * 0.06, 0, Math.sin(t * 1.4) * 0.07 + Math.sin(t * 29) * 0.14 * w); hip.rotation.z = Math.sin(t * 1.3) * 0.05;
+    motes.set(0, GLOW, 0.016, 0.409, 0, 0.05, "#c4502c", 0.22 + Math.sin(t * 1.7) * 0.05);
+    for (let i = 1; i < 4; i++) { const l = (t * 0.2 + i / 3) % 1, a = i * 2.2 + l * 2; motes.set(i, EMBER, 0.014 + Math.sin(a) * 0.022, 0.405 + l * 0.07, Math.cos(a) * 0.022, 0.0032, "#d98a4a", Math.sin(l * Math.PI) * 0.7); }
+  } };
 }
 
-function tidebell(q: Quality): Parts {
-  const rig = new Rig("wand-tidebell", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), hang = rig.bone(root, 0.088, 0.612, 0), clap = rig.bone(hang, 0.088, 0.572, 0);
-  const lo = new Color("#0f7f93"), hi = new Color("#7ff5e2"), foam = new Color("#eafff6");
-  const glass: Paint = (p, nn, o) => { const v = smooth(-0.1, 0.62, p.y); o.copy(lo).lerp(hi, clamp01(v * 0.75 + nn.y * 0.22 + nn.x * 0.12)); if (Math.sin(p.y * 38 + Math.atan2(p.x, p.z) * 1) > 0.93) o.lerp(foam, 0.65); };
+/** Barley-twist applewood, boiled in amber varnish, with a drop of real amber at the end. */
+function toffee(q: Quality): Wand {
+  const rig = new Rig("wand-toffee", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0);
   rig.model(() => {
-    const path: Vec[] = [[0, -0.12, 0], [0.012, 0.02, 0], [-0.012, 0.16, 0], [0.004, 0.3, 0], [-0.03, 0.42, 0]];
-    for (let i = 0; i <= 13; i++) { const v = i / 13, a = Math.PI * 0.94 - v * TAU * 0.78, r = mix(0.128, 0.118, v); path.push([0.085 + Math.cos(a) * r, 0.52 + Math.sin(a) * r, v * 0.03]); }
-    rig.add("gloss", taper(path, [0.034, 0.042, 0.037, 0.036, 0.034, 0.031, 0.026, 0.02, 0.013], n(60), n(11)), glass, root);
-    // Three little breakers run along the outside of the curl.
-    ([[1.02, 2.62, 1], [0.99, 1.95, 0.85], [0.93, 1.3, 0.7]] as const).forEach(([k, a, s]) =>
-      rig.add("gloss", taper([[0, 0, 0], [0.03, 0.022, 0], [0.034, 0.055, 0], [0.008, 0.066, 0]], [0.021, 0.018, 0.012, 0.004], 9, n(8)), fade("#4fe0d2", "#f2fffa", 0.005, 0.055), root, { p: [0.085 + Math.cos(a) * 0.13 * k, 0.52 + Math.sin(a) * 0.13 * k, 0.004], r: [0, 0, a - Math.PI / 2 - 0.3], s }));
-    // Rope grip and a pearl.
-    for (let i = 0; i < 6; i++) rig.add("matte", ring(0.041, 0.0135, n(14), 5), i % 2 ? "#fff0d2" : "#f7c98b", root, { p: [0.006 - i * 0.001, -0.065 + i * 0.024, 0], r: [Math.PI / 2 + 0.16, 0, 0] });
-    rig.add("gloss", ball(0.045, n(16)), fade("#d9b8ff", "#fff8f0", -0.04, 0.03), root, { p: [0, -0.135, 0] });
-    rig.add("gloss", ring(0.036, 0.01, n(18)), "#e8eefc", root, { p: [0.002, -0.1, 0], r: [Math.PI / 2, 0, 0] });
-    // The bell.
-    const silver = fade("#8fa3d8", "#ffffff", -0.095, -0.01);
-    rig.add("gloss", ring(0.015, 0.0055, 12, 5), "#ffffff", hang, { p: [0, -0.004, 0] });
-    const bell: [number, number][] = [[0.052, -0.105], [0.066, -0.108], [0.069, -0.099], [0.056, -0.083], [0.047, -0.06], [0.042, -0.036], [0.026, -0.019], [0, -0.014]];
-    rig.add("gloss", turned(bell, n(24), 18), silver, hang);
-    rig.add("gloss", inside(turned(bell.slice(3).map(([r, y]) => [r * 0.95, y - 0.004] as const), n(20))), "#5a5aa8", hang);
-    rig.add("gloss", ring(0.052, 0.0055, n(22), 5), "#ffd166", hang, { p: [0, -0.077, 0], r: [Math.PI / 2, 0, 0] });
-    rig.add("gloss", ball(0.021, n(10)), "#ffa30f", clap, { p: [0, -0.072, 0] });
+    const wood = blend("#8a5428", ["#4a2814", (p) => smooth(0.0098, 0.0062, Math.hypot(p.x, p.z)) * 0.85], ["#b98042", (_p, nn) => smooth(0.55, 1, Math.abs(nn.x)) * 0.35]);
+    rig.add("fur", shaft(0.088, 0.352, n(26), n(74), (v, a) => mix(0.0125, 0.0075, v) * (1 + 0.24 * Math.cos(2 * (a - v * TAU * 5.2)) * smooth(0, 0.05, v) * smooth(1, 0.96, v))), wood, root, { grain: 2.2, rough: 0.27 });
+    const grip: [number, number][] = [[0, -0.108], [0.007, -0.107], [0.0125, -0.1], [0.0135, -0.092], [0.0095, -0.084], [0.0088, -0.08], [0.0115, -0.077], [0.0115, -0.073], [0.0095, -0.07], [0.0118, -0.045], [0.0152, -0.012], [0.0158, 0.012], [0.0136, 0.04], [0.0102, 0.058], [0.0096, 0.063], [0.0132, 0.067], [0.0138, 0.071], [0.0128, 0.0755], [0.0106, 0.079], [0.0124, 0.084], [0.0126, 0.09]];
+    rig.add("fur", turned(grip, n(30)), blend("#6b3d1f", ["#3a2012", (p) => smooth(0.4, 0.9, Math.sin(p.y * 52 + 1.4)) * 0.4]), root, { grain: 2.2, rough: 0.3 });
+    for (const y of [-0.03, -0.024, 0.024, 0.03]) rig.add("fur", ring(y < 0 ? 0.01415 : 0.0149, 0.0006, n(26), 4), "#24140c", root, { p: [0, y, 0], r: flat, grain: 3 });
+    // A brass ferrule with a rolled lip holds the amber, with four little claws.
+    rig.add("brass", turned([[0.0074, 0.346], [0.0094, 0.347], [0.0098, 0.35], [0.0088, 0.353], [0.0086, 0.362], [0.0102, 0.365], [0.0104, 0.368], [0.007, 0.369]], n(24)), "#a87b3c", root, { grain: 6 });
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU + 0.4, c = Math.cos(a), s = Math.sin(a); rig.add("brass", taper([[c * 0.0092, 0.365, s * 0.0092], [c * 0.0128, 0.376, s * 0.0128], [c * 0.0122, 0.387, s * 0.0122], [c * 0.0092, 0.3925, s * 0.0092]], [0.0016, 0.0014, 0.0011, 0.0006], 7, 5), "#a87b3c", root, { grain: 6 }); }
+    rig.add("glaze", sculpt(ball(0.0125, n(24), 1, 1.3, 1), (p) => { const k = 1 + 0.05 * Math.sin(p.x * 300 + 1) * Math.sin(p.y * 210) + (p.y > 0 ? p.y * -4 : 0); p.x *= k; p.z *= k * 0.94; }), fade("#7a3208", "#c47818", -0.012, 0.014), root, { p: [0, 0.383, 0], grain: 9, kind: "glass", ex: () => [0, 1.25, 0, 0] });
   });
-  const motes = new Motes(6);
-  return {
-    rig, motes, tip: [0.06, 0.66, 0], tipBone: root,
-    update(_dt, t) {
-      const c = t % 4.2, ringing = Math.exp(-c * 1.1) * smooth(0, 0.08, c);
-      hang.rotation.z = Math.sin(t * 1.7) * 0.08 + Math.sin(c * 13) * 0.62 * ringing;
-      hang.rotation.x = Math.sin(t * 1.3) * 0.06;
-      clap.rotation.z = -Math.sin(c * 13 - 0.9) * 0.55 * ringing - hang.rotation.z * 0.3;
-      for (let i = 0; i < 2; i++) { const l = clamp01((c - i * 0.28) / 0.9); motes.set(i, HALO, 0.088, 0.53, 0, 0.05 + l * 0.22, "#a8fff0", (1 - l) * 0.65 * (l > 0 ? 1 : 0)); }
-      motes.set(2, GLOW, 0.088, 0.53, -0.02, 0.19, "#4fe8d8", 0.35 + ringing * 0.5);
-      for (let i = 3; i < 6; i++) { const l = (t * 0.35 + i / 3) % 1, a = i * 2.1 + l * 2; motes.set(i, i === 3 ? STAR : DUST, 0.085 + Math.cos(a) * 0.15, 0.5 + Math.sin(a) * 0.15, 0.04, (i === 3 ? 0.05 : 0.01) * Math.sin(l * Math.PI), "#d8fff6", 0.9); }
-    },
-  };
+  const motes = new Motes(3);
+  return { rig, motes, tip: [0, 0.4, 0], update(t) {
+    motes.set(0, GLOW, 0, 0.384, 0, 0.06, "#d9822a", 0.3 + Math.sin(t * 1.6) * 0.06); motes.set(1, GLINT, 0.004, 0.39, 0.012, 0.014, "#ffe0a8", smooth(0.86, 0.93, (t * 0.21) % 1) * smooth(1, 0.94, (t * 0.21) % 1));
+    const l = (t * 0.16) % 1; motes.set(2, EMBER, Math.sin(l * 9) * 0.016, 0.395 + l * 0.06, 0.005, 0.003, "#e8a04a", Math.sin(l * Math.PI) * 0.6);
+  } };
 }
 
-function stormfork(q: Quality): Parts {
-  const rig = new Rig("wand-stormfork", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), cloud = rig.bone(root, 0.0, 0.5, 0), puff = rig.bone(cloud, 0.03, 0.52, 0.01);
-  const steel = fade("#3b2f8f", "#8b7bff", -0.1, 0.62), copper = fade("#e0713c", "#ffc07a", -0.02, 0.02);
+/** Sea glass drawn out like a breaking wave, on a tarred driftwood grip, with a silver watch bell. */
+function tidebell(q: Quality): Wand {
+  const rig = new Rig("wand-tidebell", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0), hang = rig.bone(root, 0.0245, 0.346, 0), clap = rig.bone(hang, 0.0245, 0.334, 0);
   rig.model(() => {
-    rig.add("gloss", taper([[0, -0.12, 0], [0.008, 0.02, 0], [0, 0.16, 0], [0, 0.27, 0]], [0.034, 0.038, 0.032, 0.042], n(18), n(12)), steel, root);
-    // Uneven prongs: the left one is taller and knows it.
-    rig.add("gloss", taper([[0, 0.25, 0], [-0.075, 0.31, 0], [-0.118, 0.4, 0], [-0.1, 0.5, 0], [-0.128, 0.585, 0], [-0.098, 0.675, 0]], [0.038, 0.034, 0.03, 0.028, 0.022, 0.006], n(28), n(10)), steel, root);
-    rig.add("gloss", taper([[0, 0.25, 0], [0.075, 0.305, 0], [0.122, 0.385, 0], [0.102, 0.465, 0], [0.135, 0.545, 0], [0.12, 0.59, 0]], [0.038, 0.034, 0.03, 0.027, 0.021, 0.006], n(26), n(10)), steel, root);
-    const coil: Vec[] = Array.from({ length: 27 }, (_, i) => { const a = (i / 26) * TAU * 4; return [Math.sin(a) * 0.041, 0.13 + (i / 26) * 0.1, Math.cos(a) * 0.041] as const; });
-    rig.add("gloss", taper(coil, [0.005, 0.0105, 0.0105, 0.0105, 0.005], n(48), 5), copper, root);
-    for (const [x, y, r] of [[-0.118, 0.4, 0.35], [0.121, 0.385, -0.35]] as const) rig.add("gloss", ring(0.031, 0.011, n(16)), "#ff9a5c", root, { p: [x, y, 0], r: [Math.PI / 2, r, 0] });
-    for (let i = 0; i < 3; i++) rig.add("matte", ring(0.04, 0.015, n(18)), i % 2 ? "#ff8f5a" : "#5b45c9", root, { p: [0.004, -0.055 + i * 0.045, 0], r: [Math.PI / 2 + 0.2, 0, 0] });
-    rig.add("gloss", sculpt(ball(0.05, n(14)), (p) => { p.y *= 0.95; if (p.y < 0) p.multiplyScalar(1 + p.y * 3); }), copper, root, { p: [0, -0.135, 0] });
-    const puffPaint: Paint = (p, nn, o) => { o.set("#5a48d8").lerp(new Color("#fff2ff"), smooth(-0.7, 0.95, nn.y + p.y * 4)); };
-    ([[0, 0.012, 0, 0.066], [-0.052, -0.006, 0.012, 0.045], [-0.02, 0.045, -0.02, 0.046], [0.012, -0.012, 0.045, 0.04], [0, -0.008, -0.045, 0.043]] as const).forEach(([x, y, z, r]) => rig.add("matte", ball(r, n(13), 1, 0.92, 1), puffPaint, cloud, { p: [x, y, z] }));
-    ([[0.026, -0.014, 0.012, 0.046], [0.005, 0.026, 0.02, 0.045]] as const).forEach(([x, y, z, r]) => rig.add("matte", ball(r, n(13), 1, 0.92, 1), puffPaint, puff, { p: [x, y, z] }));
+    const drift = shaft(-0.106, 0.092, n(20), n(34), (v, a) => (0.0132 + 0.002 * Math.sin(v * 8.5 + 0.6) - 0.004 * smooth(0.85, 1, v)) * (1 + 0.05 * noise(a, v * 0.2)) * (v < 0.03 ? 0.7 + v * 10 : 1));
+    rig.add("timber", drift, blend("#7d7466", ["#4d463d", (p) => 0.5 + 0.5 * noise(Math.atan2(p.x, p.z), p.y)]), root, { grain: 11 });
+    rig.add("cloth", taper(helix(13, -0.05, 0.034, () => 0.0156, 13 * [8, 12, 15][q]), [0.0032, 0.0032], 13 * [8, 12, 15][q], [4, 5, 6][q]), blend("#6e5b3e", ["#2e261d", (p) => 0.55 * (0.5 + 0.5 * Math.sin(p.y * 1500 + Math.atan2(p.x, p.z) * 5))]), root, { grain: 3 });
+    const path: Vec[] = [[0, 0.075, 0], [0.002, 0.13, 0.001], [-0.003, 0.19, 0], [0, 0.25, -0.001], [-0.004, 0.3, 0]];
+    for (let i = 1; i <= 15; i++) { const v = i / 15, a = Math.PI * 0.98 - v * TAU * 0.98, r = mix(0.034, 0.017, v); path.push([0.03 + Math.cos(a) * r, 0.345 + Math.sin(a) * r * 1.05, v * 0.004]); }
+    const sea = blend("#5b7a72", ["#8f9c92", (p) => smooth(0.3, 0.385, p.y) * 0.8], ["#2f4a47", (p) => smooth(0.16, 0.08, p.y) * 0.8]);
+    rig.add("glaze", taper(path, [0.0078, 0.0092, 0.0084, 0.0076, 0.0072, 0.0062, 0.0046, 0.0028, 0.0012], n(92), n(14)), sea, root, { grain: 7, kind: "glass", ex: (p) => [0, 0.22 + 0.5 * smooth(0.25, 0.36, p.y), 0, 0] });
+    // Verdigris wire and a cap where glass meets wood.
+    rig.add("brass", turned([[0.0098, 0.076], [0.0122, 0.078], [0.0126, 0.082], [0.0112, 0.086], [0.0108, 0.096], [0.0118, 0.099], [0.0092, 0.101]], n(22)), "#8f8a72", root, { grain: 6, rough: 0.42 });
+    rig.add("brass", taper(helix(3.5, 0.1, 0.135, (v) => 0.0098 - v * 0.0006, n(60)), [0.0009, 0.0009, 0.0005], n(60), 4), "#8f8a72", root, { grain: 8, rough: 0.4 });
+    // The bell, cast thin, tarnished in the hollows.
+    const silver = blend("#b9b6ab", ["#4a4a48", (p) => smooth(-0.0155, -0.0145, p.y) * smooth(-0.0125, -0.0135, p.y) * 0.8 + smooth(-0.005, -0.001, p.y) * 0.6]);
+    rig.add("brass", ring(0.0033, 0.0008, 12, 5), "#a8a69c", hang, { p: [0, -0.0005, 0], grain: 6, rough: 0.35 });
+    const bell: [number, number][] = [[0.0108, -0.0245], [0.0126, -0.025], [0.0129, -0.0235], [0.0112, -0.0205], [0.0094, -0.0155], [0.009, -0.0142], [0.0092, -0.0128], [0.0084, -0.0095], [0.0062, -0.0062], [0.0026, -0.0046], [0, -0.0042]];
+    rig.add("brass", turned(bell, n(28)), silver, hang, { grain: 7, rough: 0.24 });
+    rig.add("brass", ball(0.0034, n(10)), "#7a776c", clap, { p: [0, -0.0125, 0], rough: 0.35 });
   });
-  const motes = new Motes(9), flash = new Color("#ffd12e"), rain = new Color("#8fd8ff");
-  return {
-    rig, motes, tip: [0, 0.67, 0], tipBone: root,
-    update(_dt, t) {
-      cloud.position.y = 0.5 + Math.sin(t * 1.6) * 0.01; cloud.rotation.y = Math.sin(t * 0.7) * 0.3;
-      const k = 1 + Math.sin(t * 2.4) * 0.05; puff.scale.set(k, 2 - k, k);
-      // Two quick strikes, then a sulk.
-      const beat = Math.floor(t * 9), on = wobble(beat) > 0.66 || t % 1.9 < 0.3;
-      const s = on ? 1 : 0; cloud.scale.setScalar(1 + s * 0.05);
-      motes.set(0, GLOW, 0, 0.49, 0.03, 0.24, flash, 0.16 + s * 0.45);
-      motes.set(1, BOLT, -0.012, 0.385, 0.05, 0.085, flash, s, 0.1 + (beat % 5) * 0.03);
-      motes.set(2, BOLT, 0.066, 0.545, 0.05, 0.06, flash, wobble(beat + 9) > 0.55 ? s : 0, 1.4);
-      motes.set(3, BOLT, -0.07, 0.565, 0.05, 0.06, flash, wobble(beat + 5) > 0.55 ? s : 0, -1.1);
-      for (let i = 4; i < 9; i++) { const l = (t * 1.1 + i * 0.37) % 1; motes.set(i, DUST, Math.sin(i * 2.6) * 0.05, 0.45 - l * 0.16, Math.cos(i * 3.1) * 0.05, 0.0085 * (1 - l * 0.6), rain, 1 - l * l); }
-    },
-  };
+  const motes = new Motes(4);
+  return { rig, motes, tip: [0.03, 0.385, 0], update(t) {
+    const c = t % 5.2, r = Math.exp(-c * 1.1) * smooth(0, 0.08, c); hang.rotation.z = Math.sin(t * 1.5) * 0.08 + Math.sin(c * 14) * 0.5 * r; hang.rotation.x = Math.sin(t * 1.2) * 0.07; clap.rotation.z = -Math.sin(c * 14 - 0.9) * 0.6 * r;
+    motes.set(0, GLOW, 0.028, 0.345, -0.006, 0.075, "#6d8278", 0.16 + r * 0.25);
+    for (let i = 0; i < 2; i++) { const l = clamp01((c - i * 0.22) / 0.8); motes.set(1 + i, HALO, 0.0245, 0.328, 0, 0.012 + l * 0.07, "#b8cfc6", l > 0 ? (1 - l) * (1 - l) * 0.3 : 0); }
+    motes.set(3, GLINT, 0.03, 0.326, 0.011, 0.013, "#e8f0ea", r * 0.9);
+  } };
 }
 
-function emberheart(q: Quality): Parts {
-  const rig = new Rig("wand-emberheart", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), heart = rig.bone(root, 0, 0.5, 0);
-  const char: Paint = (p, nn, o) => { o.set("#4a2d52").lerp(new Color("#8a5a63"), clamp01(0.3 + nn.y * 0.35 + Math.sin(Math.atan2(p.x, p.z) * 5 + p.y * 14) * 0.3)); o.lerp(new Color("#2fae74"), smooth(0.3, 0.42, p.y) * 0.32); };
+/** A smith's tuning fork in black iron, wound with copper, keeping a thimble of bad weather. */
+function stormfork(q: Quality): Wand {
+  const rig = new Rig("wand-stormfork", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0);
   rig.model(() => {
-    const trunk = sculpt(taper([[0, -0.13, 0], [0.012, 0, 0], [-0.012, 0.15, 0.004], [0.006, 0.28, 0], [0, 0.39, 0]], [0.046, 0.04, 0.037, 0.04, 0.062], n(34), n(18)), (p) => { const a = Math.atan2(p.x, p.z), k = 1 + 0.1 * Math.sin(a * 5 + p.y * 14); p.x *= k; p.z *= k; });
-    rig.add("matte", trunk, char, root);
-    // Five roots grip the ember, no two alike.
-    ([[0.2, 1, 0.68], [1.5, 0.86, 0.6], [2.8, 1.06, 0.66], [4.0, 0.9, 0.61], [5.2, 1.0, 0.7]] as const).forEach(([a, w, y]) => {
-      const c = Math.cos(a), s = Math.sin(a), at = (r: number, h: number, turn = 0): Vec => [Math.cos(a + turn) * r * w, h, Math.sin(a + turn) * r * w];
-      rig.add("matte", taper([[c * 0.02, 0.36, s * 0.02], at(0.085, 0.42), at(0.112, 0.505, 0.12), at(0.082, 0.59, 0.28), at(0.026, y, 0.45)], [0.026, 0.026, 0.022, 0.017, 0.005], n(20), n(8)), char, root);
-    });
-    rig.add("matte", taper([[0.02, 0.2, 0], [0.06, 0.235, 0.01], [0.075, 0.275, 0.02]], [0.018, 0.013, 0.004], 7, n(7)), char, root);
-    // The ember itself, cut like a coal.
-    const coal = new IcosahedronGeometry(0.076, q === 0 ? 0 : 1);
-    coal.computeVertexNormals();
-
-    rig.add("lit", coal, (_p, nn, o) => { const k = wobble(Math.round(nn.x * 40) + Math.round(nn.y * 40) * 7 + Math.round(nn.z * 40) * 13); o.set("#009447").lerp(new Color("#6dff1f"), clamp01(k * 0.7 + nn.y * 0.3 - 0.1)); }, heart, { s: [1, 1.16, 1] });
-    // Hot cracks down the wood.
-    ([[0.35, 0.32, 0.12], [2.4, 0.3, 0.02], [4.3, 0.34, 0.16]] as const).forEach(([a, top, low]) => {
-      const pts: Vec[] = Array.from({ length: 7 }, (_, i) => { const v = i / 6, b = a + (i % 2 ? 0.2 : -0.16), y = mix(top + 0.06, low, v), r = 0.036 + smooth(0.28, 0.39, y) * 0.016; return [Math.sin(b) * r, y, Math.cos(b) * r]; });
-      rig.add("lit", taper(pts, [0.002, 0.0105, 0.008, 0.007, 0.002], n(16), 5), fade("#00a34a", "#7dff52", low, top), root);
-    });
-    // Gold collars, because gold comes close to it.
-    rig.add("gloss", ring(0.044, 0.013, n(20)), fade("#cc7010", "#ffcb30", -0.02, 0.02), root, { p: [0.004, 0.092, 0], r: [Math.PI / 2 + 0.1, 0, 0] });
-    rig.add("gloss", ring(0.046, 0.013, n(20)), fade("#cc7010", "#ffcb30", -0.02, 0.02), root, { p: [0.004, -0.085, 0], r: [Math.PI / 2 - 0.1, 0, 0] });
-    rig.add("gloss", coin(0.034, 0.012, n(14)), "#ffa30f", root, { p: [0, 0.0915, 0.055], r: [Math.PI / 2, 0, 0] });
+    rig.add("fur", shaft(-0.1, 0.075, n(22), n(30), (v, a) => (0.0112 + 0.0036 * Math.sin(smooth(0, 1, v) * Math.PI) + (v < 0.06 ? 0.0022 : 0)) * (1 - 0.07 * Math.pow(Math.abs(Math.cos(a * 3)), 3))), blend("#5a4a3a", ["#2e261f", (p) => 0.4 + 0.4 * noise(Math.atan2(p.x, p.z), p.y)]), root, { grain: 2.4, rough: 0.5 });
+    const iron = blend("#3b3c3e", ["#6e6a66", (_p, nn) => smooth(0.9, 1, Math.max(Math.abs(nn.x), Math.abs(nn.z))) * 0.35], ["#4a3a4a", (p) => smooth(0.33, 0.4, p.y) * 0.5], ["#7a4526", (p) => smooth(0.7, 1, Math.sin(p.y * 90 + p.x * 160)) * 0.35]);
+    // Forged square, so every edge catches a light.
+    const bar = (pts: Vec[], r: number[], along: number) => { const g = taper(pts, r, along, 4).toNonIndexed(); g.computeVertexNormals(); return g; };
+    rig.add("iron", bar([[0, 0.066, 0], [0, 0.12, 0], [0, 0.19, 0], [0, 0.222, 0]], [0.0098, 0.0092, 0.0098, 0.0125], n(16)), iron, root, { grain: 7 });
+    for (const s of both) rig.add("iron", bar([[0, 0.212, 0], [s * 0.014, 0.226, 0], [s * 0.0235, 0.248, 0], [s * 0.0225, 0.3, 0], [s * (s < 0 ? 0.0255 : 0.0245), s < 0 ? 0.372 : 0.352, 0], [s * 0.0205, s < 0 ? 0.402 : 0.376, 0]], [0.0118, 0.0102, 0.0088, 0.0078, 0.006, 0.0008], n(30)), iron, root, { grain: 7 });
+    for (const [y, r] of [[-0.098, 0.0142], [0.064, 0.0142], [0.078, 0.0128]] as const) rig.add("iron", ring(r, 0.0023, n(24), 6), "#333436", root, { p: [0, y, 0], r: flat, s: [1, 1, 1.8], grain: 7 });
+    rig.add("iron", ball(0.0125, n(16), 1, 0.7, 1), "#333436", root, { p: [0, -0.103, 0], grain: 7 });
+    rig.add("brass", taper(helix(11, 0.128, 0.172, () => 0.0112, 11 * [7, 11, 15][q]), [0.0013, 0.002, 0.002, 0.0013], 11 * [7, 11, 15][q], [4, 5, 6][q]), blend("#8a4a2c", ["#3f5a50", (p) => smooth(0.6, 1, Math.sin(p.y * 240 + p.x * 200)) * 0.5]), root, { grain: 7, rough: 0.36 });
+    for (const s of both) rig.add("brass", taper([[0, s < 0 ? 0.128 : 0.172, 0.0115], [s * 0.006, s < 0 ? 0.15 : 0.2, 0.011], [s * 0.0235, 0.252, 0.0085], [s * 0.0225, 0.29, 0.0076]], [0.0013, 0.0013, 0.0013, 0.0011], n(18), 5), "#8a4a2c", root, { grain: 7, rough: 0.36 });
+    for (const s of both) rig.add("brass", taper(helix(3, 0.284, 0.296, () => 0.0088, n(36)), [0.0011, 0.0011], n(36), 4), "#8a4a2c", root, { p: [s * 0.0225, 0, 0], grain: 7, rough: 0.36 });
   });
-  const motes = new Motes(9), green = new Color("#22ff55"), deep = new Color("#0fd850");
-  return {
-    rig, motes, tip: [0, 0.7, 0], tipBone: root,
-    update(_dt, t) {
-      const beat = Math.pow(Math.max(0, Math.sin(t * 2.5)), 4) + 0.55 * Math.pow(Math.max(0, Math.sin(t * 2.5 - 0.75)), 6);
-      heart.scale.setScalar(1 + beat * 0.13); heart.rotation.y = t * 0.45; heart.position.y = 0.5 + Math.sin(t * 38) * 0.0012;
-      rig.lit.color.setScalar(1.05 + beat * 0.35);
-      motes.set(0, GLOW, 0, 0.5, 0, 0.27 + beat * 0.07, green, 0.55 + beat * 0.3);
-      motes.set(1, GLOW, 0, 0.32, 0.02, 0.13, deep, 0.3 + beat * 0.2);
-      for (let i = 2; i < 9; i++) { const l = (t * 0.5 + i / 7) % 1, a = i * 2.4 + l * 3; motes.set(i, i % 3 ? DUST : STAR, Math.sin(a) * (0.05 + l * 0.05), 0.54 + l * 0.26, Math.cos(a) * (0.05 + l * 0.05), (i % 3 ? 0.012 : 0.04) * Math.sin(l * Math.PI), i % 2 ? green : "#d4ff9a", 1); }
-    },
-  };
+  const motes = new Motes(11), arc = new Color("#a9c4e8"), haze = new Color("#23272e");
+  return { rig, motes, tip: [0, 0.395, 0], update(t) {
+    // A small weather system turns over between the tines, and sometimes loses its temper.
+    const beat = Math.floor(t * 11), on = t % 3.4 < 0.32 && wobble(beat) > 0.35 ? 1 : 0;
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + t * 0.5, y = 0.318 + Math.sin(i * 2.1 + t * 0.4) * 0.018; motes.set(i, SMOKE, Math.sin(a) * 0.0105, y, Math.cos(a) * 0.0105, 0.0195 + 0.004 * Math.sin(i + t * 0.8), haze, 0.62 + on * 0.1, i * 1.7 + t * 0.12); }
+    motes.set(7, GLOW, 0, 0.32, 0.004, 0.07, arc, on * 0.8 + 0.05); motes.set(8, ARC, 0, 0.306 + wobble(beat) * 0.045, 0.012, 0.024, arc, on, Math.PI / 2 + (wobble(beat + 3) - 0.5) * 0.7); motes.set(9, ARC, 0.002, 0.345, 0.01, 0.021, arc, wobble(beat + 9) > 0.5 ? on * 0.8 : 0, Math.PI / 2 - 0.4);
+    motes.set(10, EMBER, -0.0205, 0.402, 0, 0.004, arc, on);
+  } };
 }
 
-function firstLight(q: Quality): Parts {
-  const rig = new Rig("wand-firstlight", q, false, true), n = (x: number) => rig.n(x);
-  const root = rig.bone(null, 0, 0, 0), sun = rig.bone(root, 0, 0.51, 0), rays = rig.bone(sun, 0, 0.51, 0), band = rig.bone(root, 0, 0.51, 0), mist = rig.bone(root, 0, 0.46, 0);
-  const brass = fade("#c46a10", "#ffcb30", 0.33, 0.68), R = 0.108;
+/** Charred oak, split by the live ember that grew in it, held together by a smith. */
+function emberheart(q: Quality): Wand {
+  const rig = new Rig("wand-emberheart", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0), heart = rig.bone(root, 0, 0.325, 0), G = "#18d868";
   rig.model(() => {
-    // Midnight enamel handle with a gold vine.
-    rig.add("gloss", turned([[0, -0.13], [0.03, -0.125], [0.036, -0.09], [0.03, -0.05], [0.041, 0.02], [0.036, 0.12], [0.026, 0.24], [0.032, 0.31], [0.05, 0.36], [0, 0.375]], n(16), n(22)), fade("#2b2a8f", "#e06a9a", 0.05, 0.34), root);
-    const vine: Vec[] = Array.from({ length: 25 }, (_, i) => { const v = i / 24, a = v * TAU * 1.6, r = mix(0.041, 0.032, v); return [Math.sin(a) * r, mix(0.07, 0.31, v), Math.cos(a) * r]; });
-    rig.add("gloss", taper(vine, [0.003, 0.0085, 0.0085, 0.006], n(30), 5), "#ffa30f", root);
-    for (const y of [-0.105, 0.065]) rig.add("gloss", ring(0.036, 0.0125, n(20)), "#ffa30f", root, { p: [0, y, 0], r: [Math.PI / 2, 0, 0] });
-    rig.add("gloss", ball(0.04, n(14), 1, 0.8, 1), fade("#cc7010", "#ffcb30", -0.03, 0.03), root, { p: [0, -0.142, 0] });
-    for (const [x, y, z, s] of [[0.012, 0.015, 0.037, 1], [-0.022, -0.03, 0.025, 0.7]] as const) rig.add("gloss", cutout(starShape(0.016 * s, 0.45), 0.004, 0.003, 1, 1), "#ffcb30", root, { p: [x, y, z], r: [0, x * 14, 0.2] });
-    // Cage: a cup of leaves, six bowed ribs, a crown.
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.26, c = Math.cos(a), s = Math.sin(a);
-      rig.add("gloss", taper([[c * 0.035, 0.36, s * 0.035], [c * 0.09, 0.425, s * 0.09], [c * R, 0.51, s * R], [c * 0.082, 0.6, s * 0.082], [c * 0.014, 0.645, s * 0.014]], [0.012, 0.0095, 0.0085, 0.0095, 0.011], n(11), n(6)), brass, root);
-      rig.add("gloss", leaf(0.062, 0.024, 0.007, 7, -0.5), brass, root, { p: [Math.cos(a + 0.52) * 0.033, 0.355, Math.sin(a + 0.52) * 0.033], r: [0, Math.PI / 2 - a - 0.52, 0] });
+    const char = blend("#2b2320", ["#5a5049", (p, nn) => smooth(0.1, 0.8, nn.y + noise(Math.atan2(p.x, p.z), p.y) * 0.6) * 0.5], ["#4a3324", (p) => smooth(0.06, -0.04, p.y) * 0.85], ["#0d0b0a", (p) => smooth(0.18, 0.3, p.y) * 0.5]);
+    // Charcoal breaks into little cushions: a net of cracks deepens towards the fire.
+    const crazed = (a: number, y: number, v: number) => { const g = smooth(0.35, 0.95, v), u = Math.abs(((a * 1.9 + Math.sin(y * 70) * 0.35 + 9) % 1) - 0.5), w = Math.abs(((y * 74 + Math.sin(a * 3) * 0.3 + 9) % 1) - 0.5); return 1 - g * 0.16 * Math.max(smooth(0.13, 0.02, u), smooth(0.13, 0.02, w)); };
+    rig.add("timber", shaft(-0.106, 0.292, n(38), n(96), (v, a) => (0.0132 + 0.0022 * Math.sin(v * 9 + 0.5) - 0.003 * smooth(0.3, 0.6, v) + 0.0058 * smooth(0.8, 1, v)) * crazed(a, v * 0.4, v) * (1 + 0.05 * noise(a, v * 0.12)) * (v < 0.02 ? 0.75 : 1), (v) => [Math.sin(v * 7) * 0.0032, Math.sin(v * 5 + 1) * 0.0022]), char, root, { grain: 9 });
+    // Splinters of the split head stand round the ember like a crown of teeth.
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + wobble(k) * 0.5, c = Math.cos(a), s = Math.sin(a), h = 0.352 + wobble(k + 4) * 0.045, w = 0.0062 + wobble(k + 9) * 0.0022;
+      rig.add("timber", taper([[c * 0.0075, 0.268, s * 0.0075], [c * 0.0155, 0.296, s * 0.0155], [c * 0.0205, 0.325, s * 0.0205], [c * 0.0165, h - 0.014, s * 0.0165], [c * 0.0085 + 0.002, h + 0.006, s * 0.0085]], [w, w * 0.95, w * 0.72, w * 0.5, 0.0005], n(20), n(8), 0.6), char, root, { grain: 9 });
     }
-    rig.add("gloss", ring(R + 0.006, 0.0095, n(30), 5), "#ffb01c", band, { r: [Math.PI / 2, 0, 0] });
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; rig.add("gloss", ball(0.0145, n(8)), "#fff0c0", band, { p: [Math.cos(a) * (R + 0.008), 0, Math.sin(a) * (R + 0.008)] }); }
-    rig.add("gloss", ball(0.026, n(12), 1, 0.75, 1), brass, root, { p: [0, 0.65, 0] });
-    rig.add("gloss", cutout(starShape(0.042, 0.42, 5), 0.007, 0.005, 1), "#ffcb30", root, { p: [0.004, 0.7, 0], r: [0, 0, 0.16] });
-    // The sunrise, with its own bank of cloud.
-    rig.add("lit", ball(0.06, n(18)), fade("#ff2f63", "#ffc02e", -0.045, 0.03), sun);
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; rig.add("lit", taper([[0, 0.058, 0], [0.003, i % 2 ? 0.084 : 0.094, 0]], [0.011, 0.002], 3, 6), "#ffa21a", rays, { r: [0, 0, a] }); }
-    ([[0.036, 0, 0.044, 0.03], [-0.012, -0.006, 0.058, 0.026], [-0.05, 0, 0.026, 0.028], [0.058, -0.004, -0.012, 0.026], [-0.03, 0, -0.046, 0.03], [0.022, -0.004, -0.05, 0.027]] as const).forEach(([x, y, z, r]) => rig.add("matte", ball(r, n(9), 1.1, 0.72, 1), fade("#ff8fb4", "#fff1e6", -0.012, 0.018), mist, { p: [x, y, z] }));
+    // The ember: a coal, cracked, brighter in the cracks than on the faces.
+    rig.add("lit", sculpt(ball(0.0142, n(30), 1, 1.2, 1), (p) => { const k = 0.9 + 0.2 * wobble(Math.round(p.x * 210) + Math.round(p.y * 180) * 7 + Math.round(p.z * 210) * 13); p.multiplyScalar(k); }), (p, nn, o) => { const k = wobble(Math.round(p.x * 260) + Math.round(p.y * 220) * 7 + Math.round(p.z * 260) * 13); o.set(G).multiplyScalar(0.10 + 3.2 * k * k * k + 0.4 * Math.max(0, -nn.y)); }, heart);
+    // Hot seams run down from it and die away.
+    for (const [a, low, w] of [[0.5, 0.2, 1], [2.7, 0.225, 0.8], [4.4, 0.17, 1]] as const) {
+      const pts: Vec[] = Array.from({ length: 9 }, (_, i) => { const v = i / 8, y = mix(0.292, low, v), b = a + (wobble(i * 3 + a) - 0.5) * 0.55, sv = (y + 0.106) / 0.398, r = 0.0106 + 0.0022 * Math.sin(sv * 9 + 0.5) + 0.0052 * smooth(0.8, 1, sv); return [Math.sin(b) * r + Math.sin(sv * 7) * 0.0032, y, Math.cos(b) * r + Math.sin(sv * 5 + 1) * 0.0022]; });
+      rig.add("lit", taper(pts, [0.0021 * w, 0.0017 * w, 0.0012 * w, 0.0004], n(26), 5), (p, _n, o) => { o.set(G).multiplyScalar(mix(0.05, 1.7, smooth(low, 0.29, p.y))); }, root);
+    }
+    // Hammered straps, each with its rivet, and a brass pommel.
+    for (const [y, r] of [[0.262, 0.0148], [0.082, 0.0143], [-0.088, 0.0139]] as const) {
+      const sv = (y + 0.106) / 0.398, x = Math.sin(sv * 7) * 0.0032, z = Math.sin(sv * 5 + 1) * 0.0022;
+      rig.add("iron", sculpt(ring(r, 0.0021, n(30), 8), (p) => { const k = 1 + 0.045 * Math.sin(Math.atan2(p.y, p.x) * 11); p.x *= k; p.y *= k; p.z *= 2.6; }), "#3a3b3d", root, { p: [x, y, z], r: flat, grain: 7 });
+      rig.add("brass", ball(0.0027, n(9), 1, 1, 0.6), "#a87b3c", root, { p: [x, y, z + r + 0.002], grain: 7 });
+    }
+    rig.add("brass", turned([[0, -0.119], [0.0075, -0.118], [0.0122, -0.113], [0.0128, -0.108], [0.0108, -0.104], [0.0118, -0.1], [0.0112, -0.097]], n(24)), "#9a7038", root, { grain: 6 });
   });
-  const motes = new Motes(10), gold = new Color("#ff9a1f"), pink = new Color("#ff4f86");
-  return {
-    rig, motes, tip: [0, 0.74, 0], tipBone: root,
-    update(_dt, t) {
-      const b = Math.sin(t * 1.5);
-      sun.position.y = 0.512 + b * 0.008; sun.rotation.y = Math.sin(t * 0.6) * 0.5; rays.rotation.z = t * 0.5; rays.scale.setScalar(1 + Math.sin(t * 3) * 0.07);
-      band.rotation.set(0.32 + Math.sin(t * 0.8) * 0.14, t * 0.7, 0.2); mist.rotation.y = -t * 0.35;
-      rig.lit.color.setScalar(1.12 + b * 0.12);
-      motes.set(0, GLOW, 0, 0.52, 0, 0.3 + b * 0.03, gold, 0.7);
-      motes.set(1, GLOW, 0, 0.44, 0, 0.22, pink, 0.4);
-      motes.set(2, STAR, 0.022, 0.545, 0.062, 0.05 + Math.sin(t * 3.1) * 0.014, "#fff0c0", 0.9, t * 0.12);
-      for (let i = 3; i < 10; i++) { const l = (t * 0.24 + i / 7) % 1, a = i * 2.4 + l * 2; motes.set(i, i % 2 ? STAR : DUST, Math.sin(a) * (0.1 + l * 0.08), 0.42 + l * 0.36, Math.cos(a) * (0.1 + l * 0.08), (i % 2 ? 0.045 : 0.01) * Math.sin(l * Math.PI), i % 3 ? "#ffe3a0" : pink, 0.95); }
-    },
-  };
+  const motes = new Motes(8), green = new Color("#1fc766");
+  return { rig, motes, tip: [0, 0.395, 0], update(t) {
+    const beat = Math.pow(Math.max(0, Math.sin(t * 2)), 4) + 0.5 * Math.pow(Math.max(0, Math.sin(t * 2 - 0.7)), 6); rig.lit.color.setScalar(0.72 + beat * 0.7); heart.rotation.y = t * 0.1;
+    motes.set(0, GLOW, 0, 0.325, 0, 0.1, green, 0.26 + beat * 0.22); motes.set(1, SMOKE, 0.003, 0.4 + Math.sin(t * 0.7) * 0.004, 0, 0.02, "#0c1510", 0.25, t * 0.3);
+    for (let i = 2; i < 8; i++) { const l = (t * 0.3 + i / 6) % 1, a = i * 2.4 + l * 3; motes.set(i, EMBER, Math.sin(a) * (0.008 + l * 0.018), 0.335 + l * 0.13, Math.cos(a) * (0.008 + l * 0.018), 0.0034 * (1 - l * 0.6), green, (1 - l) * smooth(0, 0.1, l) * (0.5 + 0.5 * wobble(i + Math.floor(t * 9)))); }
+  } };
 }
 
+/** A lamplighter's masterpiece: ebony and brass, with the first light of a morning kept in blown glass. */
+function firstLight(q: Quality): Wand {
+  const rig = new Rig("wand-firstlight", q), n = (x: number) => rig.n(x), root = rig.bone(null, 0, 0, 0), sun = rig.bone(root, 0, 0.338, 0), hoop = rig.bone(root, 0, 0.338, 0), hoop2 = rig.bone(root, 0, 0.338, 0), R = 0.0285;
+  rig.model(() => {
+    const ebony = blend("#2a201c", ["#4a352a", (p) => 0.35 + 0.35 * noise(Math.atan2(p.x, p.z), p.y)]), old = blend("#a87b3c", ["#5a4526", (_p, nn) => smooth(0.1, -0.8, nn.y) * 0.6]);
+    rig.add("fur", shaft(-0.092, 0.262, n(28), n(60), (v, a) => (0.0125 + 0.003 * Math.sin(smooth(0, 0.5, v) * Math.PI) - 0.0052 * smooth(0.45, 1, v)) * (1 - 0.055 * smooth(0.47, 0.5, v) * smooth(0.97, 0.94, v) * (0.5 + 0.5 * Math.cos(a * 8)))), ebony, root, { grain: 2.4, rough: 0.24 });
+    // Fillets of brass wire inlaid round the grip in a long spiral.
+    for (const f of [0, Math.PI]) rig.add("brass", taper(helix(2.6, -0.075, 0.062, (v) => 0.01235 + 0.003 * Math.sin(smooth(0, 0.5, (v * 0.137 + 0.017) / 0.354) * Math.PI), n(70), f), [0.0008, 0.0011, 0.0011, 0.0008], n(70), 5), old, root, { grain: 7 });
+    rig.add("brass", turned([[0, -0.118], [0.0035, -0.1172], [0.0052, -0.114], [0.004, -0.1105], [0.0062, -0.1085], [0.0118, -0.105], [0.0142, -0.099], [0.0142, -0.095], [0.0122, -0.0915], [0.0132, -0.0885], [0.0128, -0.0855]], n(30)), old, root, { grain: 6 });
+    rig.add("brass", turned([[0.0118, 0.071], [0.0142, 0.0725], [0.0146, 0.076], [0.0128, 0.079], [0.0122, 0.086], [0.0136, 0.0885], [0.0138, 0.092], [0.0112, 0.0945]], n(30)), old, root, { grain: 6 });
+    rig.add("brass", turned([[0.0078, 0.252], [0.0098, 0.254], [0.0102, 0.258], [0.0086, 0.262], [0.0078, 0.27], [0.0098, 0.2755], [0.0108, 0.279], [0.0096, 0.282], [0.0128, 0.2895], [0.0182, 0.2985], [0.0205, 0.306], [0.0212, 0.3095], [0.0196, 0.3098], [0.0152, 0.302], [0, 0.297]], n(34)), old, root, { grain: 6 });
+    // Six ribs, a crown and a finial, all pinned.
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU, c = Math.cos(a), s = Math.sin(a); rig.add("brass", taper([[c * 0.0198, 0.307, s * 0.0198], [c * R, 0.327, s * R], [c * R, 0.35, s * R], [c * 0.0175, 0.3755, s * 0.0175], [c * 0.0045, 0.386, s * 0.0045]], [0.0019, 0.0014, 0.0013, 0.0014, 0.0017], n(18), 6), old, root, { grain: 7 });
+      rig.add("brass", ball(0.0019, 6), old, root, { p: [c * 0.0212, 0.3055, s * 0.0212], grain: 7 });
+      for (const d of both) rig.add("brass", taper([[c * R, 0.332, s * R], [Math.cos(a + d * 0.2) * (R - 0.0005), 0.3245, Math.sin(a + d * 0.2) * (R - 0.0005)], [Math.cos(a + d * 0.42) * 0.0265, 0.3205, Math.sin(a + d * 0.42) * 0.0265], [Math.cos(a + d * 0.34) * 0.0262, 0.316, Math.sin(a + d * 0.34) * 0.0262]], [0.0009, 0.0008, 0.0008, 0.0011], n(8), 4), old, root, { grain: 7 });
+    }
+    rig.add("brass", turned([[0.0072, 0.3835], [0.0078, 0.387], [0.0052, 0.3895], [0.0042, 0.3935], [0.0062, 0.397], [0.0058, 0.401], [0.0026, 0.405], [0.0012, 0.4135], [0, 0.4185]], n(24)), old, root, { grain: 6 });
+    for (const [b, r] of [[hoop, 0.0245], [hoop2, 0.0212]] as const) { rig.add("brass", ring(r, 0.0009, n(46), 5), old, b, { r: flat, s: [1, 1, 2.2], grain: 7 }); rig.add("brass", ball(0.0023, 8), "#c39a55", b, { p: [r, 0, 0], grain: 7 }); }
+    // The light itself: a filament of sun in cloudy glass.
+    rig.add("lit", ball(0.0075, n(16)), (_p, nn, o) => { o.set("#ff9a42").multiplyScalar(3.2 + nn.y * 1.4); }, sun);
+    for (let k = 0; k < 9; k++) { const a = k * 2.4, y = 1 - (k + 0.5) / 4.5, w = Math.sqrt(1 - y * y); rig.add("lit", taper([[0, 0, 0], [Math.cos(a) * w * 0.009, y * 0.009, Math.sin(a) * w * 0.009], [Math.cos(a + 0.5) * w * 0.0155, y * 0.0155, Math.sin(a + 0.5) * w * 0.0155]], [0.0018, 0.0011, 0.0002], 6, 4), (_p, _n, o) => { o.set("#ff8a38").multiplyScalar(1.6); }, sun); }
+  });
+  const motes = new Motes(7), gold = new Color("#e8903c");
+  return { rig, motes, tip: [0, 0.42, 0], update(t) {
+    const b = Math.sin(t * 1.3); hoop.rotation.set(0.42, t * 0.35, 0.2); hoop2.rotation.set(-0.6, -t * 0.5, 0.5); sun.rotation.set(t * 0.2, t * 0.3, 0); sun.scale.setScalar(1 + b * 0.04); rig.lit.color.setScalar(0.95 + b * 0.12 + Math.sin(t * 7.1) * 0.03);
+    motes.set(0, GLOW, 0, 0.338, 0, 0.12, gold, 0.42 + b * 0.05); motes.set(1, GLINT, 0.0205, 0.352, 0.021, 0.012, "#ffe2b0", smooth(0.86, 0.93, (t * 0.19) % 1) * smooth(1, 0.94, (t * 0.19) % 1));
+    for (let i = 2; i < 7; i++) { const l = (t * 0.13 + i / 5) % 1, a = i * 2.4 + l * 2.5; motes.set(i, EMBER, Math.sin(a) * (0.02 + l * 0.03), 0.335 + l * 0.12, Math.cos(a) * (0.02 + l * 0.03), 0.0028, "#f0b468", Math.sin(l * Math.PI) * 0.75); }
+  } };
+}
 
-const MAKERS: Record<string, (q: Quality) => Parts> = {
+const MAKERS: Record<string, (q: Quality) => Wand> = {
   "wand-bramble": bramble, "wand-toffee": toffee, "wand-tidebell": tidebell, "wand-stormfork": stormfork, "wand-emberheart": emberheart, "wand-firstlight": firstLight,
 };
 export function makeWand(id: string, q: Quality): Prop {
-  const w = (MAKERS[id] ?? bramble)(q), object = w.rig.object;
-  object.add(w.motes.mesh);
-  const tip = new Object3D();
-  tip.position.set(...w.tip).sub(BASE.setFromMatrixPosition(w.tipBone.matrixWorld));
-  w.tipBone.add(tip);
-  object.name = id; object.userData.tip = tip;
-  const offset = w.rig.phase;
-  const update = (dt: number, t: number) => { w.update(dt, t + offset); w.motes.flush(); };
+  const w = (MAKERS[id] ?? bramble)(q), object = w.rig.object, offset = w.rig.phase;
+  object.add(w.motes.mesh); object.name = id; object.userData.tip = new Vector3(...w.tip);
+  const update = (_dt: number, t: number) => { w.update(t + offset); w.motes.flush(); };
   update(0, 0);
   return { object, seat: "none", update, dispose() { w.motes.dispose(); w.rig.dispose(); } };
 }
-const BASE = new Vector3();

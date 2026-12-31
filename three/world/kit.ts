@@ -103,7 +103,7 @@ void main(){ vP = position.xy; vec3 at = aAt.xyz; ${move}
   float s = dot(aAt.xyz, vec3(3.1, 1.7, 2.3));
   float f = 1. + aTint.w * (.16 * sin(uTime * 5.3 + s) + .1 * sin(uTime * 11.7 + s * 2.) + .08 * sin(uTime * 1.3 + s));
   ${lie ? "vec4 mv = modelViewMatrix * vec4(at + vec3(position.x, 0., position.y) * aAt.w, 1.);"
-    : "vec4 mv = modelViewMatrix * vec4(at, 1.); mv.xy += position.xy * aAt.w * (.92 + .08 * f); mv.z += min(.5, -mv.z * .1);"}
+    : "vec4 mv = modelViewMatrix * vec4(at, 1.); mv.xyz *= 1. - min(.5, -mv.z * .1) / max(.01, -mv.z); mv.xy += position.xy * aAt.w * (.92 + .08 * f);"}
   float d = -mv.z; vC = vec4(aTint.rgb * f, smoothstep(.8, 5., d) * (1. - smoothstep(70., 150., d) * .7));
   gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform float uGain; varying vec2 vP; varying vec4 vC;

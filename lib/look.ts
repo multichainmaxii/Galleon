@@ -9,6 +9,8 @@ export const FACES = ["beaming", "sly", "dreamy", "gobsmacked", "bearded", "spec
 
 /** Indexes into the lists above. This is the free part of an avatar. */
 export type Look = { body: number; skin: number; hair: number; hairColor: number; face: number; robe: number };
+/** The wizard a guest starts as: silver hair pinned up in a bun, a broad smile and a moss green robe with pale braid. */
+export const GUEST_LOOK: Readonly<Look> = { body: 0, skin: 1, hair: 4, hairColor: 4, face: 0, robe: 5 };
 /** What is worn, by slot. Only owned items may be here. */
 export type Outfit = Partial<Record<Slot, string>>;
 export type Wizard = { wallet: string; name: string; look: Look; outfit: Outfit; demo: boolean };

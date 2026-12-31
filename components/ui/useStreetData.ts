@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { get } from "@/lib/client/wire";
 import { getState, setState } from "@/lib/store";
 import type { Owl, Stats, Stock, StreetFeed } from "@/lib/types";
-import { setUi } from "./ui";
+import { TOKEN } from "@/lib/site";
+import { short } from "./format";
+import { getUi, setUi, type Burn } from "./ui";
 
 export async function refreshStats() {
   const got = await get<Stats>("/api/stats");
@@ -28,6 +30,10 @@ async function refreshStreet() {
   const mine = getState().me?.wallet;
   setState({ crowd: got.data.wizards.filter((w) => w.wallet !== mine) });
   mergeOwls(got.data.owls);
+  // The chain's list takes over from our own note of a burn once it has one for the same piece.
+  const seen = got.data.purchases.map((p): Burn => ({ id: p.signature, who: p.wallet === mine ? "You" : short(p.wallet), itemId: p.itemId, amount: Number(BigInt(p.burned) / 10n ** BigInt(TOKEN.decimals)), time: p.time, demo: false }));
+  const kept = getUi().burns.filter((b) => b.id.startsWith("mine-") && !seen.some((s) => s.who === "You" && s.itemId === b.itemId));
+  setUi({ burns: [...kept, ...seen].slice(0, 40) });
 }
 
 const JOBS: [run: () => Promise<void>, every: number][] = [[refreshStats, 30_000], [refreshStock, 45_000], [refreshStreet, 60_000]];

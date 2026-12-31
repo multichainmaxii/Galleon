@@ -2,15 +2,13 @@
 /** Who I am on this device: a look and an outfit for each wallet, or for a guest. */
 import { load, save } from "@/lib/client/wire";
 import { ITEM_BY_ID, type Slot } from "@/lib/items";
-import { decodeLook, encodeLook, encodeOutfit, lookFor, nameFor, wearable, type Look, type Outfit, type Wizard } from "@/lib/look";
+import { GUEST_LOOK, decodeLook, encodeLook, encodeOutfit, lookFor, nameFor, wearable, type Look, type Outfit, type Wizard } from "@/lib/look";
 import { LIVE } from "@/lib/site";
 import { getState, setState } from "@/lib/store";
 
 type Saved = { look: string; outfit: Outfit };
 const keyFor = (wallet: string | null) => `emberwick:wizard:${wallet ?? "guest"}`;
 const SEED = "emberwick:guest";
-/** The wizard a guest starts as: teal curls, a beaming face and a violet robe. */
-const GUEST_LOOK: Look = { body: 0, skin: 1, hair: 2, hairColor: 6, face: 0, robe: 0 };
 let current: string | null = null;
 /** What the wizard asked to wear, kept even while the owned list is still loading. */
 let wish: Outfit = {};

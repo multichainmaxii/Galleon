@@ -1,8 +1,8 @@
 # Emberwick Row
 
-[galleon.bond](https://galleon.bond) is a crooked, lantern-lit wizard street you can walk through in the browser. Visitors build a chunky wizard, step into six shops and burn $GALLEON for wands, pets and clothes that show on the wizard in 3D.
+[galleon.bond](https://galleon.bond) is a crooked, lantern-lit wizard street you can walk through in the browser. Visitors build a wizard, step into six shops and burn $GALLEON for wands, pets and clothes that show on the wizard in 3D.
 
-Everything you see and hear is made in code: the street, the shopkeepers, the wizards, the trading cards and the sounds. There are no image, model or audio files behind the site. The world, its shops, creatures and guilds are original.
+Everything you see and hear is made in code: the street, the shopkeepers, the wizards, the trading cards and the sounds. There are no image, model or audio files behind the site. The street, its shops, their names, the creatures and the guilds are our own designs.
 
 **It starts in demo mode.** The gold is pretend, nothing is signed and no wallet is needed.
 
@@ -171,7 +171,9 @@ Walking the Row, building a wizard (body, skin, hair, face and starter robe), tr
 | `components/StreetCanvas.tsx`, `three/engine.ts` | Loads and runs the 3D street, after the page is ready |
 | `three/world`, `three/shops`, `three/halls` | The street, the three shops, and the owl post, newspaper and vault |
 | `three/avatar`, `three/props`, `three/fx` | Wizards, wands and pets, green fire |
-| `three/toy.ts`, `three/path.ts` | The shared painted-toy material, and where everything stands |
+| `three/toy.ts`, `three/path.ts` | How scenery asks for a material, and where everything stands |
+| `three/surface.ts`, `three/film.ts` | Stone, oak, iron and lamplight made in code; then fog, bloom, focus and the grade |
+| `three/controls.ts`, `three/world/run.ts` | The camera, and the loop that runs the street and keeps it fast |
 | `lib/items.ts`, `lib/look.ts` | The catalogue, and faces and outfits |
 | `lib/burn.ts`, `lib/ledger.ts`, `lib/rpc.ts` | Building burns, checking them, and talking to Solana |
 | `lib/client/` | Buying and owl post in the browser, demo and live |
@@ -181,4 +183,4 @@ Walking the Row, building a wizard (body, skin, hair, face and starter robe), tr
 
 The site calls no paid services. Prices come from DexScreener and GeckoTerminal, posts from X's public page and burns from Solana, all free to read within their limits. Hosting and a private RPC endpoint are the only things you may choose to pay for.
 
-The lettering is Bagel Fat One and Nunito, both under the SIL Open Font License. The copies used to draw cards are in `assets/fonts`, converted to TrueType, with their licences.
+The lettering is Cormorant SC, Nunito and DM Mono, all under the SIL Open Font License. The copies used to draw cards are in `assets/fonts`, converted to TrueType, with their licences. Large titles are capitals drawn in `components/card/capitals.ts`.

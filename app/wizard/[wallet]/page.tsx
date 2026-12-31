@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { CARD_SIZE } from "@/components/card/CardFace";
 import { readRequest, type CardRequest } from "@/components/card/data";
 import { encodeLook, encodeOutfit } from "@/lib/look";
-import { LIVE, STREET, TOKEN, siteUrl } from "@/lib/site";
+import { STREET_NAME as STREET } from "@/components/ui/names";
+import { Sign } from "@/components/ui/Sign";
+import { LIVE, TOKEN, siteUrl } from "@/lib/site";
 import s from "./page.module.css";
 
 type Props = { params: Promise<{ wallet: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -27,8 +29,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (!got) return { title: "No such wizard", robots: { index: false } };
   const { asked } = got, root = siteUrl();
   const title = `${asked.name} of ${STREET}`, description = LIVE && asked.real
-    ? `Meet ${asked.name}, dressed in finery bought by burning $${TOKEN.symbol}. Build your own wizard on ${STREET}.`
-    : `Meet ${asked.name}, a demo wizard on ${STREET}. Build your own and take a stroll.`;
+    ? `Meet ${asked.name}, dressed in finery bought by burning $${TOKEN.symbol}. Build your own wizard in ${STREET}.`
+    : `Meet ${asked.name}, a demo wizard in ${STREET}. Build your own and take a stroll.`;
   const image = { url: root + got.card, ...CARD_SIZE, alt: `Trading card of ${asked.name}`, type: "image/png" };
   return {
     title: { absolute: title }, description, robots: { index: false, follow: true },
@@ -45,16 +47,16 @@ export default async function WizardPage(props: Props) {
   return (
     <main className={s.page}>
       <p className={s.kicker}>{STREET} presents</p>
-      <h1 className={s.name}>{asked.name}</h1>
+      <h1 className={s.name}><Sign text={asked.name} size={58} /></h1>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size, and drawn on demand */}
       <img className={s.card} src={card} width={CARD_SIZE.width} height={CARD_SIZE.height} alt={`Trading card of ${asked.name}: their portrait, what they are wearing and how much they have burned`} />
       <p className={s.note}>{checked
         ? "Read from the chain. Only things this wallet earned by burning can appear on its card."
         : "A demo wizard. This outfit is for show: no real coins were burned for it."}</p>
       <nav className={s.links} aria-label="Next">
-        <Link className={s.walk} href="/">Walk the Row</Link>
-        <a className={s.post} href={`https://x.com/intent/post?${post}`} target="_blank" rel="noopener noreferrer">Post on X</a>
-        <a className={s.save} href={card} download={`${asked.name.toLowerCase().replaceAll(" ", "-")}-card.png`}>Save the card</a>
+        <Link className="btn btn-gold" href="/">Walk the Row</Link>
+        <a className="btn btn-oak" href={`https://x.com/intent/post?${post}`} target="_blank" rel="noopener noreferrer">Post on X</a>
+        <a className="btn" href={card} download={`${asked.name.toLowerCase().replaceAll(" ", "-")}-card.png`}>Save the card</a>
       </nav>
     </main>
   );

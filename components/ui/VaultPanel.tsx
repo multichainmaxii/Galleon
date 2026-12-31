@@ -5,18 +5,19 @@ import { LIVE, TOKEN } from "@/lib/site";
 import { useStore } from "@/lib/store";
 import { useUi } from "./ui";
 import type { Candle } from "@/lib/types";
-import { PLACE_BY_ID } from "@/three/path";
 import { useTicker } from "./BurnCounter";
+import { BurnList } from "./BurnFeed";
 import { Chart } from "./Chart";
 import { coins, percent, TICKER, usd } from "./format";
 import { ArrowIcon, FlameIcon, PLACE_ICON } from "./Icons";
 import { Panel, Tabs } from "./Panel";
+import { SHOP } from "./names";
 
 type Range = "day" | "week" | "all";
 const RANGES = [{ id: "day", name: "Day" }, { id: "week", name: "Week" }, { id: "all", name: "All time" }] as const;
 
 export default function VaultPanel() {
-  const place = PLACE_BY_ID.vault, Icon = PLACE_ICON.vault, stats = useStore((s) => s.stats), demo = useStore((s) => s.demoBurned);
+  const place = SHOP.vault, Icon = PLACE_ICON.vault, stats = useStore((s) => s.stats), demo = useStore((s) => s.demoBurned);
   const [range, setRange] = useState<Range>("week"), [chart, setChart] = useState<{ range: Range; candles: Candle[] } | null>(null), [problem, setProblem] = useState<string | null>(null), [tries, setTries] = useState(0);
   const burned = stats?.burned ?? null, rolling = useTicker(burned ?? 0);
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function VaultPanel() {
   const change = stats?.change24h ?? null, share = burned === null ? null : (burned / TOKEN.struck) * 100;
 
   return (
-    <Panel title={place.name} tag={place.tag} icon={<Icon />} accent={place.accent}
+    <Panel title={place.name} tag={place.tag} icon={<Icon />}
       foot={<a className="btn btn-gold btn-wide" href={TOKEN.buy} target="_blank" rel="noreferrer">Get {TICKER} on pump.fun<ArrowIcon /><span className="sr"> (opens a new tab)</span></a>}>
       <div className="vault-burned">
         <FlameIcon />
@@ -52,6 +53,7 @@ export default function VaultPanel() {
             : <Chart candles={chart.candles} hours={chart.range === "day"} />}
         </div>
       </Tabs>
+      <BurnList />
       <p className="fine">Prices come from public market data and can lag. They are for looking at, not advice.</p>
     </Panel>
   );

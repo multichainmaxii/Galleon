@@ -7,7 +7,7 @@ import { makeShop } from "./shops";
 import { runStreet, type StreetHandle } from "./world/run";
 
 export type { StreetHandle } from "./world/run";
-export function createStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean }): Promise<StreetHandle> {
+export function createStreet(canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion: boolean; onSlow?: () => void }): Promise<StreetHandle> {
   return runStreet(canvas, opts, {
     avatar: makeAvatar, fx: makeFx,
     building: (id, q) => (id === "wands" || id === "pets" || id === "robes" ? makeShop(id, q) : makeHall(id, q)),

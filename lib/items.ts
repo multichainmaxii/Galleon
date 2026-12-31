@@ -41,10 +41,10 @@ export const ITEMS: readonly Item[] = [
   item("hat-comet", "Comet Crown", "robes", "hat", "legendary", 900_000, "A small comet circles your head. It chose you."),
   item("scarf-candy", "Humbug Scarf", "robes", "scarf", "common", 8_000, "Striped, squashy, seven feet long."),
   item("scarf-aurora", "Aurora Scarf", "robes", "scarf", "rare", 60_000, "Northern lights, knitted."),
-  item("guild-cinderfox", "Cinderfox Colours", "robes", "guild", "common", 5_000, "Coral and teal. For the quick and the bright."),
-  item("guild-mossbear", "Mossbear Colours", "robes", "guild", "common", 5_000, "Lime and plum. For the steady and the splendid."),
-  item("guild-moonhare", "Moonhare Colours", "robes", "guild", "common", 5_000, "Lilac and cream. For dreamers with excellent timing."),
-  item("guild-stormwhale", "Stormwhale Colours", "robes", "guild", "common", 5_000, "Turquoise and tangerine. For those who make waves."),
+  item("guild-cinderfox", "Cinderfox Colours", "robes", "guild", "common", 5_000, "Russet and pine. For the quick and the bright."),
+  item("guild-mossbear", "Mossbear Colours", "robes", "guild", "common", 5_000, "Moss and plum. For the steady and the splendid."),
+  item("guild-moonhare", "Moonhare Colours", "robes", "guild", "common", 5_000, "Heather and cream. For dreamers with excellent timing."),
+  item("guild-stormwhale", "Stormwhale Colours", "robes", "guild", "common", 5_000, "Slate and copper. For those who make waves."),
 ];
 
 export const ITEM_BY_ID: ReadonlyMap<string, Item> = new Map(ITEMS.map((i) => [i.id, i]));

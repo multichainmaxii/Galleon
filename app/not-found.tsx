@@ -8,7 +8,7 @@ export default function NotFound() {
       <div className="lost-card">
         <p className="lost-number" aria-hidden="true">404</p>
         <h1>Wrong turning, right sort of person</h1>
-        <p>This alley is only a cat, a lamp and a very smug wall. The Row is just round the corner.</p>
+        <p>This turning is only a cat, a lamp and a very smug wall. The Row is just round the corner.</p>
         <Link className="btn btn-big btn-gold" href="/">Back to Emberwick Row</Link>
       </div>
     </main>

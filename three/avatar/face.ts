@@ -1,245 +1,172 @@
-/** Head, face and hair. Everything is modelled in head space: origin at the middle of the head, looking along +Z. */
-import { BufferGeometry, Color, Euler, Matrix4, Vector3 } from "three";
-import { FACES, HAIRS, HAIR_COLORS, SKINS, type Look } from "@/lib/look";
-import { B, FACE, HAT, faceZ, hatRadius, headWidth, type Body } from "./rig";
-import { blob, bump, clamp, grid, hot, lerp, lock, mat, mix, ring, smooth, type Bind, type Kit, type P3, type Paint } from "./sculpt";
+/** Head and face, modelled in head space: origin at the middle of the head, looking along +Z. */
+import { BufferGeometry, Color, Matrix4, Vector3 } from "three";
+import { FACES, HAIR_COLORS, SKINS, type Look } from "@/lib/look";
+import { dye, STUFF } from "./dye";
+import { B, brow3, FACE, MOUTH_Y, NOSE_Y, faceZ, headDepth, headWidth, headY, relief, restPose, type Body, type Face } from "./rig";
+import { blob, clamp, grid, lerp, lit, lock, mat, mix, ring, smooth, type AddOptions, type Bind, type Kit, type P3, type Paint, type PaintFn } from "./sculpt";
 
 type FaceName = (typeof FACES)[number];
-/** Painted sheet lying on the face between two curves. */
-function patch(b: Body, cx: number, cy: number, w: number, top: (x: number) => number, bottom: (x: number) => number, lift: number, nu = 14, nv = 5) {
-  return grid(nu, nv, (u, v, o) => {
-    const k = Math.sin((u - 0.5) * Math.PI), x = cx + k * w, y = cy + lerp(top(k), bottom(k), v);
-    o.set(x, y, faceZ(b, x, y) + lift);
-  });
-}
-/** Mouth pieces hang from the mouth bone so they can stretch about its middle. */
-const inMouth = (b: Body) => mat([0, b.head.h * 0.46, -faceZ(b, 0, -b.head.h * 0.46)]);
+const SKIN: AddOptions = { mat: "skin" };
+export const skinOf = (look: Look) => dye(SKINS[look.skin], "skin");
+export const flushOf = (look: Look, skin = skinOf(look)) => mix(skin, look.skin === 5 ? "#8f6a52" : "#8c3426", look.skin > 2 && look.skin !== 5 ? 0.13 : 0.16);
 
-function mouth(k: Kit, b: Body, face: FaceName, skin: Color) {
-  const { matte, gloss, s } = k, at = inMouth(b), my = -b.head.h * 0.46, line = mix(skin, "#6b1f3a", 0.62), dark = "#4a1030";
-  const put = (g: BufferGeometry, c: Paint) => matte.add(g, c, B.mouth, { at });
-  const open = (cx: number, cy: number, w: number, top: (x: number) => number, bottom: (x: number) => number, teeth: number) => {
-    put(patch(b, cx, cy, w * 1.1, (x) => top(x) + 0.012, (x) => bottom(x) - 0.014, 0.003, s(16), s(5)), line);
-    put(patch(b, cx, cy, w, top, bottom, 0.008, s(16), s(5)), dark);
-    put(patch(b, cx, cy, w * 0.62, (x) => lerp(top(x), bottom(x), 0.62 + 0.3 * x * x), (x) => bottom(x) + 0.006, 0.013, s(10), 3), "#ff6f86");
-    if (teeth) gloss.add(patch(b, cx, cy, w * 0.86, (x) => top(x) - 0.001, (x) => lerp(top(x), bottom(x), teeth), 0.017, s(12), 3), "#fff8e6", B.mouth, { at });
+function mouth(k: Kit, b: Body, f: Face, face: FaceName, skin: Color) {
+  const { matte, s } = k, H = b.head, my = -H.h * MOUTH_Y, U = (H.w / 0.2) * 1.2, lip = mix(skin, "#7a2f2b", 0.42), wet = mix(skin, "#6a2623", 0.5);
+  const at = mat([0, -my, -faceZ(b, f, 0, my)]), z = (x: number, y: number) => faceZ(b, f, x, y);
+  /** Lips are two soft ropes between the corners; gap opens the lower one. */
+  const lips = (w: number, up: (x: number) => number, gap: number, full: number, cx = 0) => {
+    const row = (y: (x: number) => number, r: (x: number) => number, sink: number, c: Color, flat: number) => {
+      const pts: P3[] = []; for (let i = -4; i <= 4; i++) { const x = i / 4, X = cx + x * w * U, Y = my + y(x) * U; pts.push([X, Y, z(X, Y) - sink * U]); }
+      matte.add(lock(pts, (t) => r(t * 2 - 1) * U, { sides: s(9, 6), steps: s(18, 10), flat, face: [0, 0.25, 1] }), (out, _p, u) => out.copy(c).lerp(skin, 0.75 * smooth(0.12, 0.42, Math.abs(u - 0.5) < 0.25 ? 0 : 0.5 - Math.abs(Math.abs(u - 0.5) - 0.25) * 2) * 0.5), B.mouth, { at, ...SKIN });
+    };
+    const open = (x: number) => gap * Math.pow(Math.max(0, 1 - x * x), 0.6);
+    row((x) => up(x) + 0.0055 - 0.0022 * Math.exp(-((x / 0.16) ** 2)) - 0.004 * x * x, (x) => lerp(0.0082, 0.003, x * x) * (0.7 + 0.3 * full), 0.0012, wet, 0.8);
+    row((x) => up(x) - open(x) - 0.0058 + 0.0045 * x * x, (x) => lerp(0.0102, 0.003, x * x) * full, 0.0014, lip, 0.85);
+    if (!gap) { // the line where they meet, drawn once and cleanly, with a small tuck at each corner
+      const pts: P3[] = []; for (let i = -5; i <= 5; i++) { const x = (i / 5) * 1.07, X = cx + x * w * U, Y = my + (up(x) - 0.0006) * U; pts.push([X, Y, z(X, Y) + 0.0042 * U * (1 - 0.75 * x * x)]); }
+      matte.add(lock(pts, (t) => (0.0021 - 0.0009 * Math.abs(t * 2 - 1)) * U, { sides: 5, steps: s(18, 10), flat: 0.7, face: [0, 0, 1] }), mix(skin, "#2a0f0c", 0.72), B.mouth, { at, ...SKIN });
+    }
+    if (gap > 0) {
+      const sheet = (wide: number, top: (x: number) => number, low: (x: number) => number, lift: number, nu: number, nv: number) => grid(nu, nv, (u, v, o) => { const x = Math.sin((u - 0.5) * Math.PI) * wide, X = cx + x * w * U, Y = my + lerp(top(x), low(x), v) * U; o.set(X, Y, z(X, Y) + lift * U); });
+      matte.add(sheet(0.97, (x) => up(x) + 0.004, (x) => up(x) - open(x) - 0.004, 0.0004, s(18, 10), 4), "#1c0807", B.mouth, { at, mat: "glaze" });
+      matte.add(sheet(0.6, (x) => up(x) - open(x) * (0.62 + 0.25 * x * x), (x) => up(x) - open(x) - 0.004, 0.0009, 10, 4), "#5d2522", B.mouth, { at, mat: "glaze" });
+      if (face !== "gobsmacked") matte.add(sheet(0.86, (x) => up(x) + 0.003, (x) => up(x) - open(x) * 0.44, 0.0014, s(18, 10), 4), (c, _p, u) => c.set("#e6dfce").multiplyScalar(0.84 + 0.16 * Math.abs(Math.sin(u * 28))), B.mouth, { at, mat: "glaze", fx: lit(0.05) });
+    }
   };
-  const smile = (pts: [number, number][], r: number) =>
-    put(lock(pts.map(([x, y]): P3 => [x, my + y, faceZ(b, x, my + y) + 0.002]), () => r, { sides: s(7, 5), steps: s(12, 7) }), line);
-  if (face === "beaming") open(0, my + 0.03, 0.15, (x) => 0.035 * x * x, (x) => 0.035 * x * x - 0.125 * Math.pow(Math.max(0, 1 - x * x), 0.55), 0.34);
-  else if (face === "gobsmacked") open(0, my - 0.01, 0.062, (x) => 0.07 * Math.sqrt(Math.max(0, 1 - x * x)), (x) => -0.082 * Math.sqrt(Math.max(0, 1 - x * x)), 0);
-  else if (face === "sly") {
-    smile([[-0.075, -0.012], [-0.02, -0.022], [0.06, -0.002], [0.118, 0.042], [0.128, 0.058]], 0.0115);
-    gloss.add(patch(b, 0.075, my - 0.002, 0.017, () => 0.004, (x) => -0.034 * (1 - Math.abs(x)) - 0.002, 0.011, 6, 3), "#fff8e6", B.mouth, { at });
-  } else if (face === "dreamy") smile([[-0.058, 0.014], [-0.03, -0.012], [0, -0.019], [0.03, -0.012], [0.058, 0.014]], 0.0115);
-  else if (face === "bearded") open(0, my + 0.018, 0.075, (x) => 0.012 * x * x, (x) => 0.012 * x * x - 0.06 * Math.pow(Math.max(0, 1 - x * x), 0.5), 0.36);
-  else {
-    smile([[-0.105, 0.03], [-0.06, -0.008], [0, -0.022], [0.06, -0.008], [0.105, 0.03]], 0.0125);
-    for (const x of [-0.021, 0.021]) gloss.add(blob(0.0205, 0.028, 0.013, 8, 6), "#fff8e6", B.mouth, { at: at.clone().multiply(mat([x, my - 0.036, faceZ(b, x, my - 0.036) + 0.004])) });
-  }
+  if (face === "beaming") lips(0.055, (x) => 0.014 * x * x - 0.002, 0.024, 0.8);
+  else if (face === "gobsmacked") lips(0.026, (x) => 0.011 * (1 - x * x), 0.034, 0.95);
+  else if (face === "sly") lips(0.046, (x) => 0.007 * x + 0.007 * Math.max(0, x) ** 2, 0, 0.85, 0.006);
+  else if (face === "dreamy") lips(0.033, (x) => 0.0045 * x * x, 0, 1.12);
+  else if (face === "bearded") lips(0.042, (x) => 0.005 * x * x, 0.008, 0.95);
+  else lips(0.044, (x) => 0.009 * x * x, 0, 0.95);
+}
+
+/** The opening between the lids, in eye units: where the rim lies at angle a. */
+function almond(f: Face, a: number, out: Vector3) {
+  const W = 0.93, c = Math.cos(a), n = Math.sin(a), top = clamp(Math.sin(-f.lid) + 0.13, 0.3, 0.86);
+  return out.set(c * W, n > 0 ? top * Math.pow(n, 0.85) : -f.lower * Math.pow(-n, 0.8) - 0.02 * n, 0);
+}
+/** Skin round the eye: from the wet edge of the lids, over the crease, out into the face. */
+function socket(k: Kit, b: Body, f: Face, e: 1 | -1, at: Matrix4, skin: Color, shade: Color, face: PaintFn) {
+  const { matte, s } = k, inv = at.clone().invert(), p = new Vector3(), q = new Vector3(), R = 1.09, lash = new Color("#17100d"), rim = mix(skin, "#7a322a", 0.45);
+  const g = grid(s(36, 20), s(9, 6), (u, v, o) => {
+    // Mirrored so the inner corner is always the narrow, lower one.
+    const a = u * Math.PI * 2, up = Math.max(0, Math.sin(a)), t = v * v * 0.35 + v * 0.65;
+    almond(f, a, p); if (p.x * e < 0) p.y -= 0.07 * (1 - Math.abs(p.y));
+    const grow = lerp(1, 1.95, t), x = p.x * grow, y = p.y * lerp(1, 1.9, t) + (p.y > 0 ? 0.3 : -0.28) * t, r2 = x * x + y * y;
+    const ball = Math.sqrt(Math.max(0.03, R * R - r2)) - 0.03 * smooth(0.12, 0, v);
+    o.set(x, y, ball).applyMatrix4(at);
+    const face = faceZ(b, f, o.x, o.y);
+    const crease = -0.0035 * up * Math.exp(-(((t - 0.36) / 0.09) ** 2)) + 0.0022 * up * Math.exp(-(((t - 0.6) / 0.16) ** 2)) + 0.0016 * (1 - up) * Math.exp(-(((t - 0.3) / 0.14) ** 2));
+    o.z = lerp(o.z, face, smooth(0.08, 0.92, t)) + crease * (b.head.w / 0.2) + 0.0006 * smooth(1, 0.8, v) - 0.0003;
+  }, true);
+  // Beyond the crease the light must fall on it exactly as it does on the face.
+  const P = g.attributes.position, N = g.attributes.normal, V = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) { const w = smooth(0.5, 0.92, V.getY(i)); if (!w) continue; const x = P.getX(i), y = P.getY(i), d = 0.004; q.set(-(faceZ(b, f, x + d, y) - faceZ(b, f, x - d, y)) / (2 * d), -(faceZ(b, f, x, y + d) - faceZ(b, f, x, y - d)) / (2 * d), 1).normalize(); p.fromBufferAttribute(N, i).lerp(q, w).normalize(); N.setXYZ(i, p.x, p.y, p.z); }
+  matte.add(g, (c, pt, u, v) => {
+    q.copy(pt).applyMatrix4(inv); const up = Math.max(0, Math.sin(u * Math.PI * 2));
+    face(c, pt, u, v); c.lerp(shade, 0.4 * smooth(0.9, 0.15, v) + 0.35 * up * Math.exp(-(((v - 0.42) / 0.12) ** 2))).lerp(rim, 0.65 * smooth(0.2, 0.02, v)).lerp(lash, up * 0.75 * smooth(0.13, 0.0, v));
+  }, B.head, SKIN);
 }
 
 export function buildHead(k: Kit, b: Body, look: Look): void {
-  const { matte, gloss, s } = k, H = b.head, skin = new Color(SKINS[look.skin]), face = FACES[look.face], f = FACE[face];
-  const green = look.skin === 5, flush = mix(skin, green ? "#ff9d8f" : "#ff5a62", look.skin > 2 && !green ? 0.42 : 0.5), shade = mix(skin, "#7a2f5a", 0.24), hair = new Color(HAIR_COLORS[look.hairColor]);
-  const cheekX = H.w * 0.6, cheekY = -H.h * 0.24;
-  const skinPaint: Paint = (c, p) => {
+  const { matte, s } = k, H = b.head, U = H.w / 0.2, skin = skinOf(look), face = FACES[look.face], f = FACE[face], rest = restPose(b, f);
+  const flush = flushOf(look, skin), shade = mix(skin, look.skin === 5 ? "#2c3326" : "#3a1a14", 0.42), hair = dye(HAIR_COLORS[look.hairColor], "hair");
+  const bald = look.hair === 0, fuzz = mix(skin, hair, 0.3), stubble = face === "bearded" || face === "sly" ? mix(skin, hair, face === "sly" ? 0.16 : 0.4) : null;
+  const skinPaint: PaintFn = (c, p) => {
+    const X = Math.abs(p.x) / H.w, Y = p.y / H.h, g = (at: number, w: number, v: number) => Math.exp(-(((v - at) / w) ** 2));
     c.copy(skin);
-    if (p.z > 0) c.lerp(flush, 0.85 * Math.exp(-(((Math.abs(p.x) - cheekX) / 0.085) ** 2) - ((p.y - cheekY) / 0.062) ** 2));
-    c.lerp(shade, 0.7 * smooth(-0.55, -1, p.y / H.h));
-  };
-  matte.add(grid(s(36), s(26), (u, v, o) => {
-    const a = u * Math.PI * 2, yn = Math.cos(v * Math.PI), l = headWidth(b, clamp(yn, -0.9999, 0.9999));
-    o.set(Math.sin(a) * l * H.w, yn * H.h, Math.cos(a) * l * H.d);
-  }, true), skinPaint, B.head);
-  // Ears, one a touch higher than the other.
-  for (const e of [1, -1]) {
-    const at = mat([e * H.w * 1.03, H.h * (e > 0 ? 0.0 : -0.05), -0.01], [0, e * 0.5, e * -0.18]);
-    matte.add(blob(0.052, 0.088, 0.036, s(10), s(8)), skin, B.head, { at });
-    matte.add(blob(0.03, 0.055, 0.018, s(8), s(6)), mix(skin, flush, 0.8), B.head, { at: at.clone().multiply(mat([0, -0.004, 0.026])) });
-  }
-  // Nose: every face has its own.
-  const nose: Record<FaceName, [number, number, number, number]> = { beaming: [0.052, 0.045, 0.05, 0], sly: [0.043, 0.062, 0.085, -0.35], dreamy: [0.036, 0.032, 0.036, 0.2], gobsmacked: [0.047, 0.052, 0.055, 0.1], bearded: [0.078, 0.066, 0.075, 0], spectacled: [0.055, 0.075, 0.072, 0.12] };
-  const [nx, ny, nz, nr] = nose[face], noseY = -H.h * 0.13;
-  matte.add(blob(nx, ny, nz, s(14), s(10), (p) => { p.x *= 1 - 0.28 * smooth(-0.2, 1, p.y); }), (c, p) => c.copy(skin).lerp(flush, 0.35 + 0.5 * smooth(-0.01, nz, p.z)), B.head, { at: mat([0, noseY, faceZ(b, 0, noseY) + nz * 0.4], [nr, 0, 0]) });
-  // Eyes.
-  for (const e of [1, -1]) {
-    const eye = e > 0 ? B.eyeL : B.eyeR, iris = e > 0 ? B.irisL : B.irisR, lid = e > 0 ? B.lidL : B.lidR;
-    gloss.add(blob(1, 1, 1, s(18), s(12)), (c, p) => c.set("#fffaf2").lerp(new Color("#b9a6dd"), 0.5 * smooth(0.35, 1, p.y)), eye);
-    const disc = (r: number, spread: number, x: number, y: number, paint: Paint, n = 18) =>
-      gloss.add(grid(s(n, 8), 2, (u, v, o) => { const a = u * Math.PI * 2, t = (1 - v) * spread; o.set(0, 0, 0); o.set(Math.sin(t) * Math.sin(a), Math.sin(t) * Math.cos(a), Math.cos(t)).applyEuler(new Euler(-y, x, 0)).multiplyScalar(r); }, true), paint, iris);
-    const ic = new Color(f.color);
-    disc(1.02, f.iris, 0, 0, mix(ic, "#1a0b30", 0.72));
-    disc(1.034, f.iris * 0.86, 0, 0, (c, p) => c.copy(ic).multiplyScalar(lerp(1.75, 0.6, smooth(-0.5, 0.45, p.y))));
-    disc(1.05, f.pupil, 0, 0, "#150822", 14);
-    disc(1.075, 0.19, -0.27, 0.32, hot("#ffffff", 3.2), 10);
-    disc(1.075, 0.09, 0.25, -0.3, hot("#ffe9c8", 2.2), 8);
-    if (face === "dreamy") disc(1.075, 0.075, 0.3, 0.2, hot("#ffffff", 2.6), 8);
-    const lidSkin = mix(skin, flush, 0.2);
-    const half = (dir: number) => grid(s(18), s(6), (u, v, o) => { const a = u * Math.PI * 2, t = v * Math.PI * 0.5; o.set(Math.sin(a) * Math.sin(t), Math.cos(t), Math.cos(a) * Math.sin(t)).multiplyScalar(dir > 0 ? 1.1 : 1.055); if (dir < 0) { o.y = -o.y; o.x = -o.x; } }, true);
-    matte.add(half(1), lidSkin, lid);
-    matte.add(ring(1.1, 0.062, s(20), 5), "#3a1636", lid);
-    if (f.lower > -0.2) matte.add(half(-1), mix(skin, flush, 0.14), eye, { at: mat([0, 0, 0], [0.78 - f.lower, 0, 0]) });
-    // Two flicked lashes at the outer corner for the wide-eyed faces.
-    if (face === "dreamy" || face === "gobsmacked") for (const i of [0, 1]) {
-      const a = e * (0.95 + i * 0.3);
-      matte.add(lock([[Math.sin(a) * 1.08, 0, Math.cos(a) * 1.08], [Math.sin(a) * 1.3, 0.1, Math.cos(a) * 1.3], [Math.sin(a) * 1.48, 0.32, Math.cos(a) * 1.4]], (t) => 0.075 * (1 - t * 0.7), { sides: 5, steps: 4 }), "#3a1636", lid);
+    if (p.z > 0) {
+      c.lerp(flush, 0.7 * g(0.55, 0.24, X) * g(-0.2, 0.16, Y) + 0.6 * g(0, 0.16, X) * g(NOSE_Y - 0.02, 0.09, Y) + 0.25 * g(0, 0.3, X) * g(-0.88, 0.1, Y));
+      c.lerp(shade, clamp(0.24 * g(f.gap, 0.22, X) * g(f.y, 0.15, Y) + 0.16 * g(0, 0.13, X) * g(-0.41, 0.03, Y) + 0.05 * g(0.44, 0.05, X) * g(-0.46, 0.12, Y) + 0.12 * g(0, 0.22, X) * g(-0.71, 0.04, Y)));
+      if (stubble) c.lerp(stubble, smooth(-0.3, -0.5, Y) * smooth(1.05, 0.7, X * 0.8) * 0.8);
     }
-    // Brow.
-    const w = f.brow.long, th = f.brow.thick;
-    const browC = mix(hair, "#2a1746", 0.28);
-    matte.add(lock([[-e * w, -0.012, 0.006], [0, 0.014, 0.012], [e * w, -0.012, -0.012]], (t) => th * (0.65 + 0.5 * Math.sin(Math.PI * clamp(e > 0 ? 1 - t * 0.8 : 0.2 + t * 0.8))) , { sides: s(8, 5), steps: s(8, 5), flat: 0.8 }), browC, e > 0 ? B.browL : B.browR);
+    // Nobody is one colour: veins, sun and old weather, all very faint.
+    c.multiplyScalar(1 + 0.022 * Math.sin(p.x * 61 + Math.sin(p.y * 47) * 2) * Math.sin(p.y * 53 + p.z * 31) - 0.02 * Math.sin(p.x * 23 + 1) * Math.sin(p.y * 19 + 2));
+    if (bald) c.lerp(fuzz, smooth(0.42, 0.62, Y + (p.z < 0 ? 0.5 : 0)) * 0.75);
+    c.lerp(shade, 0.7 * smooth(-0.72, -1, Y) + (p.z < 0 ? 0.3 * smooth(-0.2, -0.7, Y) : 0));
+  };
+  // More of the clay goes to the face than to the back of the skull.
+  const skew = -0.16 * Math.sin(1.2 * Math.PI), row = (v: number) => Math.PI * v - 0.16 * Math.sin((v - 0.6) * Math.PI * 2) + skew;
+  matte.add(grid(s(78, 40), s(56, 30), (u, v, o) => {
+    const a = u * Math.PI * 2 - 0.62 * Math.sin(u * Math.PI * 2), yn = clamp(Math.cos(row(v)), -0.9999, 0.9999), l = headWidth(b, yn), c = Math.cos(a), x = Math.sin(a) * l * H.w, y = yn * H.h;
+    o.set(x, y, (c > 0 ? brow3(Math.sin(a)) : c) * l * headDepth(b, yn, c > 0) + (c > 0 ? relief(b, f, x, y) * smooth(0.05, 0.4, c) : 0));
+  }, true), skinPaint, B.head, SKIN);
+  // Neck, running down inside the collar.
+  const hy = headY(b), top = -H.h * 0.72, low = b.neckY - 0.09 - hy, nr = Math.min(b.radii[0] * 0.94, H.w * 0.6);
+  matte.add(grid(s(18, 10), 5, (u, v, o) => { const a = u * Math.PI * 2, r = nr * (1 + 0.22 * smooth(0.55, 1, v) + 0.05 * Math.cos(a * 2)); o.set(Math.sin(a) * r, lerp(top, low, v) + hy, Math.cos(a) * r * 0.95 - 0.012); }, true),
+    (c, p) => c.copy(skin).lerp(shade, 0.35 + 0.5 * smooth(b.neckY + 0.06, b.neckY - 0.03, p.y)), (_p, _u, v, set) => { const t = smooth(0.1, 0.8, v); set(B.head, 1 - t); set(B.chest, t); }, SKIN);
+  // Ears: a folded rim round a shaded bowl.
+  for (const e of [1, -1]) {
+    const at = mat([e * H.w * 0.985, H.h * (e > 0 ? -0.02 : -0.045), -0.012 * U], [0.08, e * 0.95, e * -0.14], U), put = (g: BufferGeometry, c: Paint) => matte.add(g, c, B.head, { at, ...SKIN });
+    put(blob(0.0265, 0.043, 0.0085, s(14, 8), s(9, 6), (p) => { p.x *= 1 + 0.18 * p.y; if (p.y < -0.45) p.x *= 0.82; }), (c, p) => c.copy(skin).lerp(shade, 0.75 * Math.exp(-((p.x / 0.013) ** 2) - (((p.y - 0.004) / 0.02) ** 2))));
+    put(lock([[-e * 0.013, 0.006, 0.006], [-e * 0.012, 0.031, 0.007], [e * 0.008, 0.043, 0.006], [e * 0.026, 0.027, 0.005], [e * 0.026, -0.002, 0.005], [e * 0.013, -0.028, 0.006], [-e * 0.002, -0.036, 0.006]], (t) => 0.0062 - 0.002 * Math.abs(t - 0.4), { sides: s(7, 5), steps: s(18, 10) }), (c, _p, _u, v) => c.copy(skin).lerp(flush, 0.7 - 0.4 * v));
+    put(lock([[-e * 0.004, 0.016, 0.0075], [e * 0.01, 0.01, 0.0085], [e * 0.008, -0.012, 0.0085], [-e * 0.007, -0.02, 0.009]], () => 0.0042, { sides: 6, steps: s(9, 6) }), mix(skin, flush, 0.3));
   }
-  mouth(k, b, face, skin);
-  const bump3 = (x: number, y: number, r: number, c: Paint) => matte.add(blob(r, r, r * 0.4, 7, 5), c, B.head, { at: mat([x, y, faceZ(b, x, y)], [0, x / H.w, 0]) });
-  if (face === "dreamy" || face === "sly") for (const [x, y, r] of [[0.6, -0.12, 0.0085], [0.7, -0.2, 0.007], [0.52, -0.23, 0.0075]]) for (const e of [1, -1]) bump3(e * x * H.w, y * H.h, r, mix(skin, "#a03a3a", 0.5));
+  // Nostrils.
+  const wide = f.nose[1], ny = H.h * (NOSE_Y + f.nose[2] * 0.12 - 0.068);
+  for (const e of [1, -1]) { const x = e * 0.082 * wide * H.w; matte.add(blob(0.0058 * U * wide, 0.0032 * U, 0.005 * U, 8, 6), mix(shade, "#120605", 0.72), B.head, { at: mat([x, ny + 0.001, faceZ(b, f, x, ny) - 0.0022], [0.5, 0, e * 0.35]), ...SKIN }); }
+  // Eyes.
+  for (const e of [1, -1] as const) {
+    const [eyeN, iris, lid, brow] = e > 0 ? (["eyeL", B.irisL, B.lidL, B.browL] as const) : (["eyeR", B.irisR, B.lidR, B.browR] as const), j = rest[eyeN], at = mat(j.p, j.r, j.s);
+    const tag = -(Math.round(f.iris * f.pupil * 100) + f.iris / 2);
+    matte.add(blob(1, 1, 1, s(20, 12), s(14, 9)), dye(f.color, "eye"), iris, { mat: "glaze", fx: (o, p) => { o.set(p.x, p.y, p.z, tag); } });
+    // Tear duct and the bright line of wet along the lower lid.
+    const duct = new Vector3(); almond(f, e > 0 ? Math.PI : 0, duct);
+    matte.add(blob(0.1, 0.075, 0.06, 7, 5), "#7c3f36", e > 0 ? B.eyeL : B.eyeR, { at: mat([duct.x * 0.93, duct.y - 0.07, 0.52]), mat: "glaze" });
+    socket(k, b, f, e, at, skin, shade, skinPaint);
+    const lidSkin = mix(skin, shade, 0.34);
+    matte.add(grid(s(20, 12), s(7, 5), (u, v, o) => { const a = u * Math.PI * 2, t = v * Math.PI * 0.5; o.set(Math.sin(a) * Math.sin(t), Math.cos(t), Math.cos(a) * Math.sin(t)).multiplyScalar(1.055); }, true), (c, _p, _u, v) => c.copy(lidSkin).lerp(shade, 0.4 * smooth(0.7, 1, v)), lid, SKIN);
+    matte.add(ring(1.045, 0.034, s(24, 14), 5), "#1a100d", lid, SKIN);
+    // Lashes: short, fine, swept outward.
+    const n = face === "dreamy" || face === "gobsmacked" ? s(9, 5) : s(6, 3), long = face === "dreamy" ? 0.36 : face === "gobsmacked" ? 0.3 : 0.17;
+    for (let i = 0; i < n; i++) { const a = e * lerp(-0.45, 1.05, i / (n - 1)), l = long * (0.6 + 0.4 * (i / (n - 1))), x = Math.sin(a), z = Math.cos(a), sw = e * 0.5 * l * (0.2 + i / n); matte.add(lock([[x * 1.05, 0, z * 1.05], [x * (1.05 + l * 0.6) + sw * 0.4, l * 0.16, z * (1.05 + l * 0.7)], [x * (1.05 + l * 0.9) + sw, l * 0.62, z * (1.05 + l * 0.85)]], (t) => 0.024 * (1 - t * 0.85), { sides: 4, steps: 4 }), "#140d0b", lid); }
+    // Brow: one soft brush, combed outward, with a few hairs that will not lie down.
+    const L = f.brow.long * U * 1.05, th = f.brow.thick * U * 0.74, browC = mix(mix(hair, skin, 0.16), "#17100c", 0.2), arc = (x: number, up = 0): P3 => [e * x * L, 0.24 * (1 - (x - 0.3) ** 2) * L - 0.12 * L + up, -0.22 * L * x * x + 0.0012];
+    matte.add(lock([arc(-1), arc(-0.6), arc(-0.1), arc(0.4), arc(1)], (t) => th * (0.55 + 0.62 * Math.sin(Math.PI * Math.pow(clamp(t * 0.9 + 0.06), 0.75))) * (1 - 0.6 * t * t), { sides: s(10, 6), steps: s(14, 8), flat: 0.34, face: [0, 0.15, 1], groove: [5, 0.12] }), browC, brow, { mat: "fur", strands: 10 });
+    for (let i = 0; i < s(9, 4); i++) { const x = -0.98 + i * 0.2, t = (x + 1) / 2, up = th * lerp(1.15, 0.35, t); matte.add(lock([arc(x, -th * 0.35), arc(x + 0.13, up * 0.4), arc(x + 0.32, up * 0.75)], (q) => th * 0.26 * (1 - 0.85 * q), { sides: 4, steps: 4, flat: 0.6 }), browC, brow, { mat: "fur", strands: 3 }); }
+  }
+  mouth(k, b, f, face, skin);
+  if (face === "dreamy" || face === "sly") for (const [x, y, r] of [[0.52, -0.1, 1], [0.62, -0.17, 0.8], [0.43, -0.19, 0.9], [0.7, -0.08, 0.75], [0.34, -0.12, 0.7]]) for (const e of [1, -1]) { const X = (e * x + 0.02 * r) * H.w, Y = (y + 0.02 * e) * H.h; matte.add(blob(0.0023 * U * r, 0.0021 * U * r, 0.0006, 6, 4), mix(skin, "#4f2415", 0.45), B.head, { at: mat([X, Y, faceZ(b, f, X, Y)], [0, X / H.w, 0]), ...SKIN }); }
   if (face === "spectacled") spectacles(k, b);
-  if (face === "bearded") beard(k, b, hair);
+  if (face === "bearded") beard(k, b, f, hair);
 }
 
-function spectacles({ gloss, s }: Kit, b: Body) {
-  const f = FACE.spectacled, y = b.head.h * f.y;
-  const place = (e: number) => { const x = e * b.head.w * f.gap; return { x, z: faceZ(b, x, y) + 0.066 }; };
+function spectacles({ matte, s }: Kit, b: Body) {
+  const f = FACE.spectacled, U = b.head.w / 0.2, y = b.head.h * f.y - 0.004, metal: AddOptions = { mat: "brass" }, wire = STUFF.brass;
+  const place = (e: number) => { const x = e * b.head.w * f.gap; return { x, z: faceZ(b, f, x, y) + 0.034 * U }; };
   for (const e of [1, -1]) {
-    const { x, z } = place(e), r = e > 0 ? 0.142 : 0.128, at = mat([x, y, z], [Math.PI / 2 - 0.03, 0, -e * 0.24]);
-    gloss.add(ring(r, 0.0165, s(26), s(7, 5)), (c, p) => c.set("#e8a236").multiplyScalar(1.05 + 0.6 * smooth(0, -r, p.z)), B.head, { at });
-    // A sweep of lantern light on the glass.
-    gloss.add(grid(8, 1, (u, v, o) => { const a = lerp(0.35, 1.05, u), R = r * lerp(0.86, 0.74 + 0.08 * Math.abs(u - 0.5), v); o.set(-Math.sin(a) * R, Math.cos(a) * R, 0.012); }), hot("#fff3da", 1.5), B.head, { at: mat([x, y, z], [-0.03, e * 0.24, 0]) });
-    gloss.add(lock([[x + e * r * 0.97, y + 0.02, z - 0.03], [e * b.head.w * 0.95, y + 0.03, z - 0.13], [e * b.head.w * 1.06, y + 0.045, -0.02]], () => 0.012, { sides: 5, steps: 6 }), "#d9943a", B.head);
+    const { x, z } = place(e), r = (e > 0 ? 0.0655 : 0.0615) * U, at = mat([x, y, z], [Math.PI / 2 - 0.05, 0, -e * 0.2]);
+    matte.add(ring(r, 0.0032 * U, s(34, 27), 6), wire, B.head, { at, ...metal });
+    matte.add(ring(r * 0.965, 0.0016 * U, s(30, 27), 4), "#2b2118", B.head, { at, ...metal });
+    // Hinge, arm, and its hook over the ear.
+    matte.add(blob(0.005 * U, 0.004 * U, 0.004 * U, 6, 4), wire, B.head, { at: mat([x + e * r, y + 0.01 * U, z - 0.013 * U]), ...metal });
+    matte.add(lock([[x + e * r * 0.99, y + 0.01 * U, z - 0.013 * U], [e * b.head.w * 1.0, y + 0.012 * U, z - 0.075 * U], [e * b.head.w * 1.05, y + 0.014 * U, -0.004], [e * b.head.w * 1.04, y - 0.02 * U, -0.026 * U]], () => 0.0026 * U, { sides: 5, steps: s(9, 6) }), wire, B.head, metal);
   }
   const l = place(1), r = place(-1);
-  gloss.add(lock([[r.x + 0.125, y + 0.02, r.z + 0.02], [0, y + 0.052, l.z + 0.035], [l.x - 0.135, y + 0.02, l.z + 0.02]], () => 0.0135, { sides: 6, steps: 7 }), "#f0ad3c", B.head);
+  matte.add(lock([[r.x + 0.06 * U, y + 0.004, r.z + 0.013 * U], [0, y + 0.017 * U, l.z + 0.022 * U], [l.x - 0.064 * U, y + 0.004, l.z + 0.013 * U]], () => 0.0033 * U, { sides: 6, steps: s(9, 6) }), wire, B.head, metal);
 }
 
-function beard({ matte, s }: Kit, b: Body, hair: Color) {
-  const H = b.head, tip = mix(hair, "#fff0d2", 0.35), my = -H.h * 0.46;
-  const paint: Paint = (c, _p, _u, v) => c.copy(hair).lerp(tip, 0.75 * smooth(0.3, 1, v));
-  const bind: Bind = (p, _u, v, set) => { void p; set(B.head, 1 - 0.7 * smooth(0.2, 1, v)); set(B.hair, 0.7 * smooth(0.2, 1, v)); };
-  const add = (pts: P3[], r: (t: number) => number, at: Matrix4) => matte.add(lock(pts, r, { sides: s(9, 6), steps: s(10, 6), flat: 0.8 }), paint, bind, { at });
-  const world = HEAD.at;
-  // A mane of fat curls, longest in the middle, with one that goes its own way.
-  const xs = [-0.95, -0.72, -0.46, -0.16, 0.16, 0.46, 0.72, 0.95];
-  xs.forEach((q, i) => {
-    const x = q * H.w, len = lerp(0.17, 0.33, 1 - Math.abs(q)) * (1 + 0.14 * Math.sin(i * 2.3)), y = lerp(my - 0.05, my + 0.12, Math.abs(q) ** 1.6), z = Math.abs(q) > 0.9 ? 0.06 : faceZ(b, x, y) - 0.02, curl = (i % 2 ? 1 : -1) * 0.035;
-    add([[x * 1.0, y + 0.03, z - 0.02], [x * 0.98, y - len * 0.35, z + 0.055], [x * 0.8 + curl, y - len * 0.75, z + 0.06], [x * 0.66 + curl * 2.2, y - len, z + 0.045]], (t) => 0.085 * (1 - 0.62 * t * t), world);
-  });
-  for (const e of [1, -1]) add([[e * 0.008, my + 0.058, faceZ(b, 0, my) + 0.05], [e * 0.085, my + 0.05, faceZ(b, 0.08, my) + 0.052], [e * 0.16, my + 0.035, faceZ(b, 0.16, my) + 0.05], [e * 0.205, my + 0.085 + e * 0.012, faceZ(b, 0.2, my) + 0.045]], (t) => 0.043 * (1 - 0.55 * t), world);
-}
-
-/** Set by the builder before each head: body-space placement of the head, for weight-painted pieces. */
+/** Body-space placement of the head, for weight-painted pieces. Set by the builder before each head. */
 export const HEAD = { at: new Matrix4() };
 
-export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
-  const { matte, s } = k, H = b.head, style = HAIRS[look.hair], base = new Color(HAIR_COLORS[look.hairColor]);
-  const deep = mix(base, "#2a1746", 0.38), light = mix(base, "#ffe2b0", 0.34);
-  const hat = mat([0, H.h * HAT.y, -0.02], HAT.tilt), unhat = hat.clone().invert(), room = hatRadius(b) * 0.93;
-  /** Under a hat, anything above the brim is tucked neatly inside it. */
-  const tuck = (g: BufferGeometry) => {
-    if (!hatted) return g;
-    const P = g.attributes.position, p = new Vector3();
-    for (let i = 0; i < P.count; i++) {
-      p.fromBufferAttribute(P, i).applyMatrix4(unhat);
-      const r = Math.hypot(p.x, p.z), max = lerp(room * 1.5, room, smooth(-0.14, -0.01, p.y));
-      if (r > max && p.y > -0.14) { p.x *= max / r; p.z *= max / r; }
-      if (p.y > -0.01) p.y = -0.01 + (p.y + 0.01) * 0.12;
-      p.applyMatrix4(hat); P.setXYZ(i, p.x, p.y, p.z);
-    }
-    g.computeVertexNormals();
-    return g;
-  };
-  const bind: Bind = (p, _u, _v, set) => {
-    const y = p.y - HEAD.at.elements[13], x = p.x, z = p.z - HEAD.at.elements[14], d = Math.hypot(x / H.w, y / H.h, z / H.d), w = hatted ? 0.6 * smooth(0, -0.4, y) : smooth(1.15, 1.75, d);
-    set(B.head, 1 - w); set(B.hair, w);
-  };
-  const add = (g: BufferGeometry, paint: Paint) => matte.add(tuck(g), paint, bind, { at: HEAD.at });
-  const strand = (pts: P3[], r: number, taper = 0.7, flat = 0.7, face: P3 = [0, 0.2, 1]) =>
-    add(lock(pts, (t) => r * (0.75 + 0.6 * t * (1 - t) * 1.6) * (1 - taper * t * t), { sides: s(9, 6), steps: s(10, 6), flat, face }), (c, _p, u, v) => c.copy(deep).lerp(base, smooth(0, 0.35, v)).lerp(light, 0.65 * smooth(0.45, 1, v) + 0.18 * Math.max(0, Math.cos(u * 6.283))));
-  /** Close-fitting shell. The hairline height varies by angle; below it the shell dives under the skin. */
-  const cap = (front: number, side: number, back: number, puff = 0.045, part = 0) => add(grid(s(34), s(16), (u, v, o) => {
-    const a = u * Math.PI * 2, c = Math.cos(a), yn = Math.cos(v * Math.PI * 0.97), line = c > 0 ? lerp(side, front, smooth(0.1, 0.85, c)) : lerp(side, back, smooth(0, 0.8, -c));
-    const out = smooth(line - 0.1, line + 0.16, yn), l = headWidth(b, clamp(yn, -0.9999, 0.9999));
-    const groove = part * bump(Math.sin(a) * l * H.w, 0.07, 0.022) * smooth(-0.2, 0.5, c) * smooth(0.3, 0.6, yn);
-    const k2 = 0.94 + out * (0.06 + puff / H.w * (1 + 0.1 * Math.sin(a * 9 + yn * 3))) - groove;
-    o.set(Math.sin(a) * l * H.w * k2, yn * H.h * (0.94 + out * (0.06 + puff / H.h) - groove), Math.cos(a) * l * H.d * k2);
-  }, true), (c, p) => c.copy(deep).lerp(base, smooth(-0.2, 0.25, p.y / H.h)).lerp(light, 0.25 * smooth(0.6, 1.05, p.y / H.h)));
-  /** Point on the skull: angle round from the front, height -1..1, lift outward. */
-  const at = (a: number, yn: number, lift = 0): P3 => { const l = headWidth(b, clamp(yn, -0.99, 0.99)); return [Math.sin(a) * (l * H.w + lift), yn * H.h + lift * yn, Math.cos(a) * (l * H.d + lift)]; };
-
-  if (style === "none") {
-    if (!hatted) strand([[0.02, H.h * 0.96, 0.02], [0.03, H.h * 1.2, 0.05], [0.1, H.h * 1.36, 0.05], [0.13, H.h * 1.2, 0.07], [0.07, H.h * 1.16, 0.08]], 0.021, 0.5, 1);
-    return;
-  }
-  if (style === "bob") {
-    cap(0.5, 0.1, -0.5, 0.05);
-    // One thick helmet of hair that tucks under at the jaw.
-    add(grid(s(34), s(12), (u, v, o) => {
-      const a = lerp(0.86, Math.PI * 2 - 0.86, u), yn = lerp(0.75, -0.98, v), l = headWidth(b, clamp(yn * 0.75, -0.9, 0.9));
-      const edge = smooth(0, 0.05, u) * smooth(1, 0.95, u), puff = (0.055 + 0.075 * smooth(0.25, 0.75, v)) * (1 - 0.95 * smooth(0.86, 1, v)) * edge - 0.03 * (1 - edge);
-      o.set(Math.sin(a) * (l * H.w + puff), yn * H.h + 0.02 * Math.sin(a * 2 + 1), Math.cos(a) * (l * H.d + puff));
-    }), (c, _p, u, v) => c.copy(base).lerp(light, 0.45 * bump(v, 0.32, 0.12)).lerp(deep, 0.5 * smooth(0.75, 1, v) + 0.12 * Math.sin(u * 60)));
-    [-0.62, -0.3, 0.02, 0.34, 0.66].forEach((a, i) => strand([at(a * 0.6, 0.95, 0.03), at(a * 0.9, 0.72, 0.06), at(a * 1.1, 0.46 - 0.05 * (i % 2), 0.035)], 0.082, 0.45, 0.5));
-    return;
-  }
-  if (style === "curls") {
-    cap(0.55, 0.15, -0.55, 0.05);
-    const n = 30;
+function beard({ matte, s }: Kit, b: Body, f: Face, hair: Color) {
+  const H = b.head, U = H.w / 0.2, deep = mix(hair, "#120d0a", 0.45), tip = mix(hair, "#b3a58c", 0.28);
+  const bind: Bind = (_p, _u, v, set) => { const w = 0.65 * smooth(0.25, 1, v); set(B.head, 1 - w); set(B.hair, w); };
+  const add = (pts: P3[], r: (t: number) => number, dark: number) => matte.add(lock(pts, r, { sides: s(8, 5), steps: s(10, 6), flat: 0.6, groove: [3, 0.13] }), (c, _p, _u, v) => c.copy(deep).lerp(hair, clamp(smooth(0, 0.4, v) - dark)).lerp(tip, 0.6 * smooth(0.55, 1, v)), bind, { at: HEAD.at, mat: "fur", strands: 9 });
+  const line = (q: number) => H.h * lerp(-0.62, 0.02, Math.pow(Math.abs(q), 2.6));
+  // Under-layer to over-layer, longest at the chin, each clump leaning its own way.
+  for (let row = 0; row < 3; row++) {
+    const n = s(17 - row * 2, 9 - row);
     for (let i = 0; i < n; i++) {
-      const y = 1 - (i + 0.5) / n * 1.62, a = i * 2.399963 + 0.4, front = Math.cos(a);
-      if ((front > 0.35 && y < 0.62) || (front > -0.1 && y < 0.05)) continue;
-      const r = 0.108 + 0.026 * Math.sin(i * 7.1), p = at(a, y, 0.045);
-      add(blob(r, r * 0.94, r, s(11), s(8), (o) => o.multiplyScalar(1 + 0.09 * Math.sin(o.x * 5 + o.y * 7 + i))).applyMatrix4(mat(p, [i, i * 2, 0])), (c, q, _u, v) => c.copy(deep).lerp(base, smooth(1, 0.55, v)).lerp(light, 0.5 * smooth(0, 0.3, q.y - p[1] + r * 0.4)));
+      const q = lerp(-1, 1, (i + 0.5 * (row % 2)) / (n - 0.5)), wob = Math.sin(i * 12.9 + row * 4.1), a = q * 1.42, y = line(q) - H.h * 0.16 * (1 - row * 0.55) * (1 - q * q), yn = clamp(y / H.h, -0.9, 0.9), l = headWidth(b, yn);
+      const x = Math.sin(a) * l * H.w, z = Math.max(Math.cos(a) * l * H.d, Math.abs(x) < H.w * 0.8 ? faceZ(b, f, x, y) : 0) - 0.006, len = U * lerp(0.05, 0.17, Math.pow(1 - Math.abs(q), 0.8)) * (1 + 0.16 * wob) * (1 - row * 0.12), out = 0.024 * U * (1 - row * 0.12), side = wob * 0.012 * U;
+      add([[x, y + 0.01, z], [x * 1.02 + side * 0.4, y - len * 0.28, z + out], [x * 0.82 + side, y - len * 0.68, z + out * 0.9], [x * 0.6 - side * 0.8, y - len, z + out * 0.35]], (t) => 0.0235 * U * (0.72 + 0.5 * t * (1 - t) * 2) * (1 - 0.82 * t * t), 0.35 - row * 0.17);
     }
-    for (const [a, y] of [[-0.55, 0.72], [-0.15, 0.8], [0.28, 0.76], [0.66, 0.66]]) {
-      const [x, yy, z] = at(a, y, 0.05), R = 0.055;
-      strand([[x, yy + 0.03, z], [x + R, yy - 0.01, z + 0.03], [x, yy - R, z + 0.045], [x - R * 0.7, yy - 0.01, z + 0.05], [x, yy + 0.015, z + 0.06]], 0.04, 0.35, 1);
-    }
-    return;
   }
-  if (style === "spikes") {
-    cap(0.52, 0.12, -0.45, 0.045);
-    // Wind-blown thorns, all leaning the same way.
-    const rows: [number, number, number, number][] = [[-0.75, 0.62, 0.22, 0.1], [-0.3, 0.7, 0.28, 0.115], [0.18, 0.72, 0.3, 0.12], [0.65, 0.62, 0.25, 0.105], [-1.35, 0.42, 0.2, 0.1], [1.3, 0.4, 0.26, 0.11], [-1.95, 0.35, 0.24, 0.11], [1.95, 0.32, 0.3, 0.115], [-2.6, 0.2, 0.24, 0.11], [2.6, 0.18, 0.28, 0.11], [Math.PI, 0.5, 0.32, 0.13], [-1.2, 0.86, 0.3, 0.12], [1.0, 0.88, 0.36, 0.13], [2.6, 0.84, 0.36, 0.13], [-2.6, 0.82, 0.32, 0.12], [2.2, -0.2, 0.18, 0.09], [-2.2, -0.2, 0.16, 0.09], [Math.PI, -0.25, 0.2, 0.1]];
-    for (const [a, y, len, r] of rows) {
-      const p = at(a, y, -0.02), q = at(a, y, len * 0.55), e = at(a, y, len);
-      strand([p, [q[0] + 0.03, q[1] + 0.03, q[2] - 0.02], [e[0] + 0.13 * (len * 3), e[1] + 0.1 * (0.6 + y), e[2] - 0.07]], r, 0.93, 0.85);
-    }
-    return;
+  const my = -H.h * MOUTH_Y;
+  for (const e of [1, -1]) for (let i = 0; i < 5; i++) {
+    const y0 = my + (0.03 - i * 0.0035) * U, x = (q: number) => e * q * U, z = (q: number, y: number) => faceZ(b, f, x(q), y) + 0.006 * U, r = 0.0105 - i * 0.0008, drop = (0.008 + i * 0.008) * U;
+    add([[x(0.003 + i * 0.004), y0, z(0.003, y0)], [x(0.024 + i * 0.003), y0 - 0.004 * U, z(0.024, y0) + 0.007 * U], [x(0.05 + i * 0.002), y0 - 0.006 * U - drop, z(0.05, y0 - drop) + 0.007 * U], [x(0.076 - i * 0.005), y0 + (0.004 * U - drop * 1.7), z(0.07, y0 - drop) + 0.009 * U]], (t) => r * U * (1 - 0.75 * t * t), 0.1);
   }
-  if (style === "bun") {
-    cap(0.5, 0.12, -0.6, 0.045);
-    for (let i = 0; i < 9; i++) { const a = -1.5 + i * 0.375; strand([at(a, 0.5, 0.02), at(a * 0.95, 0.8, 0.045), [0.02 + Math.sin(a) * 0.08, H.h * 1.1, -0.05]], 0.066, 0.35, 0.5); }
-    if (!hatted) {
-      const c: P3 = [0.06, H.h * 1.4, -0.07], R = 0.19;
-      add(blob(R, R * 0.86, R, s(20), s(14), (p) => { const sw = Math.atan2(p.x, p.z) + p.y * 2.2; p.multiplyScalar(1 + 0.055 * Math.cos(sw * 5)); }).applyMatrix4(mat(c, [0.1, 0, -0.28])), (o, p) => o.copy(base).lerp(light, 0.6 * smooth(0, R, p.y - c[1])).lerp(deep, 0.6 * smooth(0, -R, p.y - c[1])));
-      add(ring(0.112, 0.034, s(18), s(7)).applyMatrix4(mat([0.028, H.h * 1.1, -0.06], [0.1, 0, -0.28])), "#ffc53d");
-      add(lock([[-0.2, H.h * 1.3, 0.04], [0.33, H.h * 1.62, -0.14]], () => 0.017, { sides: 6, steps: 5 }), "#a8653c");
-      k.gloss.add(blob(0.04, 0.04, 0.04, 10, 8), "#4dffb0", B.head, { at: mat([0.34, H.h * 1.63, -0.145]) });
-    }
-    for (const e of [1, -1]) strand([at(e * 1.0, 0.5, 0.02), at(e * 1.12, 0.1, 0.05), [e * (H.w + 0.05), -H.h * 0.35, H.d * 0.38], [e * (H.w + 0.0), -H.h * (e > 0 ? 0.78 : 0.6), H.d * 0.46]], 0.034, 0.6, 0.8);
-    return;
-  }
-  if (style === "long") {
-    cap(0.55, 0.1, -0.7, 0.05, 0.12);
-    // Heavy waves: a curtain behind, two ropes in front.
-    add(grid(s(26), s(14), (u, v, o) => {
-      const a = lerp(1.22, Math.PI * 2 - 1.22, u), y = lerp(0.8, -2.25, v), l = headWidth(b, clamp(y, -0.35, 0.95)), edge = Math.sqrt(Math.sin(clamp(u, 0.002, 0.998) * Math.PI)) ** 0.5;
-      const puff = (0.075 + 0.02 * Math.sin(y * 5 + a) + 0.012 * Math.sin(a * 11 + y * 2)) * (0.35 + 0.65 * edge) * (1 - 0.8 * smooth(0.93, 1, v));
-      o.set(Math.sin(a) * (l * H.w + puff), y * H.h + 0.05 * Math.sin(a * 5) * v, Math.cos(a) * (l * H.d + puff));
-    }), (c, _p, u, v) => c.copy(deep).lerp(base, 0.55 + 0.45 * Math.sin(u * 40 + v * 6)).lerp(light, 0.35 * smooth(0.6, 1, v)));
-    for (let i = 0; i < 9; i++) {
-      const a = 1.4 + i * (Math.PI * 2 - 2.8) / 8, len = 0.42 + 0.07 * Math.sin(i * 1.7), sx = Math.sin(a), cz = Math.cos(a), w = i % 2 ? 0.03 : -0.03;
-      strand([at(a, 0.62, 0.02), at(a, 0.05, 0.07), [sx * (H.w + 0.05) + w, -H.h * 0.8, cz * (H.d + 0.06)], [sx * (H.w * 0.98) - w, -H.h - len * 0.45, cz * (H.d + 0.05)], [sx * H.w * 1.02 + w, -H.h - len * 0.8, cz * (H.d + 0.1)]], 0.085, 0.6, 0.55, [sx, 0.1, cz]);
-    }
-    for (const e of [1, -1]) strand([[0.07 + e * 0.02, H.h * 0.99, H.d * 0.3], at(0.14 + e * 0.62, 0.68, 0.045), at(e * 1.06, 0.2, 0.06), [e * (H.w + 0.04), -H.h * 0.5, H.d * 0.5], [e * (H.w * 0.86), -H.h * 1.15, H.d * 0.85], [e * (H.w * 0.98), -H.h * 1.55, H.d * 0.9]], 0.078, 0.55, 0.65);
-    return;
-  }
-  // swoop
-  cap(0.5, 0.12, -0.5, 0.045);
-  // A breaking wave: roots at one temple, crest high over the other, tips flicking back up.
-  for (let i = 0; i < 4; i++) {
-    const z = H.d * (0.7 - i * 0.44), high = 1.1 + 0.24 * Math.sin(0.4 + i * 0.8), out = 0.92 + 0.13 * i;
-    strand([[-H.w * 0.8, H.h * 0.42, z * 0.8], [-H.w * 0.6, H.h * (high - 0.12), z + 0.03], [-H.w * 0.05, H.h * (high + 0.16), z + 0.05], [H.w * 0.6, H.h * (high + 0.04), z + 0.05], [H.w * out, H.h * (0.84 + i * 0.1), z + 0.02], [H.w * (out + 0.3), H.h * (1.0 + i * 0.2), z - 0.03]], 0.135 - i * 0.006, 0.88, 0.95);
-  }
-  for (const e of [1, -1]) strand([at(e * 1.3, 0.5, 0.02), at(e * 1.35, 0.12, 0.035), at(e * 1.28, -0.22, 0.02)], 0.055, 0.75, 0.7);
-  for (let i = 0; i < 6; i++) { const a = 1.85 + i * 0.516; strand([at(a, 0.6, 0.0), at(a, -0.05, 0.045), at(a, -0.6, 0.075)], 0.125, 0.8, 0.6, [Math.sin(a), 0, Math.cos(a)]); }
 }

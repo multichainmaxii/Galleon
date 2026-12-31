@@ -25,6 +25,13 @@ const MAX = 9;
 /** Shared by every surface and the fog: the nearest lanterns. xyz and reach; colour already multiplied by strength. */
 export const lampAt = { value: Array.from({ length: MAX }, () => new Vector3(0, -99, 0)) };
 export const lampTint = { value: Array.from({ length: MAX }, () => new Color(0, 0, 0)) };
+/** The same lanterns as the fog sees them: a light with `bare` set brightens surfaces but leaves no halo in the air. */
+export const airTint = { value: Array.from({ length: MAX }, () => new Color(0, 0, 0)) };
+/** Whoever is standing in the light, as x, height, z. Every lantern throws their shadow; height 0 is nobody. */
+export const BODY_COUNT = [1, 1, 2] as const;
+export const bodies = { value: Array.from({ length: 4 }, () => new Vector3(0, 0, 0)) };
+/** The way to the moon. Laptops use a real shadow map for it; phones work this one shadow out by hand. */
+export const moonward = { value: new Vector3(0, 1, 0) };
 /** 0 dry, 1 just rained. */
 export const wet = { value: 0.8 };
 const atlas: { value: Texture | null } = { value: null };
@@ -41,11 +48,11 @@ float fb(vec2 u, vec2 per){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(u*per,
 /* x: nearest, y: second nearest, z: cell id */
 vec3 cell(vec2 u, vec2 per){ vec2 p=u*per,i=floor(p),f=fract(p); vec3 r=vec3(9.,9.,0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),c=mod(i+g,per); float d=length(g+h2(c)*.8+.1-f); if(d<r.x){ r.y=r.x; r.x=d; r.z=h1(c+9.); } else if(d<r.y) r.y=d; } return r; }
 /* running bond: x distance to joint, y block id */
-vec2 bond(vec2 u, vec2 per, float wob){ u += (vec2(fb(u,vec2(6.)),fb(u+.37,vec2(6.)))-.5)*wob; vec2 p=u*per; float row=floor(p.y); p.x+=mod(row,2.)*.5+h1(vec2(mod(row,per.y),3.))*.22; vec2 i=vec2(mod(floor(p.x),per.x),mod(row,per.y)),f=fract(p); vec2 e=min(f,1.-f)/per; return vec2(min(e.x,e.y),h1(i+17.)); }
+vec2 bond(vec2 u, vec2 per, float wob){ u += (vec2(fb(u,vec2(6.)),fb(u+.37,vec2(6.)))-.5)*wob; vec2 p=u*per; float row=floor(p.y); float rr=h1(vec2(mod(row,per.y),3.)); p.x+=mod(row,2.)*.5+rr*.22+.34*sin(6.28318*(u.x*2.+rr*5.))*step(3.5,per.x); vec2 i=vec2(mod(floor(p.x),per.x),mod(row,per.y)),f=fract(p); vec2 e=min(f,1.-f)/per; return vec2(min(e.x,e.y),h1(i+17.)); }
 /* height, tone, roughness */
 vec3 S(vec2 u){ float a=fb(u,vec2(4.)),b=fb(u+.31,vec2(16.)),c=fb(u+.73,vec2(48.));
-  if(uLayer==1||uLayer==11){ bool br=uLayer==11; vec2 k=bond(u,br?vec2(5.,14.):vec2(3.,5.),br?.012:.03); float e=smoothstep(0.,br?.012:.024,k.x-b*(br?.006:.014)); float pit=smoothstep(.62,.75,c)*.12;
-    return vec3(e*(.55+k.y*.25)+b*.22*e+a*.1-pit, mix(.26,.36+k.y*.24+a*.22-pit,e), .92-e*.14*k.y); }
+  if(uLayer==1||uLayer==11){ bool br=uLayer==11; vec2 k=bond(u,br?vec2(5.,14.):vec2(4.,10.),br?.012:.016); float e=smoothstep(0.,br?.012:.013,k.x-b*(br?.006:.010)-(br?0.:step(.86,k.y)*.012*smoothstep(.4,.6,a))); float pit=smoothstep(.62,.75,c)*.12;
+    return vec3(e*(.55+k.y*.25)+b*.22*e+a*.1-pit, mix(br?.26:.315,.36+k.y*.24+a*.22-pit+(br?0.:step(.93,k.y)*.09-step(k.y,.06)*.05),e), .92-e*.14*k.y); }
   if(uLayer==2){ vec3 w=cell(u+(b-.5)*.05,vec2(5.)); float cr=smoothstep(0.,.06,w.y-w.x); return vec3(a*.5+b*.35+c*.12+cr*.06,.34+a*.26+b*.14-(1.-cr)*.06,.86-a*.18); }
   if(uLayer==3){ float board=floor(u.x*4.),fx=fract(u.x*4.),gap=smoothstep(0.,.035,min(fx,1.-fx)); vec2 q=vec2(u.x,u.y+h1(vec2(board,2.))); float warp=n(q*vec2(6.,2.),vec2(6.,2.))*.05;
     float g=n(vec2((q.x+warp)*64.,q.y*3.),vec2(64.,3.)),g2=n(vec2((q.x+warp)*160.,q.y*5.),vec2(160.,5.)); float crack=smoothstep(.80,.9,n(vec2((q.x+warp)*36.,q.y*2.),vec2(36.,2.)));
@@ -100,7 +107,7 @@ export type SurfaceLook = { /** 0 to 1: soot, damp and wear. */ grime: number; r
 export function dress(m: MeshStandardMaterial, k: SurfaceLook) {
   const n = LAMP_COUNT[level], fine = level === 2;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uAtlas: atlas, uLamp: lampAt, uLampC: lampTint, uWet: wet, uGrime: { value: k.grime }, uRim: { value: k.rim }, uRelief: { value: k.relief }, uMat: { value: matIndex(k.mat) }, uOwn: { value: [k.rough ?? -1, k.metal ?? -1, k.wetness] } });
+    Object.assign(s.uniforms, { uAtlas: atlas, uLamp: lampAt, uLampC: lampTint, uBody: bodies, uMoon: moonward, uWet: wet, uGrime: { value: k.grime }, uRim: { value: k.rim }, uRelief: { value: k.relief }, uMat: { value: matIndex(k.mat) }, uOwn: { value: [k.rough ?? -1, k.metal ?? -1, k.wetness] } });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
 ${k.vertex ? "attribute float aMat;" : "uniform float uMat;"}
 varying vec3 vSp, vSn, vSw, vAx, vAy, vAz; flat varying float vMat;`)
@@ -119,10 +126,15 @@ sfW = instanceMatrix * sfW;
 vSw = (modelMatrix * sfW).xyz;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 precision highp sampler2DArray;
-uniform sampler2DArray uAtlas; uniform vec3 uLamp[${MAX}]; uniform vec3 uLampC[${MAX}]; uniform float uWet, uGrime, uRim, uRelief; uniform float uOwn[3];
+uniform sampler2DArray uAtlas; uniform vec3 uLamp[${MAX}]; uniform vec3 uLampC[${MAX}]; uniform vec3 uBody[4]; uniform vec3 uMoon; uniform float uWet, uGrime, uRim, uRelief; uniform float uOwn[3];
 varying vec3 vSp, vSn, vSw, vAx, vAy, vAz; flat varying float vMat;
 const float SF_TILE[16] = ${list((x) => 1 / x.tile)}; const float SF_METAL[16] = ${list((x) => x.metal)}; const float SF_RELIEF[16] = ${list((x) => x.relief)};
 vec4 sfT; vec3 sfN; float sfDamp;
+/* how much of a light at l reaches p past the people in the lane: each is an upright shape, sharp at the feet and soft far off */
+float sfShade(vec3 p, vec3 l){ float k = 1.; vec2 d = l.xz - p.xz; float dd = dot(d, d) + 1e-4, len = sqrt(dd);
+  for (int i = 0; i < ${BODY_COUNT[level]}; i++) { vec3 b = uBody[i]; if (b.y <= 0.) continue; vec2 c = b.xz - p.xz; float u = clamp(dot(c, d) / dd, 0., 1.), y = mix(p.y, l.y, u), soft = .05 + .13 * len * u, r = mix(.36, .19, smoothstep(.3, 1.45, y));
+    k *= 1. - .88 * (1. - smoothstep(r - soft * .7, r + soft, length(c - d * u))) * (1. - smoothstep(b.y - .12 - soft, b.y + soft, y)) * smoothstep(.34, .6, length(c)); }
+  return k; }
 #define vToy vSp
 float toyHash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float toyNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(toyHash(i),toyHash(i+vec3(1,0,0)),f.x),mix(toyHash(i+vec3(0,1,0)),toyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(toyHash(i+vec3(0,0,1)),toyHash(i+vec3(1,0,1)),f.x),mix(toyHash(i+vec3(0,1,1)),toyHash(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -148,12 +160,15 @@ diffuseColor.rgb *= 1. - sfDamp * .38;`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 normal = normalize(normal + sfN * faceDirection * (1. - sfDamp * .55));`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+${level < 2 ? "reflectedLight.directDiffuse *= sfShade(vSw, vSw + uMoon * 12.);" : ""}
 { vec3 vp = -vViewPosition, vd = normalize(vViewPosition); float gl = exp2(10. * (1. - material.roughness) + 1.);
-for (int i = 0; i < ${n}; i++) { vec3 l = (viewMatrix * vec4(uLamp[i], 1.)).xyz - vp; float d2 = dot(l, l); l *= inversesqrt(d2 + 1e-4); float fade = saturate(1. - d2 / 196.); float at = fade * fade / (d2 + .7);
+for (int i = 0; i < ${n}; i++) { vec3 l = (viewMatrix * vec4(uLamp[i], 1.)).xyz - vp; float d2 = dot(l, l); l *= inversesqrt(d2 + 1e-4); float fade = saturate(1. - d2 / 196.); float at = fade * fade / (d2 + .7); if (at > .01) at *= sfShade(vSw, uLamp[i]);
   float nl = saturate((dot(normal, l) + .12) / 1.12); vec3 hv = normalize(l + vd); float sp = pow(saturate(dot(normal, hv)), gl) * (gl + 8.) * .04; vec3 e = uLampC[i] * at * nl;
   reflectedLight.directDiffuse += e * material.diffuseContribution * .318; reflectedLight.directSpecular += e * sp * (material.specularColorBlended + (1. - material.specularColorBlended) * pow(1. - saturate(dot(hv, vd)), 5.)); } }`)
-      .replace("#include <opaque_fragment>", `float sfCav = smoothstep(.16, .46, sfT.z); outgoingLight *= mix(.72, 1., sfCav);
-float sfRim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); outgoingLight += (vec3(.05, .075, .12) + diffuseColor.rgb * .12) * sfRim * uRim;
+      .replace("#include <opaque_fragment>", `// above the lamps only the sky is left: moonlight down one side of the lane, cold and thin
+{ float high = smoothstep(2.4, 6.5, vSw.y); vec3 md = normalize(mat3(viewMatrix) * vec3(.70, .56, .44)); outgoingLight += diffuseColor.rgb * (vec3(.115, .165, .250) * saturate(dot(normal, md)) + vec3(.020, .029, .044)) * high * 1.25; }
+float sfCav = smoothstep(.16, .46, sfT.z); outgoingLight *= mix(.72, 1., sfCav);
+float sfRim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); outgoingLight += (vec3(.05, .075, .12) + diffuseColor.rgb * .12) * sfRim * uRim * smoothstep(-.4, .3, sfFace);
 #include <opaque_fragment>`);
   };
   const key = `surface-${level}-${k.vertex ? 1 : 0}`;
@@ -161,18 +176,29 @@ float sfRim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); out
 }
 
 /** Every flame that lights the street. Scenery adds its own; the engine keeps the nearest few burning in the shaders. */
-export type Lamp = { x: number; y: number; z: number; color: string; power: number };
+export type Lamp = { x: number; y: number; z: number; color: string; power: number; /** Lights surfaces without a halo in the fog. */ bare?: boolean };
 export const lamps: Lamp[] = [];
-const tint = new Color();
+/** How strong each lantern burns, and how much of it hangs in the fog. More of them burn at once on bigger machines, so each does less. */
+const GAIN = [1.7, 1.7, 0.95] as const, HAZE = [0.62, 0.62, 0.42] as const;
+const tint = new Color(), nearest: (Lamp | null)[] = Array.from({ length: MAX + 1 }, () => null), howFar = new Float64Array(MAX + 1);
 /** Picks the lanterns nearest a point, fading each in and out by rank so none ever pops. */
 export function trimLamps(x: number, z: number, t: number) {
-  const n = LAMP_COUNT[level], near = lamps.map((l) => ({ l, d: (l.x - x) ** 2 + (l.z - z) ** 2 })).sort((a, b) => a.d - b.d), edge = Math.sqrt(near[n]?.d ?? 1e6);
+  const n = LAMP_COUNT[level]; let found = 0;
+  for (const l of lamps) {
+    if (l.power <= 0) continue;
+    const d = (l.x - x) ** 2 + (l.z - z) ** 2; let i = Math.min(found, n);
+    if (found > n && d >= howFar[n]) continue;
+    for (; i > 0 && howFar[i - 1] > d; i--) { howFar[i] = howFar[i - 1]; nearest[i] = nearest[i - 1]; }
+    howFar[i] = d; nearest[i] = l; found = Math.min(found + 1, n + 1);
+  }
+  const edge = found > n ? Math.sqrt(howFar[n]) : 1e3;
   for (let i = 0; i < MAX; i++) {
-    const it = i < n ? near[i] : undefined;
-    if (!it) { lampAt.value[i].set(0, -99, 0); lampTint.value[i].setRGB(0, 0, 0); continue; }
-    const s = it.l.x * 3.1 + it.l.z * 2.3, flick = 1 + 0.07 * Math.sin(t * 7.3 + s) + 0.05 * Math.sin(t * 13.1 + s * 2) + 0.05 * Math.sin(t * 2.1 + s);
-    const fade = Math.min(1, Math.max(0, (edge - Math.sqrt(it.d)) / 2.5));
-    lampAt.value[i].set(it.l.x, it.l.y, it.l.z);
-    lampTint.value[i].copy(tint.set(it.l.color)).multiplyScalar(it.l.power * flick * fade);
+    const l = i < Math.min(n, found) ? nearest[i] : null;
+    if (!l) { lampAt.value[i].set(0, -99, 0); lampTint.value[i].setRGB(0, 0, 0); airTint.value[i].setRGB(0, 0, 0); continue; }
+    const s = l.x * 3.1 + l.z * 2.3, flick = l.bare ? 1 : 1 + 0.07 * Math.sin(t * 7.3 + s) + 0.05 * Math.sin(t * 13.1 + s * 2) + 0.05 * Math.sin(t * 2.1 + s);
+    const fade = Math.min(1, Math.max(0, (edge - Math.sqrt(howFar[i])) / 2.5));
+    lampAt.value[i].set(l.x, l.y, l.z);
+    lampTint.value[i].copy(tint.set(l.color)).multiplyScalar(l.power * flick * fade * GAIN[level]);
+    if (l.bare) airTint.value[i].setRGB(0, 0, 0); else airTint.value[i].copy(lampTint.value[i]).multiplyScalar(HAZE[level]);
   }
 }

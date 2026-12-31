@@ -1,19 +1,19 @@
-/** Everyone on the Row: my wizard, and the neighbours out for an evening stroll. */
+/** Everyone in the alley: my wizard, and the neighbours out for an evening stroll. */
 import { CanvasTexture, Group, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
 import { ITEM_BY_ID } from "@/lib/items";
-import { hash, rng, type Look, type Outfit, type Wizard } from "@/lib/look";
+import { GUEST_LOOK, hash, rng, type Look, type Outfit, type Wizard } from "@/lib/look";
 import { getState } from "@/lib/store";
 import type { Actor, AvatarActor, Quality } from "./contracts";
 import type { Rig } from "./controls";
 import { beside, PLACES, streetAt } from "./path";
+import { makeAfar, type Afar } from "./world/afar";
 
 export type MakeAvatar = (look: Look, outfit: Outfit, q: Quality) => AvatarActor;
 export const FLOOR = 0.09;
-const GUEST: Look = { body: 0, skin: 1, hair: 6, hairColor: 2, face: 0, robe: 0 };
 
 function dressed(): { look: Look; outfit: Outfit } {
   const { me, trying } = getState(), item = trying ? ITEM_BY_ID.get(trying) : undefined;
-  return { look: me?.look ?? GUEST, outfit: { ...me?.outfit, ...(item ? { [item.slot]: item.id } : {}) } };
+  return { look: me?.look ?? GUEST_LOOK, outfit: { ...me?.outfit, ...(item ? { [item.slot]: item.id } : {}) } };
 }
 export type Me = Actor & { actor: AvatarActor; place(rig: Rig): void; /** true if the outfit changed */ sync(): boolean };
 export function makeMe(make: MakeAvatar, q: Quality): Me {
@@ -38,27 +38,28 @@ function label(name: string, demo: boolean) {
   const c = document.createElement("canvas"); c.width = 384; c.height = 80;
   const g = c.getContext("2d");
   if (g) {
-    const font = (px: number, w = 700) => `${w} ${px}px ui-rounded, "Baloo 2", "Trebuchet MS", system-ui, sans-serif`;
-    g.font = font(30); g.textBaseline = "middle";
+    const font = (px: number, w = 600) => `${w} ${px}px "Cormorant SC", "Palatino Linotype", Palatino, Georgia, serif`;
+    g.font = font(36); g.textBaseline = "middle";
     let text = name; while (g.measureText(text).width > (demo ? 250 : 330) && text.length > 4) text = `${text.slice(0, -2).trimEnd()}…`;
     const tw = g.measureText(text).width, w = tw + 40 + (demo ? 82 : 0), x = (384 - w) / 2;
-    g.fillStyle = "rgba(42,23,70,.86)"; g.beginPath(); g.roundRect(x, 12, w, 56, 28); g.fill();
-    g.strokeStyle = "rgba(255,197,61,.75)"; g.lineWidth = 3; g.stroke();
-    g.fillStyle = "#fff0d2"; g.fillText(text, x + 20, 41);
-    if (demo) { g.fillStyle = "#8ff0c4"; g.beginPath(); g.roundRect(x + tw + 30, 23, 72, 34, 17); g.fill(); g.fillStyle = "#1d3a45"; g.font = font(22, 800); g.textAlign = "center"; g.fillText("demo", x + tw + 66, 41); }
+    // a slip of dark oak with a gilt line and two pins
+    g.fillStyle = "#1d1510"; g.beginPath(); g.moveTo(x + 6, 12); g.lineTo(x + w - 6, 12); g.lineTo(x + w, 18); g.lineTo(x + w, 62); g.lineTo(x + w - 6, 68); g.lineTo(x + 6, 68); g.lineTo(x, 62); g.lineTo(x, 18); g.closePath(); g.fill();
+    g.strokeStyle = "#8a683a"; g.lineWidth = 2; g.stroke(); g.fillStyle = "#a87b3c"; for (const px of [x + 9, x + w - 9]) { g.beginPath(); g.arc(px, 40, 2.4, 0, 7); g.fill(); }
+    g.fillStyle = "#e2d3ad"; g.fillText(text, x + 20, 41);
+    if (demo) { g.strokeStyle = "rgba(205,187,149,.5)"; g.lineWidth = 2; g.beginPath(); g.rect(x + tw + 30, 23, 72, 34); g.stroke(); g.fillStyle = "#b3a585"; g.font = font(26); g.textAlign = "center"; g.fillText("demo", x + tw + 66, 41); }
   }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace;
   const s = new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
   s.scale.set(1.75, 0.365, 1); s.renderOrder = 8;
   return s;
 }
-type Walker = { id: string; key: string; actor: AvatarActor; tag: Sprite; s: number; lane: number; dir: 1 | -1; pace: number; still: number; yaw: number; greet: number; wait: number; show: number; rand: () => number };
+type Walker = { id: string; key: string; actor: AvatarActor; plain: Afar; tag: Sprite; s: number; lane: number; dir: 1 | -1; pace: number; still: number; yaw: number; greet: number; wait: number; show: number; rand: () => number };
 
 export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: number, t: number, rig: Rig): void; find(wallet: string): AvatarActor | null; pending(): boolean; each(fn: (x: number, z: number, size: number) => void): void } {
-  const object = new Group(), max = [2, 4, 14][q], sight = [14, 20, 60][q], walkers: Walker[] = [], crown = new Vector3();
-  const LANES = [-3.15, 3.35, -2.35, 2.85];
+  const object = new Group(), max = [3, 5, 8][q], sight = [20, 26, 38][q], walkers: Walker[] = [], crown = new Vector3();
+  const LANES = [-3.3, 3.45, -2.95, 3.05];
   let seen: Wizard[] | null = null, mine: string | undefined, want: Wizard[] = [];
-  const retire = (i: number) => { const w = walkers[i]; object.remove(w.actor.object, w.tag); w.actor.dispose(); w.tag.material.map?.dispose(); w.tag.material.dispose(); walkers.splice(i, 1); };
+  const retire = (i: number) => { const w = walkers[i]; object.remove(w.actor.object, w.tag); w.plain.dispose(); w.actor.dispose(); w.tag.material.map?.dispose(); w.tag.material.dispose(); walkers.splice(i, 1); };
   /** At most one new wizard per frame, so a busy street never stutters. */
   function reconcile() {
     const st = getState();
@@ -71,18 +72,40 @@ export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: numb
       const key = `${w.name}|${w.demo}|${JSON.stringify([w.look, w.outfit])}`, old = walkers.find((x) => x.id === w.wallet);
       if (old && old.key === key) continue;
       if (old) { retire(walkers.indexOf(old)); }
-      const rand = rng(`walk:${w.wallet}`), n = hash(w.wallet), actor = make(w.look, w.outfit, q === 2 ? 1 : 0), tag = label(w.name, w.demo), slot = want.indexOf(w);
-      const s = 5 + ((slot * 0.618 + 0.13) % 1) * 78, dir = n % 2 ? 1 : -1;
-      walkers.push({ id: w.wallet, key, actor, tag, s, lane: LANES[slot % 4], dir, pace: 0.75 + rand() * 0.55, still: rand() * 2, yaw: 0, greet: 4 + rand() * 6, wait: 5 + rand() * 9, show: 0, rand });
-      // their painted footing is enough; only my wizard casts a real shadow
+      const rand = rng(`walk:${w.wallet}`), n = hash(w.wallet), actor = make(w.look, w.outfit, 0), tag = label(w.name, w.demo), slot = want.indexOf(w);
+      const s = 5 + ((slot * 0.618 + 0.13) % 1) * 76, dir = n % 2 ? 1 : -1;
+      walkers.push({ id: w.wallet, key, actor, plain: makeAfar(actor.object, [0.026, 0.02, 0.013][q], 1200, true), tag, s, lane: LANES[slot % 4], dir, pace: 0.75 + rand() * 0.55, still: rand() * 2, yaw: 0, greet: 4 + rand() * 6, wait: 5 + rand() * 9, show: 0, rand });
+      // painted footing and lantern shadows are enough; only my wizard is drawn into the shadow map
       actor.object.traverse((o) => { o.castShadow = false; });
       object.add(actor.object, tag);
       break;
     }
   }
+  /** The lane is never deserted: whoever has walked out of the picture is brought back, coming towards you out of the fog. */
+  const spot = new Vector3(), NEAR = [9, 14, 11, 17, 7], FAR = [23, 21, 25, 19, 17], ACROSS = [2.75, -2.3, 3.2, -2.95, 2.2, -1.7]; let stood = NaN, arrived = 0;
+  /** Where across the picture a walker would stand, -1 to 1. */
+  const across = (rig: Rig, s: number, lane: number) => { const p = beside(s, lane); spot.set(p.x, 1, p.z).project(rig.camera); return spot.z < 1 ? spot.x : 9; };
+  function company(rig: Rig) {
+    // after a jump there is nobody to surprise, so they may simply be there
+    if (!(Math.abs(rig.s - stood) < 3)) arrived = 6; stood = rig.s; if (arrived > 0) arrived--;
+    let ahead = 0, idle: Walker | null = null, worst = 0;
+    for (const w of walkers) {
+      const a = w.s - rig.s, x = Math.abs(across(rig, w.s, w.lane)); if (a > 5 && a < 25 && x < 0.86) { ahead++; continue; }
+      const away = a < -4 ? 10 - a : a > sight ? a : x > 1.25 && a > -1 && x < 9 ? 5 : a <= -1 ? 6 : 0; if (away > worst) { worst = away; idle = w; }
+    }
+    if (ahead >= (q ? 2 : 1) || !idle) return;
+    for (const d of arrived ? NEAR : FAR) for (const lane of ACROSS) {
+      const s = rig.s + d; if (s > 82 || Math.abs(across(rig, s, lane)) > 0.7 || walkers.some((w) => w !== idle && Math.abs(w.s - s) < 3.2 && Math.sign(w.lane) === Math.sign(lane))) continue;
+      idle.s = s; idle.lane = lane; idle.dir = arrived && idle.rand() < 0.5 ? 1 : -1; idle.still = 0; idle.show = arrived ? 1 : 0; idle.wait = 4 + idle.rand() * 6; if (idle.greet < 1) idle.greet = 1;
+      return;
+    }
+  }
   function step(dt: number, t: number, rig: Rig) {
     reconcile();
-    const { place, builder } = getState(), shop = place ? PLACES.find((p) => p.id === place) : undefined;
+    const { place, builder } = getState(); if (!place && !builder) company(rig); const shop = place ? PLACES.find((p) => p.id === place) : undefined;
+    // only the nearest two are named, and never two in the same part of the picture
+    const named: Walker[] = []; for (const w of walkers) { const a = w.s - rig.s; if (a < -2 || a > 11) continue; const i = named.findIndex((o) => a < o.s - rig.s); named.splice(i < 0 ? named.length : i, 0, w); }
+    if (named[1] && Math.sign(named[1].lane) === Math.sign(named[0].lane)) named.length = 1; if (named.length > 2) named.length = 2;
     for (const w of walkers) {
       w.greet -= dt; w.wait -= dt;
       const c = streetAt(w.s), up = Math.atan2(c.tx, c.tz); let face = w.dir > 0 ? up : up + Math.PI, going = 0;
@@ -103,7 +126,8 @@ export function makeCrowd(make: MakeAvatar, q: Quality): Actor & { step(dt: numb
       // step out of the way of a doorstep portrait
       const there = ahead > -3.2 && ahead < sight && !(builder && ahead < 5) && !(shop && Math.abs(w.s - shop.s) < (shop.side ? 4.6 : 18));
       w.show = Math.min(1, Math.max(0, w.show + (there ? dt : -dt) * 3.5)); o.visible = w.show > 0.01; o.scale.setScalar(0.001 + w.show * (2 - w.show));
-      w.tag.visible = there && ahead < 14 && !place;
+      w.plain.set(gap > [2, 2.6, 3.6][q], false, gap > [8, 9, 11][q]);
+      w.tag.visible = there && !place && named.includes(w);
       if (o.visible) { w.actor.update(dt, t); if (w.tag.visible) { w.actor.crown(crown); const k = Math.min(1.1, 0.42 + Math.max(0, ahead + 3) * 0.045); w.tag.scale.set(1.75 * k, 0.365 * k, 1); w.tag.position.set(crown.x, crown.y + 0.1 + 0.2 * k, crown.z); } }
     }
   }

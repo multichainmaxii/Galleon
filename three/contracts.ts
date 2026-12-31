@@ -9,7 +9,7 @@ export type Building = Actor & {
   /** Springy sign, brighter windows. */
   hover(on: boolean): void;
   /** Roughly how high the camera should look, and how far back it should stand. */
-  focus: { y: number; distance: number };
+  focus: { y: number; distance: number; /** Top of the name board in the building's own space. On tall screens it is kept just below the address bar, from `back` metres further off and `turn` radians round. */ sign?: { x: number; y: number; z: number; back: number; turn: number } };
 };
 export type AvatarActor = Actor & {
   set(look: Look, outfit: Outfit): void;

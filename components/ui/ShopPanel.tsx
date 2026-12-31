@@ -4,7 +4,6 @@ import { DEMO_BALANCE, resetDemo } from "@/lib/client/shop";
 import { itemsIn, RARITY, type Item, type ShopId, type Slot } from "@/lib/items";
 import { LIVE } from "@/lib/site";
 import { useStore } from "@/lib/store";
-import { PLACE_BY_ID } from "@/three/path";
 import { ConfirmBurn } from "./ConfirmBurn";
 import { coins, TICKER } from "./format";
 import { EyeIcon, FlameIcon, PLACE_ICON, PurseIcon, TickIcon } from "./Icons";
@@ -12,6 +11,7 @@ import { ItemArt } from "./ItemArt";
 import { Panel } from "./Panel";
 import { openWallet, toast, tryOn, useUi } from "./ui";
 import { takeOff, wear } from "./wizard";
+import { SHOP } from "./names";
 
 const SHELF: Record<Slot, string> = { wand: "Wands", pet: "Companions", robe: "Robes", hat: "Hats", scarf: "Scarves", guild: "Guild colours" };
 
@@ -36,8 +36,8 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
   const stock = useStore((s) => s.stock[item.id]), balance = useStore((s) => s.balance), rarity = RARITY[item.rarity];
   const left = stock ? Math.max(0, stock.limit - stock.sold) : null, gone = left === 0 && !owned, shy = balance !== null && balance < item.price && !owned;
   return (
-    <li className="item" data-item={item.id} data-rarity={item.rarity} data-owned={owned} data-trying={trying} style={{ "--rarity": rarity.color } as React.CSSProperties}>
-      <div className="item-tile"><ItemArt id={item.id} size={76} /></div>
+    <li className="item" data-item={item.id} data-rarity={item.rarity} data-owned={owned} data-trying={trying}>
+      <div className="item-tile"><ItemArt id={item.id} size={92} /></div>
       <div className="item-words">
         <p className="item-tags">
           <span className="tag tag-rarity">{rarity.label}</span>
@@ -50,7 +50,7 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
       </div>
       <div className="item-buttons">
         {owned ? (
-          <button type="button" className={`btn ${worn ? "btn-cream" : "btn-violet"}`} aria-label={`${worn ? "Remove" : "Wear"} ${item.name}`} onClick={() => (worn ? takeOff(item.slot) : wear(item.id))}>{worn ? "Remove" : item.shop === "robes" ? "Wear it" : item.slot === "pet" ? "Bring along" : "Carry it"}</button>
+          <button type="button" className={`btn ${worn ? "btn-cream" : "btn-oak"}`} aria-label={`${worn ? "Remove" : "Wear"} ${item.name}`} onClick={() => (worn ? takeOff(item.slot) : wear(item.id))}>{worn ? "Remove" : item.shop === "robes" ? "Wear it" : item.slot === "pet" ? "Bring along" : "Carry it"}</button>
         ) : (
           <>
             <button type="button" className="btn btn-cream" aria-pressed={trying} aria-label={`Try on ${item.name}`} onClick={() => tryOn(trying ? null : item.id)}><EyeIcon />{trying ? "Trying" : "Try on"}</button>
@@ -63,7 +63,7 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
 }
 
 export default function ShopPanel({ shop }: { shop: ShopId }) {
-  const place = PLACE_BY_ID[shop], Icon = PLACE_ICON[shop], items = itemsIn(shop), slots = [...new Set(items.map((i) => i.slot))], [asking, setAsking] = useState<Item | null>(null);
+  const place = SHOP[shop], Icon = PLACE_ICON[shop], items = itemsIn(shop), slots = [...new Set(items.map((i) => i.slot))], [asking, setAsking] = useState<Item | null>(null);
   // After a purchase the button that opened the dialog is gone, so land on the new one.
   const close = () => {
     const id = asking?.id;
@@ -71,7 +71,7 @@ export default function ShopPanel({ shop }: { shop: ShopId }) {
     requestAnimationFrame(() => { if (id && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-item="${id}"] button`)?.focus({ preventScroll: true }); });
   };
   return (
-    <Panel title={place.name} tag={place.tag} icon={<Icon />} accent={place.accent}>
+    <Panel title={place.name} tag={place.tag} icon={<Icon />}>
       <Purse />
       {slots.map((slot) => (
         <section key={slot} className="shelf">

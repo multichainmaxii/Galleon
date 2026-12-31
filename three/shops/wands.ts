@@ -1,170 +1,138 @@
-/** Thistle & Spark: a leaning thistle the size of a tower, still in flower. */
-import { Color, InstancedMesh, Object3D, Sphere, Vector3 } from "three";
+/** Thistle & Spark: a tall turner's workshop in black oak, with a bowed window of wands and a great wheel still turning. */
+import type { Vector3 } from "three";
 import type { Building, Quality } from "../contracts";
-import { PALETTE } from "../toy";
-import {
-  Bag, M, assemble, ball, bay, both, door, glimmers, lamp, leaf, living, plank, potted, rbox, ring, seg, sign, slab, smooth, solid, turned, twig, vine,
-  type Glimmer, type Sway, type V3,
-} from "./kit";
+import { barge, chimney, fascia, flank, framed, jetty, thistle } from "./frames";
+import { ball, block, BOG, BRASS, IRON, LEAD, M, OAK, raise, Raw, rod, sawn, skin, smooth, SOOT, STONE, timber, turned, wall, Works, type V3 } from "./kit";
+import { bootScraper, bracket, candle, casement, chain, gutter, ironArm, lantern, moss, pegs, plankDoor, quoins, slates, step } from "./parts";
 
-const CZ = -4.1;
-const PROFILE: [number, number][] = [[2.15, 0], [2.75, 0.5], [3.05, 1.5], [2.95, 2.6], [2.5, 3.7], [1.8, 4.8], [1.24, 5.9], [1.1, 6.7], [1.4, 7.3], [1.05, 7.55], [0, 7.6]];
-const lean = (p: Vector3) => { p.x += 0.05 * p.y * p.y - 0.17 * p.y; };
-/** Wall radius at a height. */
-function wall(y: number) {
-  for (let i = 1; i < PROFILE.length; i++) if (y <= PROFILE[i][1]) {
-    const [r0, y0] = PROFILE[i - 1], [r1, y1] = PROFILE[i];
-    return r0 + (r1 - r0) * ((y - y0) / (y1 - y0));
-  }
-  return 0;
+const F = -1.35, BLACK = "#241c18", NAME = "THISTLE & SPARK";
+/** Two hundred years of settling: a lean, a dropped corner and a tired ridge. */
+const settle = (p: Vector3) => {
+  const y = p.y, x = p.x; p.x += 0.022 * y + 0.05 * Math.sin(y * 0.55); p.z += 0.03 * Math.sin(y * 0.42 + 1) - 0.025;
+  p.y -= smooth(2.5, 4, y) * (0.045 * Math.sin((x + 3) * 0.5) + (x > 0 ? x * 0.022 : 0)) + smooth(8, 12.4, y) * 0.24 * Math.sin((Math.min(0, Math.max(-7.2, p.z)) / -7.2) * Math.PI);
+};
+const WOODS = ["#5a3a22", "#2a1c15", "#7a5a38", "#3d2417", "#8b7350", "#4a2a1e"];
+function wand(w: Works, m: ReturnType<typeof M>, len: number, i: number) {
+  const k = len, knob = 0.010 + (i % 3) * 0.002;
+  w.put(turned([[0, 0], [knob * 1.3, 0.01 * k], [knob * 1.5, 0.05 * k], [knob, 0.09 * k], [knob * 1.35, 0.16 * k], [knob * 1.25, 0.24 * k], [knob * 0.8, 0.27 * k], [0.009, 0.3 * k], [0.007, 0.7 * k], [0.003, k]], w.q === 2 ? 7 : 5), WOODS[i % 6], "glaze", m, { ghost: true, inside: true });
 }
-const on = (az: number, y: number, r: number, tilt = 0, roll = 0) => M(Math.sin(az) * r, y, CZ + Math.cos(az) * r, 0, az, 0).multiply(M(0, 0, 0, tilt, 0, roll));
+const BOXES = ["#4a2f28", "#3b3c30", "#4b3b2a", "#363b40", "#5e4c32", "#3a3030", "#544a3d"];
+function boxes(w: Works, x: number, y: number, z: number, wide: number, high: number, cols: number, rows: number) {
+  const bw = wide / cols, bh = high / rows; for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if (w.r() > 0.06) { const out = w.r() < 0.12 ? 0.05 : w.r() * 0.02; w.put(w.q === 2 ? block(bw * 0.93, bh * 0.86, 0.3, 0.005) : timber([x, y, z], [x, y + 0.01, z], 0.01, 0.01), BOXES[Math.floor(w.r() * 7)], "paper", M(x + (i + 0.5 - cols / 2) * bw, y + (j + 0.45) * bh, z + out, 0, 0, (w.r() - 0.5) * 0.03), { inside: true, vary: 0.5, ghost: j % 3 > 0 }); if (w.q === 2 && w.r() < 0.75) w.put(block(bw * 0.5, bh * 0.4, 0.004, 0.001), "#8a7a58", "paper", M(x + (i + 0.5 - cols / 2) * bw, y + (j + 0.45) * bh, z + out + 0.152), { inside: true, ghost: true }); }
+}
 
 export function makeWands(q: Quality): Building {
-  const time = { value: 0 }, b = new Bag(q), glow = new Bag(q), lights: Glimmer[] = [];
-  const deep = new Color("#0c8f5c"), leafy = new Color("#1fce5e"), lime = new Color("#c4f84a"), pink = new Color("#ff5fc0"), c2 = new Color();
-
-  // The bulb: shop floor below, store room above.
-  b.add(turned(q, PROFILE, 26, 40), "#17805c", M(0, 0, CZ), { tint: (p, c) => { c.copy(deep).lerp(leafy, smooth(0.4, 5, p.y)); } });
-
-  // Overlapping scales, each ending in a hooked spine.
-  const door0 = 0.36, bay0 = -0.55, rows = 11;
-  for (let r = 0; r < rows; r++) {
-    const v = r / (rows - 1), y = 0.15 + v * 6.1, n = [14, 14, 14, 13, 13, 12, 11, 10, 9, 8, 8][r], size = 1.28 - v * 0.38;
-    for (let i = 0; i < n; i++) {
-      const az = ((i + (r % 2) * 0.5) / n) * Math.PI * 2, wrap = (a: number) => Math.abs(Math.atan2(Math.sin(az - a), Math.cos(az - a)));
-      if ((wrap(door0) < 0.36 && y < 2.0) || (wrap(bay0) < 0.38 && y < 2.2) || (y < 0.5 && wrap(-0.1) < 0.9)) continue;
-      const slope = (wall(y + 0.4) - wall(y - 0.2)) / 0.6;
-      const wide = (0.62 - v * 0.2) * (1 + 0.1 * Math.sin(i * 5 + r));
-      const y0 = y;
-      b.add(leaf(q, size, (k) => wide * (k < 0.45 ? 0.75 + 0.25 * smooth(0, 0.4, k) : (1 - smooth(0.4, 1.02, k)) * 0.94 + 0.06 * (1 - k)), { thick: 0.13, cup: -0.24, curl: 0.2, rows: 7, around: 6 }),
-        "#fff", on(az, y, wall(y) + 0.03, Math.atan(slope) + 0.1, Math.sin(i * 3 + r) * 0.06),
-        { tint: (p, c) => { const k = (p.y - y0) / size; c.copy(deep).lerp(leafy, smooth(-0.05, 0.55, k)).lerp(lime, smooth(0.45, 0.85, k) * (0.45 + v * 0.4)).lerp(pink, smooth(0.86, 1, k) * 0.9); } });
-    }
+  const w = new Works(q, 11), fine = q > 0;
+  /* ---------- ground floor: black shopfront between stone piers ---------- */
+  const BX = -1.32, BW = 2.6, DX = 1.36, foot = 0.76, head = 2.62;
+  w.in(M(0.2, 0, F), () => {
+    w.put(wall(6.4, 3.75, [{ x: BX - 0.2, y: foot, w: BW, h: head - foot }, { x: DX - 0.2, y: 0.36, w: 1.3, h: 2.36 }], { deep: 0.3, rough: 0.012 }), BLACK, "timber", undefined, { vary: 0 });
+    quoins(w, -3.2, 0.02, 0, 3.7, 1, SOOT); quoins(w, 3.2, 0.02, 0, 3.7, -1, SOOT);
+    for (let x = -3.0; x < 3.1; x += 0.62) if (Math.abs(x - DX + 0.2) > 0.95 && (x < BX - 0.2 - BW / 2 || x > BX - 0.2 + BW / 2)) w.put(block(0.58, 0.4, 0.22, 0.025), STONE, "rock", M(x, 0.2, 0.03), { vary: 0.3 });
+    for (const x of [0.36, 2.02]) { w.beam([x, 0.38, 0.05], [x, 3.0, 0.05], 0.2, 0.2, BOG); w.put(block(0.28, 0.42, 0.28, 0.02), SOOT, "rock", M(x, 0.2, 0.05)); w.beam([x - 0.13, 2.86, 0.07], [x + 0.13, 2.86, 0.07], 0.07, 0.28, BOG, { parts: 1 }); if (fine) for (const e of [-0.045, 0, 0.045]) w.beam([x + e, 0.7, 0.155], [x + e, 2.7, 0.155], 0.018, 0.02, OAK, { parts: 1, ghost: true }); }
+    // panelling between the door and the pier
+    if (fine) for (const y of [0.45, 1.35, 2.2]) w.put(block(0.5, 0.72, 0.05, 0.02), "#2c221c", "timber", M(2.5, y + 0.36, 0.03));
+  });
+  /* the bowed window */
+  const N = q === 0 ? 5 : 7, R = 1.85, half = Math.asin(BW / 2 / R), arc = (u: number, out = 0): V3 => { const a = (u * 2 - 1) * half, r = R + out; return [BX + Math.sin(a) * r, 0, F + Math.cos(a) * r - Math.cos(half) * R]; };
+  for (let i = 0; i < N; i++) {
+    const a = arc(i / N), b = arc((i + 1) / N), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, yaw = Math.atan2(b[0] - a[0], b[2] - a[2]) - Math.PI / 2, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    w.in(M(mx, 0, mz, 0, yaw, 0), () => {
+      const E = L / 2 + 0.012; w.put(block(L + 0.02, foot - 0.12, 0.07, 0.004), BLACK, "timber", M(0, foot / 2 + 0.05, -0.03)); w.put(block(L * 0.78, foot * 0.56, 0.05, 0.022), "#30251f", "timber", M(0, foot * 0.55, 0.02)); w.put(block(L + 0.06, 0.16, 0.14, 0.02), SOOT, "rock", M(0, 0.08, 0.0));
+      for (const [y, h, d, z] of [[foot, 0.1, 0.24, 0.04], [foot - 0.075, 0.05, 0.16, 0.03], [2.12, 0.055, 0.1, 0], [head, 0.11, 0.17, 0.02], [head + 0.09, 0.05, 0.27, 0.05]]) w.beam([-E, y, z], [E, y, z], h, d, y === foot ? OAK : BOG, { parts: 1, wob: 0 });
+      const low = foot + 0.05, mid = 2.095, top = head - 0.055; w.pane({ at: M(0, (low + mid) / 2, 0.0), w: L - 0.05, h: mid - low, mode: 0, cell: [(L - 0.05) / 2, 0.24], seed: i * 3.7 + 1 }); w.pane({ at: M(0, (2.15 + top) / 2, 0.0), w: L - 0.05, h: top - 2.15, mode: 0, cell: [0.1, 0.13], diamond: true, seed: i * 2.1 + 9 });
+      if (fine) w.beam([0, low, 0.002], [0, mid, 0.002], 0.024, 0.045, BOG, { parts: 1, wob: 0 });
+    });
   }
+  for (let i = 0; i <= N; i++) { const p = arc(i / N, 0.012); w.beam([p[0], foot, p[2]], [p[0], head, p[2]], 0.062, 0.095, BOG, { parts: 2, wob: 0.004 }); if (fine) for (const y of [foot + 0.12, 2.0, 2.26]) w.put(turned([[0.036, 0], [0.056, 0.018], [0.036, 0.04]], 7), OAK, "timber", M(p[0], y, p[2] + 0.012), { ghost: true }); }
+  w.put(skin((u, v) => { const p = arc(u, 0.16), k = v; return [p[0] * (1 - k * 0.06) + BX * k * 0.06, head + 0.11 + 0.2 * Math.sin((k * Math.PI) / 2), p[2] + (F + 0.02 - p[2]) * k]; }, N, 4), "#4a4f55", "iron"); if (fine) for (let i = 0; i <= N; i++) { const p = arc(i / N, 0.17); w.put(rod([[p[0], head + 0.13, p[2]], [p[0] * 0.98 + BX * 0.02, head + 0.27, p[2] * 0.6 + F * 0.4], [p[0] * 0.94 + BX * 0.06, head + 0.33, F + 0.03]], 0.016, 4, 4), LEAD, "iron", undefined, { ghost: true }); }
+  /* what the window holds */
+  const inn = { inside: true } as const, back = F - 0.95;
+  w.put(skin((u, v) => { const p = arc(u, -0.05); return [p[0], foot + 0.04, p[2] + (back - p[2]) * (1 - v)]; }, 6, 4), "#3a281d", "timber", undefined, inn);
+  w.put(block(BW + 0.1, 2.3, 0.05, 0.002), "#2a1d16", "timber", M(BX, 1.85, back - 0.02), inn); for (const s of [-1, 1]) w.put(block(0.05, 2.3, 1.0, 0.002), "#33241a", "timber", M(BX + s * (BW / 2 + 0.02), 1.85, F - 0.48), inn); w.put(block(BW, 0.05, 1.5, 0.002), "#241a14", "timber", M(BX, head + 0.02, F - 0.3), inn);
+  if (q === 2) { for (let k = 0; k < 4; k++) { boxes(w, BX, 1.02 + k * 0.42, back + 0.16, BW - 0.16, 0.36, 20, 5); w.beam([BX - BW / 2, 0.98 + k * 0.42, back + 0.17], [BX + BW / 2, 0.98 + k * 0.42, back + 0.17], 0.035, 0.36, OAK, { ...inn, parts: 1 }); } for (const x of [-0.5, 0.48]) w.beam([BX + x, 0.85, back + 0.33], [BX + x, 2.8, back + 0.33], 0.05, 0.05, OAK, inn); }
+  else { const r = new Raw(); for (let k = 0; k < 4; k++) for (let i = 0; i < 16; i++) for (let j = 0; j < 5; j++) { const x = BX - 1.22 + i * 0.152, y = 1.02 + k * 0.45 + j * 0.077, d = back + 0.3 + w.r() * 0.03; r.face([x, y, d], [x + 0.14, y, d], [x + 0.14, y + 0.066, d], [x, y + 0.066, d], [0, 0, 1], 0.35 + w.r() * 1.1); } w.put(r.geo(), "#5f4a35", "paper", undefined, { ...inn, ghost: true }); }
+  for (let k = 0; k < 3; k++) { // stepped racks under worn velvet
+    const y = foot + 0.06 + k * 0.25, z = F + 0.33 - k * 0.3, L = 1.75 - k * 0.12 + (k === 0 ? 0.0 : 0.3); w.put(block(L, 0.25, 0.3, 0.02), k % 2 ? "#33201d" : "#3b2622", "cloth", M(BX, y + 0.1, z), { inside: true, vary: 0.1 }); w.beam([BX - L / 2, y + 0.24, z + 0.13], [BX + L / 2, y + 0.24, z + 0.13], 0.022, 0.03, BRASS, { ...inn, mat: "brass", parts: 1, ghost: true });
+    const n = Math.round(L / (fine ? 0.15 : 0.26)); for (let i = 0; i < n; i++) wand(w, M(BX + ((i + 0.5) / n - 0.5) * L + (w.r() - 0.5) * 0.03, y + 0.23, z + 0.05, -0.32 - w.r() * 0.1, 0, (w.r() - 0.5) * 0.24), 0.36 + w.r() * 0.13, Math.floor(w.r() * 60));
+  }
+  if (fine) for (const [x, z, n, a] of [[-2.42, F + 0.02, 7, 0.3], [-0.24, F + 0.06, 6, -0.25], [-2.3, F - 0.3, 11, 0.1], [-0.36, F - 0.35, 10, -0.1]]) for (let i = 0; i < n; i++) w.put(block(0.1, 0.065, 0.36, 0.006), BOXES[(i * 3 + n) % 7], "paper", M(x + (w.r() - 0.5) * 0.03, foot + 0.09 + i * 0.069, z, 0, a + (w.r() - 0.5) * 0.35, 0), { inside: true, vary: 0.4 });
+  // a brass lamp over the display
+  w.in(M(BX, 2.28, F + 0.1), () => { w.put(rod([[0, 0.38, 0], [0, 0.2, 0]], 0.008, 1, 4), BRASS, "brass", undefined, inn); w.put(turned([[0.2, 0.0], [0.185, 0.025], [0.09, 0.12], [0.03, 0.16], [0.03, 0.2], [0, 0.21]], 16), "#6d5a38", "brass", undefined, { inside: true, ghost: true }); w.put(turned([[0, -0.16], [0.07, -0.14], [0.09, -0.1], [0.05, -0.06], [0.03, -0.04]], 12), BRASS, "brass", undefined, { inside: true, ghost: true }); w.put(turned([[0, -0.04], [0.032, -0.03], [0.04, 0.02], [0.026, 0.09], [0, 0.1]], 8), "#ffffff", "glaze", undefined, { glow: [8, 4, 1.35], ghost: true, vary: 0 }); });
+  w.light([BX, 2.14, F + 0.14], "#ffcb94", 7.4, 3.4); w.light([BX - 0.85, 1.8, F + 0.12], "#ffc58a", 1.7, 2.2); w.light([BX + 0.85, 1.8, F + 0.12], "#ffc58a", 1.7, 2.2); w.torch([BX, 1.2, F + 1.15], 3.6);
+  candle(w, [BX - 0.85, 1.6, F - 0.26], 0.14); candle(w, [BX + 0.88, 1.6, F - 0.26], 0.1);
 
-  // Ragged ground leaves, flopping out like open arms.
-  const ragged = (w: number) => (v: number) => w * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.08)) * (0.5 + 0.62 * Math.abs(((v * 5.5) % 1) - 0.12)) + 0.02 * (1 - v);
-  // Position, turn, tilt back, roll outwards, length, width.
-  const arms: [V3, number, number, number, number, number][] = [
-    [[-1.9, 0.1, -3.0], -0.35, 0.15, 0.95, 3.0, 0.8], [[2.0, 0.1, -2.7], 0.35, 0.1, -0.9, 2.9, 0.8], [[-1.9, 0.6, -4.6], -0.3, -0.1, 0.62, 3.9, 0.95], [[1.9, 0.6, -4.7], 0.3, -0.15, -0.55, 4.2, 1.0],
-    [[0.9, 0.2, -6.2], Math.PI, 0.7, 0.3, 2.4, 0.9], [[-1.0, 0.2, -6.2], Math.PI, 0.7, -0.3, 2.4, 0.9],
-  ];
-  arms.forEach(([at, turn, tilt, roll, len, w], i) => {
-    const sway: Sway = (p, o) => { const d = Math.max(0, Math.hypot(p.x, p.z - CZ) - 2.4); o.set(0, d * 0.05, 0, i * 1.7); };
-    b.add(leaf(q, len, ragged(w), { thick: 0.12, cup: 0.3, curl: 0.3, rows: 22, around: 8 }), "#fff", M(...at, 0, turn, 0).multiply(M(0, 0, 0, tilt, 0, roll)),
-      { sway, tint: (p, c) => { const d = Math.hypot(p.x, p.z - CZ) - 2.2; c.copy(deep).lerp(leafy, smooth(0, 1.2, d)).lerp(lime, smooth(1, 2.6, d) * 0.7); } });
+  /* door, steps, lantern */
+  plankDoor(w, M(DX, 0.38, F - 0.03), { w: 0.98, h: 2.12, color: "#3a2a20", hinge: 1, light: true });
+  step(w, M(DX, 0, F + 0.62), 1.95, 0.21, 0.62, "#67625a"); step(w, M(DX - 0.03, 0.18, F + 0.36), 1.6, 0.18, 0.5, "#5f5b54"); bootScraper(w, DX + 1.12, 0, F + 0.6);
+  ironArm(w, M(2.62, 2.75, F + 0.1), 0.46, { rise: 0.3 }); lantern(w, [2.62, 2.72, F + 0.5], { size: 1.05, power: 11 });
+  /* name board */
+  w.in(M(0.2, 3.38, F + 0.34, 0.09), () => fascia(w, 5.7, 0.56, "#17130f")); for (const x of [-2.85, 3.25]) bracket(w, [x, 3.74, F + 0.02], 0.42, 0.72, 0.17, BOG);
+  w.light([0.2, 3.75, F + 0.85], "#ffcb94", 0.8, 3.2);
+
+  /* ---------- first floor ---------- */
+  const J1 = F + 0.42; w.in(M(0.2, 3.8, J1), () => { jetty(w, 6.6, 0.44, { carved: true }); w.in(M(0, 0.2, 0), () => framed(w, 6.6, 2.45, [{ x: -0.15, y: 0.55, w: 2.9, h: 1.45 }], { posts: [-3.2, -1.72, 1.42, 3.2], studs: 13, mid: 1.28, wash: "#a3987c" })); });
+  casement(w, J1, { x: 0.05, y: 4.55, w: 2.9, h: 1.45, nx: 5, ny: 2, mode: 1, diamond: true, cell: [0.12, 0.15], hood: true, sill: BOG, seed: 3 }); w.light([0.05, 5.1, J1 + 0.3], "#ffc58a", 0.5, 2.2);
+  if (fine) for (let i = 0; i < 5; i++) { const x = 0.05 + (i - 2) * 0.565; w.put(rod([[x - 0.21, 5.66, J1 - 0.02], [x - 0.14, 5.86, J1 - 0.02], [x, 5.95, J1 - 0.02], [x + 0.14, 5.86, J1 - 0.02], [x + 0.21, 5.66, J1 - 0.02]], 0.013, 8, 4), IRON, "iron", undefined, { ghost: true }); w.put(rod([[x, 5.92, J1 - 0.02], [x - 0.08, 5.78, J1 - 0.02], [x, 5.68, J1 - 0.02], [x + 0.08, 5.78, J1 - 0.02], [x, 5.92, J1 - 0.02]], 0.01, 8, 4), IRON, "iron", undefined, { ghost: true }); }
+  for (const x of [-3.0, 3.4]) bracket(w, [x, 6.42, J1 + 0.02], 0.36, 0.7, 0.16);
+  /* ---------- second floor and gable ---------- */
+  const J2 = J1 + 0.36, GY = 8.55, PK = 12.7; w.in(M(0.2, 6.45, J2), () => { jetty(w, 6.75, 0.38); w.in(M(0, 0.2, 0), () => framed(w, 6.75, 2.05, [{ x: -1.55, y: 0.6, w: 1.25, h: 1.05 }, { x: 1.55, y: 0.6, w: 1.25, h: 1.05 }], { posts: [-3.27, -0.6, 0.6, 3.27], studs: 11, wash: "#9c9177" })); });
+  casement(w, J2, { x: -1.35, y: 7.25, w: 1.25, h: 1.05, nx: 2, mode: 1, diamond: true, sill: BOG, seed: 8 }); casement(w, J2, { x: 1.75, y: 7.25, w: 1.25, h: 1.05, nx: 2, mode: 3, diamond: true, sill: BOG, seed: 14 });
+  w.in(M(0.2, GY + 0.1, J2 + 0.02), () => {
+    const g = 3.42, rise = PK - GY - 0.1; w.put(wall(g * 2, rise, [{ x: 0, y: 0.75, w: 1.0, h: 1.3 }], { step: 0.36, top: (x) => rise * (1 - Math.abs(x) / g), deep: 0.2 }), "#9c9177", "plaster", undefined, { vary: 0 });
+    w.beam([-g, 0.08, 0.05], [g, 0.08, 0.05], 0.2, 0.18, BOG); w.beam([0, 2.1, 0.03], [0, rise - 0.2, 0.03], 0.18, 0.12, BOG); w.beam([-1.55, 2.12, 0.03], [1.55, 2.12, 0.03], 0.16, 0.12, BOG); for (const s of [-1, 1]) { w.beam([s * 0.62, 0.2, 0.03], [s * 0.62, 2.1, 0.03], 0.16, 0.12, BOG); w.beam([s * 2.75, 0.2, 0.025], [s * 1.35, 2.05, 0.025], 0.15, 0.1, BOG); w.beam([s * 0.7, 0.22, 0.02], [s * 1.7, 1.55, 0.02], 0.12, 0.09, OAK); w.beam([s * 1.1, 2.2, 0.02], [0, 3.2, 0.02], 0.12, 0.09, OAK); }
+    pegs(w, [[-0.6, 2.12], [0.6, 2.12], [0, 2.12], [-1.3, 2.12], [1.3, 2.12]], 0.09);
+  });
+  casement(w, J2 + 0.02, { x: 0.2, y: GY + 0.85, w: 1.0, h: 1.3, nx: 2, ny: 2, mode: 1, diamond: true, sill: BOG, seed: 21 });
+  const eave = 3.78, L = Math.hypot(eave, PK - GY + 0.5), up = (PK - GY + 0.5) / L, run = eave / L, zf = J2 + 0.42;
+  for (const s of [-1, 1]) slates(w, { from: [0.2 + s * eave, GY - 0.38, zf], u: [0, 0, -1], v: [-s * run, up, 0], n: [s * up, run, 0], long: 7.0, high: L, sag: (u, v) => 0.1 * Math.sin(u * 5) * (1 - v) * 0.4 + 0.07 * Math.sin(v * Math.PI), seed: 5 + s, keep: s > 0 ? undefined : (u, v) => !(u > 2.6 && u < 4.1 && v > 1.2 && v < 2.7) });
+  w.in(M(0.2, 0, 0), () => { w.in(M(0, GY - 0.36, 0), () => barge(w, eave, PK - GY + 0.45, zf - 0.06, BOG, 0.3)); w.put(rod([[0, PK + 0.15, zf + 0.03], [0, PK + 0.14, -3], [0, PK + 0.15, zf - 7]], 0.1, 10, 7), LEAD, "iron"); thistle(w, [0, PK + 0.18, zf - 0.05], 1.25); thistle(w, [0, PK + 0.16, zf - 6.6], 0.8); });
+  // a small dormer looking back down the lane
+  w.in(M(-1.95, 10.1, -2.95, 0, -Math.PI / 2, 0), () => { w.put(block(1.3, 1.5, 1.6, 0.02), "#8f856d", "plaster", M(0, 0.1, -0.75)); casement(w, 0.06, { x: 0, y: -0.25, w: 0.9, h: 0.85, nx: 2, mode: 1, diamond: true, sill: BOG, seed: 31 }); for (const s of [-1, 1]) { w.beam([s * 0.58, -0.6, 0.06], [s * 0.58, 0.8, 0.06], 0.14, 0.14, BOG); slates(w, { from: [s * 0.85, 0.68, 0.3], u: [0, 0, -1], v: [-s * 0.72, 0.69, 0], n: [s * 0.69, 0.72, 0], long: 2.1, high: 1.15, seed: 9 + s }); } w.beam([-0.6, 0.8, 0.07], [0.6, 0.8, 0.07], 0.14, 0.14, BOG); barge(w, 0.82, 0.78, 0.26, BOG, 0.14); w.put(wall(1.2, 0.7, [], { top: (x) => 0.7 * (1 - Math.abs(x) / 0.62) }), "#8f856d", "plaster", M(0, 0.86, 0.05)); });
+  chimney(w, [2.0, 8.6, -4.6], 1.15, 0.8, 5.2, 3);
+  /* ---------- the long sides ---------- */
+  for (const s of [-1, 1] as const) {
+    flank(w, 0.2 + s * 3.2, 0, F + 0.02, -7, 3.85, s, [], { stone: true });
+    flank(w, 0.2 + s * 3.28, 3.95, J1, -7, 2.5, s, s < 0 ? [{ x: 0.9, y: 0.75, w: 0.95, h: 1.05 }] : [], { mid: 1.25, wash: "#978c73" }); flank(w, 0.2 + s * 3.35, 6.4, J2, -7, 2.3, s, s < 0 ? [{ x: -0.9, y: 0.7, w: 0.85, h: 0.95 }] : [], { wash: "#8f856d" });
+    if (s < 0) { w.in(M(-3.08, 3.95, (J1 - 7) / 2, 0, -Math.PI / 2, 0), () => casement(w, 0, { x: 0.9, y: 0.75, w: 0.95, h: 1.05, nx: 2, mode: 1, diamond: true, sill: BOG, seed: 41 })); w.in(M(-3.15, 6.4, (J2 - 7) / 2, 0, -Math.PI / 2, 0), () => casement(w, 0, { x: -0.9, y: 0.7, w: 0.85, h: 0.95, nx: 2, mode: 3, diamond: true, sill: BOG, seed: 44 })); }
+  }
+  gutter(w, [0.2 + eave + 0.04, GY - 0.42, zf - 0.1], [0.2 + eave + 0.04, GY - 0.48, -6.8]); gutter(w, [0.2 - eave - 0.04, GY - 0.42, zf - 0.1], [0.2 - eave - 0.04, GY - 0.5, -6.8]); w.put(rod([[3.62, 8.0, J2 - 0.3], [3.62, 6.6, J2 - 0.4], [3.52, 6.2, J1 - 0.3], [3.52, 4.0, J1 - 0.35], [3.48, 3.5, F - 0.2], [3.48, 0.2, F - 0.2]], 0.05, 18, 6), LEAD, "iron");
+  if (fine) for (const [x, y, z, r] of [[-2.9, 0.42, F + 0.12, 0.09], [0.42, 0.02, F + 0.32, 0.1], [2.75, 0.02, F + 0.25, 0.12], [-1.6, 3.33, F + 0.3, 0.07], [3.1, 0.4, F + 0.13, 0.08]]) moss(w, [x, y, z], r);
+
+  /* ---------- the turning shed ---------- */
+  w.in(M(-3.05, 0, F), () => {
+    for (const z of [0.1, -3.2]) { w.beam([-1.55, 0.14, z], [-1.55, 2.5, z], 0.17, 0.17, OAK); w.put(block(0.32, 0.16, 0.32, 0.02), STONE, "rock", M(-1.55, 0.08, z)); w.beam([-1.55, 1.8, z], [-1.0, 2.45, z], 0.11, 0.1, OAK); }
+    w.beam([-1.55, 2.52, 0.3], [-1.55, 2.47, -3.5], 0.16, 0.18, OAK); w.beam([-1.75, 2.55, 0.1], [-0.02, 3.3, 0.1], 0.14, 0.14, OAK); w.beam([-1.75, 2.5, -1.5], [-0.02, 3.3, -1.5], 0.12, 0.14, OAK);
+    const l = Math.hypot(1.95, 0.88); slates(w, { from: [-1.93, 2.5, 0.42], u: [0, 0, -1], v: [1.95 / l, 0.88 / l, 0], n: [-0.88 / l, 1.95 / l, 0], long: 4.0, high: l, seed: 17, sag: (u) => 0.07 * Math.sin(u * Math.PI) });
+    w.put(wall(1.6, 3.1, [], { step: 0.5, top: (x) => 2.86 + x * 0.46 }), "#3a2c22", "timber", M(-0.8, 0, -3.3), { vary: 0 }); w.put(block(1.7, 0.05, 3.7, 0.01), "#4a4540", "rock", M(-0.8, 0.02, -1.5));
+    // lathe bed, poppets and the work between them
+    w.beam([-1.42, 0.86, -0.42], [-0.08, 0.86, -0.42], 0.13, 0.1, OAK); w.beam([-1.42, 0.86, -0.62], [-0.08, 0.86, -0.62], 0.13, 0.1, OAK); for (const x of [-1.3, -0.2]) { w.beam([x, 0, -0.32], [x, 0.9, -0.45], 0.1, 0.1, OAK); w.beam([x, 0, -0.74], [x, 0.9, -0.6], 0.1, 0.1, OAK); } for (const x of [-1.15, -0.3]) w.beam([x, 0.75, -0.52], [x, 1.28, -0.52], 0.13, 0.14, BOG);
+    w.put(turned([[0.02, 0], [0.05, 0.03], [0.035, 0.12], [0.055, 0.2], [0.03, 0.3], [0.04, 0.5], [0.022, 0.7], [0.018, 0.74]], 10), "#8b6a43", "timber", M(-1.08, 1.17, -0.52, 0, 0, -Math.PI / 2)); w.beam([-1.05, 1.06, -0.36], [-0.4, 1.06, -0.36], 0.05, 0.06, OAK, { parts: 1 });
+    w.put(rod([[-0.95, 1.95, -1.3], [-0.9, 1.4, -0.62], [-0.88, 1.21, -0.5]], 0.01, 5, 4), "#8a7650", "cloth", undefined, { ghost: true });
+    for (const s of [-1, 1]) { w.beam([-0.82 + s * 0.42, 0, -1.6], [-0.82 + s * 0.1, 1.38, -1.6], 0.1, 0.09, OAK); }
+    // chisels, billets and shavings
+    if (fine) { for (let i = 0; i < 6; i++) { w.put(turned([[0.006, 0], [0.008, 0.2], [0.02, 0.21], [0.024, 0.28], [0.014, 0.33], [0, 0.34]], 6), i % 2 ? "#6b4a2c" : "#4a3020", "timber", M(-1.3 + i * 0.11, 1.75, -3.2), { ghost: true }); } w.beam([-1.4, 2.0, -3.2], [-0.6, 2.0, -3.2], 0.05, 0.09, OAK, { parts: 1 });
+      for (let i = 0; i < 13; i++) w.put(turned([[0, 0], [0.055, 0], [0.06, 0.02], [0.056, 0.9], [0, 0.9]], 7), i % 3 ? "#54402e" : "#6b5136", "bark", M(-1.38 + (i % 5) * 0.125 + Math.floor(i / 5) * 0.06, 0.1 + Math.floor(i / 5) * 0.11, -2.2, Math.PI / 2 + 0.02, 0, 0), { vary: 0.4 }); }
+    const curls = q === 2 ? 70 : q === 1 ? 34 : 10; for (let i = 0; i < curls; i++) { const a = w.r() * 6.28, d = Math.sqrt(w.r()) * 0.62, R0 = 0.022 + w.r() * 0.025, t = 1.2 + w.r() * 1.3, wd = 0.018 + w.r() * 0.02; w.put(skin((u, v) => { const k = u * 6.28 * t, r = R0 * (1 - u * 0.45); return [Math.cos(k) * r, Math.sin(k) * r + R0, u * 0.06 + v * wd]; }, 9, 1), i % 4 ? "#a88a5c" : "#c2a878", "paper", M(-0.72 + Math.cos(a) * d * 1.05, 0.05 + 0.16 * Math.exp(-d * d * 7) * w.r(), -0.4 + Math.sin(a) * d, 0, w.r() * 6.3, 0), { ghost: true }); }
+    lantern(w, [-0.75, 2.62, -0.35], { size: 0.85, power: 9, bake: 1.6 }); w.put(rod([[-0.75, 2.95, -0.35], [-0.75, 2.6, -0.35]], 0.006, 1, 4), IRON, "iron", undefined, { ghost: true });
   });
 
-  // A round door in a pale root-wood ring.
-  both(b, glow, on(door0, 0.42, 2.82), () => door(b, glow, { kind: "round", w: 1.72, h: 2.05, color: "#8b46d8", trim: "#e9b06a", depth: 0.72 }));
-  // The bay: jars of wands arranged like cut flowers.
-  const jar = (x: number, y: number, z: number, s: number, color: string, wands: [number, number, string, string][]) => both(b, glow, M(x, y, z, 0, 0, 0, s), () => {
-    b.add(turned(q, [[0, 0], [0.24, 0], [0.3, 0.12], [0.28, 0.36], [0.2, 0.46], [0.25, 0.54], [0.2, 0.55], [0.15, 0.48], [0, 0.45]], 13, 12), color, undefined, { shine: 0.7 });
-    b.add(ring(q, 0.215, 0.035, 12), PALETTE.gold, M(0, 0.45, 0, Math.PI / 2), { shine: 1 });
-    for (const [tilt, len, wood, tip] of wands) twig(b, glow, M(tilt * 0.2, 0.36, tilt * 0.1, 0.1, 0, -tilt), len, wood, tip, 0.07);
-  });
-  both(b, glow, on(bay0, 0.72, 2.82), () => {
-    bay(b, glow, { kind: "round", w: 2.05, h: 1.95, frame: 0.22, depth: 0.74, back: 0.27, color: "#c98a4e", hot: "#fff3b8", warm: "#ff9a35" });
-    b.add(rbox(q, 1.75, 0.1, 0.42, 0.04), "#a4643a", M(0, 0.36, 0.38));
-    jar(-0.52, 0.41, 0.42, 0.95, "#ff7f9c", [[-0.35, 0.62, "#5a2f3f", "#00b8ff"], [0.12, 0.8, "#7a4732", "#ffa800"], [0.42, 0.55, "#3b1f6e", "#ff2a9a"]]);
-    jar(0.08, 0.41, 0.46, 0.8, "#43c6c0", [[-0.2, 0.75, "#4a2a3f", "#20f040"], [0.25, 0.6, "#8a4a2b", "#ffa800"]]);
-    jar(0.58, 0.41, 0.4, 0.9, "#a071ff", [[-0.3, 0.5, "#7a4732", "#ff2a9a"], [0.1, 0.72, "#2a1746", "#00b8ff"], [0.36, 0.5, "#8a4a2b", "#ffa800"]]);
-  });
-  // A keeper's window under the flower.
-  both(b, glow, on(0.72, 2.95, 2.66, -0.36), () => bay(b, glow, { kind: "round", w: 0.72, h: 0.8, frame: 0.13, depth: 0.5, back: 0.3, color: "#e9b06a", bars: 1, sill: false }));
-
-  // Sepals cupping the bloom.
-  for (let i = 0; i < 11; i++) {
-    const az = (i / 11) * Math.PI * 2;
-    b.add(leaf(q, 1.15, (k) => 0.42 * (1 - k ** 2.2) + 0.01, { thick: 0.1, cup: -0.3, curl: 0.42, rows: 6, around: 6 }), "#fff", on(az, 6.6, 1.1, 0.42), { tint: (p, c) => { c.copy(leafy).lerp(lime, smooth(6.7, 7.6, p.y)); } });
-  }
-
-  // A thorny branch reaches round to hold the sign.
-  const arm: V3[] = [[-0.9, 5.2, CZ + 0.9], [-1.6, 5.9, CZ + 1.7], [-1.25, 6.4, -1.5], [0.0, 6.4, -1.0], [1.05, 6.15, -0.95], [1.5, 5.75, -0.95], [1.25, 5.5, -0.95], [1.05, 5.7, -0.95]];
-  b.add(vine(q, arm, (u) => 0.19 * (1 - u * 0.62), 26, 7), "#3f9c57", undefined, { tint: (p, c) => { c.copy(leafy).lerp(lime, smooth(0, 1.4, p.x) * 0.5); } });
-  for (const [x, y, z, r] of [[-1.55, 6.15, -1.9, 0.5], [-0.6, 6.5, -1.15, 0.1], [0.7, 6.32, -0.95, -0.3]]) b.add(turned(q, [[0.1, 0], [0.05, 0.14], [0.005, 0.3]], 4, 6), "#ff8fd0", M(x, y, z, 0, 0, r));
-
-  // Doorstep, big jar of wands, planting.
-  slab(b, 3.1, 0.2, 1.7, M(1.0, 0, -0.75, 0, -0.1, 0), "#9382c4");
-  slab(b, 2.3, 0.2, 1.1, M(1.0, 0.18, -1.0, 0, 0.12, 0), "#ab98d8");
-  jar(-0.35, 0, -0.45, 1.5, "#3f7fe0", [[-0.42, 0.75, "#7a4732", "#ff2a9a"], [-0.12, 1.0, "#4a2a3f", "#00b8ff"], [0.2, 0.86, "#8a4a2b", "#ffa800"], [0.48, 0.66, "#3b1f6e", "#20f040"]]);
-  lights.push({ kind: "halo", at: [-0.35, 1.9, -0.3], size: 1.1, color: "#c79cff", strength: 0.7 });
-  potted(b, M(-3.1, 0, -1.2, 0, 0, 0, 1.15), { pot: "#ff7f5c", leaf: "#00a04a", bloom: "#ff5fa0", seed: 2 });
-  potted(b, M(2.75, 0, -0.75, 0, 0, 0, 0.95), { pot: "#5a48c8", leaf: "#00a85a", bloom: "#ff7fc4", seed: 5, kind: "tongues" });
-  lamp(b, glow, M(2.32, 2.35, -1.05, 0, 0, 0, 1.15));
-  b.add(vine(q, [[2.2, 2.6, CZ + 2.1], [2.35, 3.15, -1.5], [2.45, 3.2, -1.1], [2.33, 2.92, -1.05]], (u) => 0.08 * (1 - u * 0.5), 8, 5), "#3f9c57");
-  // The warp bends the lamp, so its halo follows by hand.
-  const halo = (p: V3, size: number, color: string, strength = 1) => { const v = new Vector3(...p); lean(v); lights.push({ kind: "halo", at: [v.x, v.y, v.z], size, color, strength }); };
-  halo([2.32, 2.6, -0.8], 1.5, "#ffb14a", 0.9);
-  halo([-1.75, 1.7, -0.5], 2.5, "#ff9a3c", 0.55);
-  halo([1.2, 1.9, -0.6], 1.2, "#ffc45e", 0.4);
-  halo([1.9, 3.4, -1.4], 1.0, "#ffb14a", 0.6);
-
-  // The flower itself: slow breathing petals, bright as a boiled sweet.
-  const top = new Vector3(0, 7.2, CZ); lean(top);
-  const petal = new Bag(q), violet = new Color("#7b2fe0"), hot = new Color("#ff3fae"), tip = new Color("#ffc2f2");
-  petal.add(leaf(q, 1, (v) => 0.02 + 0.125 * Math.sin(Math.PI * Math.min(1, 0.12 + v * 0.88)) ** 0.7, { thick: 0.085, curl: -0.16, cup: 0.6, rows: 7, around: 6 }), "#fff", undefined,
-    { tint: (p, c) => { c.copy(violet).lerp(hot, smooth(0.08, 0.6, p.y)).lerp(tip, smooth(0.66, 0.98, p.y)); } });
-  const rings = [{ n: 17, r: 1.05, len: 2.5, tilt: 0.62, open: 0.5 }, { n: 15, r: 0.8, len: 3.0, tilt: 0.3, open: 0.4 }, { n: 12, r: 0.5, len: 3.25, tilt: 0.08, open: 0.28 }, { n: 7, r: 0.22, len: 3.0, tilt: -0.02, open: 0.14 }]
-    .map((r) => ({ ...r, n: seg(q, r.n, 5) }));
-  const mat = living(time, { glow: "#8a1fb0", glowPower: 0.5 });
-  const bloom = new InstancedMesh(petal.build(), mat, rings.reduce((a, r) => a + r.n, 0));
-  bloom.castShadow = true;
-  bloom.position.copy(top);
-  bloom.rotation.z = -0.27;
-  let id = 0;
-  for (const r of rings) for (let i = 0; i < r.n; i++) bloom.setColorAt(id++, c2.setHSL(0, 0, 0.82 + 0.18 * Math.sin(i * 2.7)));
-  const o = new Object3D();
-  o.rotation.order = "YXZ";
-  const pose = (open: number) => {
-    let k = 0;
-    for (let j = 0; j < rings.length; j++) {
-      const r = rings[j];
-      for (let i = 0; i < r.n; i++) {
-        const az = ((i + j * 0.37) / r.n) * Math.PI * 2, wild = Math.sin(i * 4.3 + j);
-        o.position.set(Math.sin(az) * r.r, 0.05 + j * 0.06, Math.cos(az) * r.r);
-        o.rotation.set(r.tilt + r.open * open + wild * 0.06, az, wild * 0.08);
-        o.scale.set(1.75, r.len * (1 + wild * 0.09), 1.75);
-        o.updateMatrix();
-        bloom.setMatrixAt(k++, o.matrix);
-      }
-    }
-    bloom.instanceMatrix.needsUpdate = true;
-  };
-  pose(0.4);
-  bloom.boundingSphere = new Sphere(new Vector3(0, 1.3, 0), 4.2);
-  // Lit heart and the sparks it coughs up.
-  glow.add(ball(q, 0.62, 12), "#d01ec0", M(0, 7.6, CZ));
-  const heart: V3 = [top.x + 0.5, top.y + 1.9, CZ];
-  lights.push({ kind: "halo", at: [heart[0], heart[1], CZ + 1.5], size: 3.1, color: "#e04dff", strength: 0.75 });
-  const colors = ["#ffd166", "#3dff9a", "#ff62dc", "#ffb02e"];
-  for (let i = 0; i < seg(q, 34); i++) {
-    const a = i * 2.4, f = 0.5 + (i % 5) * 0.3;
-    lights.push({ kind: "spark", at: [heart[0] + Math.sin(a) * 0.3, heart[1] + 0.3, CZ + Math.cos(a) * 0.3], go: [Math.sin(a) * f + 0.5, 2.6 + (i % 4) * 0.55, Math.cos(a) * f], size: 0.24 + (i % 3) * 0.09, color: colors[i % 4], rate: 0.22 + (i % 3) * 0.05 });
-  }
-
-  const wood = living(time);
-  const board = sign(q, wood, {
-    lines: ["THISTLE", "& SPARK"], w: 2.75, h: 1.5, y: -1.02, board: plank(2.95, 1.62, -1.02, 0.03, 2), color: "#5b2a9d", ink: "#ffd34f", face: "#fff0a6", shade: "#2a1146",
-    extra(x) {
-      for (const [px, r] of [[-0.8, 0.12], [0.85, -0.1]]) x.add(vine(q, [[px, 0.1, 0], [px + r, -0.1, 0.06], [px, -0.3, 0]], () => 0.045, 5, 5), PALETTE.gold, undefined, { shine: 1 });
-      x.add(leaf(q, 0.75, (v) => 0.2 * Math.sin(Math.PI * (0.1 + v * 0.9)), { thick: 0.07, curl: 0.2 }), "#54c46a", M(-1.38, -0.42, 0.08, 0.1, 0, 0.75));
-      x.add(leaf(q, 0.55, (v) => 0.16 * Math.sin(Math.PI * (0.1 + v * 0.9)), { thick: 0.07, curl: 0.2 }), "#9be05c", M(-1.4, -0.45, 0.1, 0.1, 0, 0.1));
+  /* ---------- hanging sign ---------- */
+  const yaw = -1.02, dir: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], root: V3 = [-2.75, 5.35, J1 + 0.1]; ironArm(w, M(...root, 0, Math.atan2(dir[0], dir[2]), 0), 1.75, { rise: 0.62, thick: 0.022, leaf: true });
+  return raise("wands", {
+    works: w, warp: settle, focus: { y: 4.2, distance: 12.5 },
+    letters: [{ text: NAME, size: 0.34, w: 3.72, at: M(-0.12, 3.375, F + 0.352, 0.09) }],
+    sign: {
+      at: [root[0] + dir[0] * 0.98, root[1] - 0.02, root[2] + dir[2] * 0.98], yaw,
+      build(b) {
+        for (const s of [-1, 1]) chain(b, [s * 0.5, 0, 0], [s * 0.5, -0.2, 0], 0.024);
+        b.put(sawn([[-0.72, -0.2], [-0.3, -0.24], [0, -0.17], [0.3, -0.24], [0.72, -0.2], [0.76, -0.45], [0.7, -0.98], [0.42, -1.05], [0, -1.24], [-0.42, -1.05], [-0.7, -0.98], [-0.76, -0.45]], 0.075, 0.016), "#1d1714", "timber");
+        for (const z of [0.045, -0.045]) { for (const s of [-1, 1]) b.put(turned([[0, 0], [0.028, 0.02], [0.021, 0.09], [0.03, 0.15], [0.018, 0.2], [0.014, 0.24], [0.004, 0.84]], 7), BRASS, "brass", M(s * 0.4, -0.72, z * (1 + s * 0.12), 0, 0, s * 1.06)); b.put(ball(0.045, 8, 6), BRASS, "brass", M(0, -0.45, z)); }
+        for (const s of [-1, 1]) b.beam([s * 0.71, -0.24, 0], [s * 0.7, -0.96, 0], 0.04, 0.11, IRON, { mat: "iron", parts: 1 });
+      },
+      letters: [{ text: NAME, size: 0.17, w: 1.26, at: M(0, -0.86, 0.045), both: 0.09 }],
     },
-  });
-  const hook = new Vector3(0.0, 6.4, -0.95); lean(hook);
-  board.group.position.copy(hook);
-  board.group.rotation.set(0, -0.22, -0.03);
-
-  return assemble({
-    q, time, body: solid(b.build({ warp: lean, ground: true }), wood), glow: glow.build({ warp: lean }), sign: board,
-    glimmer: glimmers(time, lights, new Sphere(new Vector3(0, 5, CZ), 9)), focus: { y: 4.4, distance: 15 }, movers: [bloom],
-    tick: (_, t, lit) => {
-      const s = Math.sin(t * 0.7);
-      pose(0.5 + 0.5 * s * (1.5 - 0.5 * s * s) + lit * 0.25);
-      bloom.rotation.z = -0.27 + Math.sin(t * 0.9) * 0.025;
-    },
-    disposers: [() => { bloom.geometry.dispose(); bloom.dispose(); mat.dispose(); wood.dispose(); }],
+    movers: [{ at: [-3.87, 1.38, F - 1.48], base: [0.55, 0.27, 0.09], tick: (g, t) => { g.rotation.z = t * 0.55 + 0.12 * Math.sin(t * 1.1); },
+      build(b) { const n = 8, R1 = 0.78; b.put(skin((u, v) => { const a = u * 6.2832, c = v * 6.2832, r = R1 + Math.cos(c) * 0.055; return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(c) * 0.05]; }, q ? 36 : 18, 6), OAK, "timber"); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; b.put(timber([Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0], [Math.cos(a) * R1, Math.sin(a) * R1, 0], 0.05, 0.05), "#5b4230", "timber"); } b.put(turned([[0, -0.12], [0.06, -0.12], [0.11, -0.05], [0.11, 0.05], [0.06, 0.12], [0, 0.12]], 12), BOG, "timber", M(0, 0, 0, Math.PI / 2)); b.put(rod([[0, 0, 0.1], [0, 0, 0.18], [0.2, 0.05, 0.2], [0.22, 0.05, 0.36]], 0.014, 8, 5), IRON, "iron"); } }],
   });
 }

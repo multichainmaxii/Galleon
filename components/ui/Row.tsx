@@ -5,7 +5,7 @@ import { localOwls } from "@/lib/client/owls";
 import { openPurse } from "@/lib/client/shop";
 import { LIVE } from "@/lib/site";
 import { useStore } from "@/lib/store";
-import { PLACE_BY_ID } from "@/three/path";
+import { BurnLine } from "./BurnFeed";
 import { MapDock } from "./MapDock";
 import { PlainRow } from "./PlainRow";
 import { Pops } from "./Pops";
@@ -13,6 +13,7 @@ import { DemoRibbon, TopBar } from "./TopBar";
 import { setUi, setView, toast, useUi } from "./ui";
 import { mergeOwls, useStreetData } from "./useStreetData";
 import { dressMe, loadMe } from "./wizard";
+import { SHOP } from "./names";
 
 // Each of these is its own download, so the first screen stays small.
 const StreetCanvas = lazy(() => import("@/components/StreetCanvas"));
@@ -67,8 +68,8 @@ function Hint() {
     return () => clearTimeout(t);
   }, [ready]);
   if (visited) return null;
-  if (!ready) return <div className="hint" role="status"><p>{late ? "The lamps are slow to light tonight." : "Lighting the lamps\u2026"}</p>{late && <button type="button" className="btn btn-small btn-violet" onClick={() => setView("plain")}>Use plain panels</button>}</div>;
-  if (hover) return <div className="hint hint-place"><p><strong>{PLACE_BY_ID[hover].name}</strong> {PLACE_BY_ID[hover].tag}</p></div>;
+  if (!ready) return <div className="hint" role="status"><p>{late ? "The lamps are slow to light tonight." : "Lighting the lamps\u2026"}</p>{late && <button type="button" className="btn btn-small btn-oak" onClick={() => setView("plain")}>Use plain panels</button>}</div>;
+  if (hover) return <div className="hint hint-place"><p><strong>{SHOP[hover].name}</strong> {SHOP[hover].tag}</p></div>;
   return learned ? null : <div className="hint"><p>Drag to stroll. Tap a shop to step inside.</p></div>;
 }
 
@@ -105,6 +106,7 @@ export function Row({ hero }: { hero: ReactNode }) {
       {!LIVE && <DemoRibbon />}
       <div className="hero-slot" inert={entered}>{hero}</div>
       {entered && (view === "plain" ? <PlainRow /> : <Hint />)}
+      {entered && !open && <BurnLine />}
       <MapDock />
       <Panels />
       <Pops />

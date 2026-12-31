@@ -1,297 +1,259 @@
 /**
- * The Ember Vault: a pot-bellied stove that swallowed a bank. The round door is its
- * mouth, two lidded portholes are its eyes, and $GALLEON goes up inside as witchfire.
+ * The Ember Vault: a bell-foundry turned treasury, closing the end of the lane. Buttressed black stone, a furnace door
+ * of riveted iron and bronze, and witchfire behind the grille. The one place on the street where green rules.
  */
-import { BufferAttribute, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
+import { lettering } from "../shops/kit";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type InstancedMesh } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Building, Quality } from "../contracts";
-import { PLACE_BY_ID } from "../path";
 import { makeCorvina } from "./corvina";
 import {
-  at, Bag, blob, Bounce, box, clamp, disposeTree, foggy, glassMaterial, GLSL_NOISE, instances, lathe, letters, MATTE, meshOf, patch, Poser, Puffs, ring, segsFor, SHINY, slab, Spring, sweep, type P3, type Puff,
+  smooth, signBoard, signLamps, at, Bag, ball, block, C, chain, chance, clamp, cog, disposeTree, douse, fabric, instances, lantern, lathe, lightAt, NOISE, opening, Panes, patch, Poser, Puffs, quoins, raise, ring, rivets, RIVET, rod, segsFor, shape, slab, slates, solid, Spring, stray, sweep, voussoirs, Welcome, Works,
+  type P3, type Puff,
 } from "./kit";
 
 export type VaultBuilding = Building & { flare(power: number): void };
 
-const ENAMEL = "#237f86", ENAMEL_DARK = "#184f5c", PLUM = "#4b2c78", GOLD = "#ffc23a", BRASS = "#e09a35", COPPER = "#d9684a", FIRE = "#35e85c";
-const CZ = -7.2, BELLY: readonly (readonly [number, number])[] = [[0, 1.9], [2.7, 1.9], [3.9, 2.7], [4.55, 4.1], [4.5, 5.6], [3.95, 7.1], [3.05, 8.35], [2.45, 9.0]];
-/** Front of the belly at a height. */
-function reach(y: number) {
-  for (let i = 1; i < BELLY.length; i++) { const [r0, y0] = BELLY[i - 1], [r1, y1] = BELLY[i]; if (y <= y1 && y1 > y0) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0); }
-  return 2.4;
-}
-const DOOR = { y: 4.75, z: CZ + 4.62, r: 2.05 };
-/** A point on the belly, a radians round from the front. */
-const on = (y: number, a: number, off = 0): P3 => { const r = reach(y) + off; return [Math.sin(a) * r, y, CZ + Math.cos(a) * r]; };
+const FIRE = "#2dff86", WZ = -4.6, DOOR = { x: 0, y: 4.15, z: WZ + 0.12, r: 2.3 }, LAND = 1.19, STEPS = 7, RISE = 0.17, TREAD = 0.46;
+const EMBER = `vec3 ember(float h){ vec3 c = mix(vec3(.0, .012, .008), vec3(.004, .13, .055), smoothstep(.05, .35, h)); c = mix(c, vec3(.03, .85, .30), smoothstep(.3, .62, h)); c = mix(c, vec3(.30, 2.1, .72), smoothstep(.6, .86, h)); return mix(c, vec3(2.2, 4.6, 2.6), smoothstep(.88, 1.1, h)); }`;
 
-function fire(q: Quality) {
-  const n = segsFor(q), disc = patch((u, v, o) => { const a = u * Math.PI * 2, r = v * 1.72; o.set(Math.cos(a) * r, Math.sin(a) * r, 0.16 * (1 - v * v)); }, n(32), n(8), true);
-  const parts = [disc];
-  const tongue: number[] = new Array(disc.attributes.position.count).fill(0);
-  // Flames that lick out past the door in a flare.
-  for (let i = 0; i < 7; i++) {
-    const f = (i - 3) / 3, g = new PlaneGeometry(1.5, 3.1 - Math.abs(f) * 0.9, 1, 4).translate(0, 1.2, 0);
-    g.applyMatrix4(at(f * 1.35, -0.1 - Math.abs(f) * 0.5, 0.5 + (i % 2) * 0.16, 0.12, 0, -f * 0.5));
-    g.deleteAttribute("normal"); parts.push(g);
-    for (let k = 0; k < g.attributes.position.count; k++) tongue.push(1 + i);
-  }
-  disc.deleteAttribute("normal");
-  const geo = mergeGeometries(parts, false);
-  parts.forEach((g) => g.dispose());
-  if (!geo) throw new Error("vault: no fire");
-  geo.setAttribute("aTongue", new BufferAttribute(new Float32Array(tongue), 1));
-  const mat = new ShaderMaterial({
-    transparent: true, depthWrite: false, fog: true, side: 2, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    uniforms: foggy({ uT: { value: 0 }, uPower: { value: 1 }, uFlare: { value: 0 } }),
-    vertexShader: `#include <fog_pars_vertex>
-attribute float aTongue; uniform float uT, uFlare; varying vec2 vQ, vUv2; varying float vTongue;
-void main(){ vQ = position.xy; vUv2 = uv; vTongue = aTongue; vec3 p = position;
-  if (aTongue > .5) { p.x += sin(uT * 9. + aTongue * 2. + uv.y * 3.) * .22 * uv.y; p.y *= .45 + .65 * min(uFlare, 1.5); }
-  vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
-#include <fog_vertex>
-}`,
-    fragmentShader: `#include <common>
-#include <fog_pars_fragment>
-uniform float uT, uPower, uFlare; varying vec2 vQ, vUv2; varying float vTongue; ${GLSL_NOISE}
-vec3 ember(float h){ vec3 c = mix(vec3(.004,.035,.04), vec3(.0,.22,.09), smoothstep(.05,.4,h)); c = mix(c, vec3(.03,.72,.17), smoothstep(.36,.66,h)); return mix(c, vec3(.75,1.35,.22), smoothstep(.7,1.02,h)); }
-void main(){
-  if (vTongue < .5) {
-    vec2 p = vQ; float sp = 1.3 + uFlare;
-    vec2 w = vec2(fbm(p * 1.3 + vec2(0., -uT * sp)), fbm(p * 1.3 + vec2(5., -uT * sp * .8))) - .5;
-    float f = fbm(vec2(p.x * 1.9 + w.x * 1.6, p.y * .85 - uT * sp * 1.5 + w.y));
-    float curl = abs(fbm(vec2(p.x * 2.6 + w.y * 2., p.y * 1.2 - uT * sp * 2.1)) - .5) * 2.;
-    float h = (f - .5) * 1.9 + .56 + (1. - curl) * .32 - (p.y + 1.7) * .15 - .08 + min(uFlare, 1.5) * .1;
-    // Three hand-cut bands, like painted flame.
-    float cut = floor(h * 5.) / 5. + smoothstep(.75, 1., fract(h * 5.)) / 5.;
-    vec3 c = ember(mix(h, cut, .55)) * uPower * (1. + min(uFlare, 1.5) * .22);
-    c += vec3(.45,.9,.12) * exp(-dot(p - vec2(0., -1.5), p - vec2(0., -1.5)) * .9) * .7;
-    gl_FragColor = vec4(c, 1.);
-  } else {
-    vec2 u = vec2(vUv2.x * 2. - 1., vUv2.y);
-    float edge = abs(u.x + (fbm(vec2(u.y * 2. - uT * 2.6, vTongue)) - .5) * 1.1 * u.y) / (.85 * pow(1. - u.y, .75) * smoothstep(-.12, .2, u.y) + .001);
-    float a = smoothstep(1., .72, edge) * smoothstep(.12, .7, uFlare); if (a < .01) discard;
-    vec3 c = ember(1.02 - edge * .55 - u.y * .3) * .95;
-    gl_FragColor = vec4(c * a, a * .75);
-  }
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  #include <fog_fragment>
-}`,
+/** Witchfire in the furnace: sheets of flame at several depths, seen with true parallax through the grille. */
+function furnace(q: Quality) {
+  const m = new ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uPower: { value: 1 }, uFlare: { value: 0 } },
+    vertexShader: `varying vec3 vP, vV; void main(){ vP = position; vV = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uT, uPower, uFlare; varying vec3 vP, vV; ${NOISE} ${EMBER}
+void main(){ vec3 v = normalize(vV); vec2 slide = v.xy / max(-v.z, .2); vec3 c = vec3(.001, .012, .006); float speed = 1.15 + uFlare * .9;
+  for (int i = ${[2, 3, 5][q] - 1}; i >= 0; i--) { float k = float(i); vec2 p = vP.xy + slide * (.25 + k * .55); float y = (p.y + 2.3) / 4.6;
+    vec2 w = vec2(fbm(vec2(p.x * .9 + k * 3.7, p.y * .55 - uT * speed * .8)), fbm(vec2(p.x * 1.1 + 7. + k, p.y * .6 - uT * speed * .95))) - .5;
+    float f = fbm(vec2(p.x * 1.25 + w.x * 2.1 + k * 5.1, p.y * .62 - uT * speed * (1.25 + k * .12) + w.y * 1.4)), fine = ${q ? "n2(vec2(p.x * 5.2 + w.x * 7., p.y * 2.1 - uT * speed * 3.1 + k))" : ".5"};
+    float lick = 1. - abs(fbm(vec2(p.x * 2.1 + w.y * 2.6, p.y * .8 - uT * speed * 1.7 + k * 2.)) - .5) * 4.2; float body = f * 1.15 + (fine - .5) * .28 + lick * .26 + .10 - y * (.80 - min(uFlare, 1.5) * .35) + (1. - abs(p.x) * .34) * .16; float h = smoothstep(.36, 1.06, body);
+    c = mix(c, ember(h) * (1. - k * .13), smoothstep(.02, .5, h) * .82); }
+  float bed = smoothstep(-1.15, -2.2, vP.y); float coal = fbm(vP.xy * 5. + 3.); c = mix(c, vec3(.4, 2.6, .9) * smoothstep(.42, .72, coal + .08 * sin(uT * 2. + vP.x * 5.)) + vec3(.01, .12, .05), bed * .8);
+  gl_FragColor = vec4(c * uPower * (.85 + min(uFlare, 2.) * .3), 1.); }`,
   });
-  const mesh = new Mesh(geo, mat); mesh.renderOrder = 2;
-  return { mesh, mat };
+  return new Mesh(patch((u, v, o) => { const a = u * Math.PI * 2, r = v * 2.28; o.set(Math.cos(a) * r, Math.sin(a) * r, 0); }, 32, 1, true), m);
+}
+/** Light through the grille, hanging in the fog: the shadow of the bars, sliced and drawn ever wider and fainter. */
+function shafts(q: Quality) {
+  const count = [4, 8, 14][q], parts: BufferGeometry[] = [];
+  for (let i = 0; i < count; i++) { const z = 0.35 + Math.pow((i + 0.5) / count, 1.2) * 4.6, k = 1 + z * 0.16, g = new PlaneGeometry(2.25 * 2 * k, 2.25 * 2 * k); g.translate(0, -z * 0.2, z); g.deleteAttribute("normal"); parts.push(g); }
+  const geo = mergeGeometries(parts, false); if (!geo) throw new Error("vault: no light");
+  const m = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uT: { value: 0 }, uPower: { value: 1 }, uFlare: { value: 0 } },
+    vertexShader: `varying vec2 vQ; varying float vZ; void main(){ vQ = uv * 2. - 1.; vZ = position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uT, uPower, uFlare; varying vec2 vQ; varying float vZ; ${NOISE}
+void main(){ float r = length(vQ); if (r > 1.) discard; float a = atan(vQ.y, vQ.x), soft = .05 + vZ * .035; float rib = abs(fract(a * 8. / 6.28318 + .5) - .5) * r; float gap = mix(.45, 1., smoothstep(.02, .06 + soft, rib)) * smoothstep(.27, .30 + soft, r) * smoothstep(1., .82 - soft, r); gap *= 1. - .6 * exp(-pow((r - .53) / (.03 + soft * .5), 2.));
+  float smoke = .35 + 1.1 * fbm(vQ * 2.2 + vec2(uT * .11, -uT * .23 - vZ * .7)); float beam = .55 + .45 * n2(vec2(a * 5., uT * .8)); float fall = exp(-vZ * .42) * smoothstep(5.2, 3.6, vZ);
+  gl_FragColor = vec4(vec3(.05, .62, .27) * gap * smoke * beam * fall * uPower * ${(0.62 / count).toFixed(4)} * (1. + min(uFlare, 1.6) * .9), 1.); }`,
+  });
+  const mesh = new Mesh(geo, m); mesh.renderOrder = 4; return mesh;
+}
+/** Tongues that burst between the bars in a flare: they jump clear of the door, then climb. Always turned to the eye. */
+function jets(q: Quality) {
+  const count = [6, 11, 18][q], pos = new Float32Array(count * 12), uv = new Float32Array(count * 8), id = new Float32Array(count * 4), index: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.39996, r = 0.55 + 1.05 * Math.sqrt((i + 0.5) / count), o = i * 4;
+    for (let k = 0; k < 4; k++) { pos.set([Math.cos(a) * r, Math.sin(a) * r, 0.45 + chance(i * 3) * 1.3], (o + k) * 3); uv.set([k & 1, k >> 1], (o + k) * 2); id[o + k] = i; } index.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+  }
+  const geo = new BufferGeometry(); geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setAttribute("aId", new BufferAttribute(id, 1)); geo.setIndex(index);
+  const m = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uT: { value: 0 }, uFlare: { value: 0 } },
+    vertexShader: `attribute float aId; uniform float uT, uFlare; varying vec3 vQ; varying float vA; void main(){ vQ = vec3(uv, aId); float puff = fract(uT * (1.1 + fract(aId * .37) * .7) + aId * .618), k = min(uFlare, 1.7); vA = sin(puff * 3.1416) * smoothstep(.03, .45, uFlare); vec3 p = position; p.z += puff * 1.5 * k; p.y += puff * puff * 2.2 * k; p.xy *= 1. + puff * .25; vec4 mv = modelViewMatrix * vec4(p, 1.); mv.xy += vec2((uv.x - .5) * 1.75, uv.y * 2.5 - .7) * (.55 + .55 * k) * (.6 + puff * .6); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT; varying vec3 vQ; varying float vA; ${NOISE} ${EMBER}
+void main(){ vec2 p = vec2(vQ.x * 2. - 1., vQ.y); float s = vQ.z * 5.7; p.x += (fbm(vec2(p.x * 1.2 + s, p.y * 2.4 - uT * 2.8)) - .5) * 1.3 * p.y; float body = 1. - length(vec2(p.x * 1.5 / (1.05 - p.y * .75), (p.y - .3) * (p.y > .3 ? 1.45 : 3.1)));
+  float n = fbm(vec2(p.x * 2.6 + s, p.y * 2.3 - uT * 4.4)), h = body * 1.15 + (n - .5) * 1.7; h = smoothstep(.08, .95, h); if (h < .01) discard; gl_FragColor = vec4(ember(h * .93) * h * vA * .5, 1.); }`,
+  });
+  const mesh = new Mesh(geo, m); mesh.renderOrder = 6; mesh.frustumCulled = false; mesh.visible = false; return mesh;
 }
 
 export function makeVault(q: Quality): VaultBuilding {
-  const n = segsFor(q, 0.88), m = new Bag(), s = new Bag(), g = new Bag(), small = q === 0;
+  const n = segsFor(q), W = new Works(), u = W.up, glass = new Panes(), many = q === 2;
+  const dark = "#59564f", pale = "#78715f", bronze = "#7d5a30", oldBronze = "#5f4a30";
 
-  // ---- steps: three fat curved treads and a landing
-  const TREADS = [[4.9, 0.0, 0.42], [4.25, 0.42, 0.42], [3.6, 0.84, 0.42]] as const;
-  TREADS.forEach(([r, y, h], i) => {
-    const z = -4.6 + i * -0.28;
-    m.add(lathe([[0, 0], [r, 0], [r, h], [0, h]], n(36), 0.12, Math.PI, -Math.PI / 2), ["#7560ab", "#8670bd", "#9a84d0"][i], at(0, y, z, 0, 0, 0, 1, 1, 0.93));
-    s.add(sweep(Array.from({ length: 11 }, (_, k): P3 => { const a = (k / 10 - 0.5) * Math.PI * 0.98; return [Math.sin(a) * (r - 0.02), y + h - 0.03, z + Math.cos(a) * (r - 0.02) * 0.93]; }), 0.075, 0.075, { seg: n(28), rad: 5 }), BRASS);
-  });
-  m.add(box(12.6, 0.5, 6.6, 0.18, 2), "#6d58a4", at(0, 0.25, -8.3));
-  m.add(box(10.8, 0.72, 5.8, 0.2, 2), "#7d68b4", at(0, 0.86, -8.0));
-
-  // ---- the belly
-  const belly = lathe([...BELLY, [0, 9.0]], n(56), 0.7);
-  m.add(belly, ENAMEL, at(0, 0, CZ), { shade: 1.05 });
-  // Brass hoops with rivets.
-  const hoop = (y: number, w: number, off: number, rivets: number) => {
-    const r = reach(y);
-    s.add(lathe([[r - 0.15, y - w], [r + off, y - w * 0.9], [r + off, y + w * 0.9], [r - 0.15, y + w]], n(56), 0.05), BRASS, at(0, 0, CZ));
-    for (let i = 0; i < rivets; i++) {
-      const a = (i / (rivets - 1) - 0.5) * Math.PI * 1.15, p = on(y, a, off);
-      if (Math.hypot(p[0], y - DOOR.y) > DOOR.r + 0.6) s.add(blob(0.12, 0.12, 0.08, 7), GOLD, at(p[0], y, p[2], 0, a, 0));
-    }
-  };
-  hoop(2.75, 0.24, 0.12, [7, 11, 17][q]); hoop(6.95, 0.2, 0.1, [7, 13, 19][q]); hoop(8.75, 0.34, 0.2, [5, 9, 13][q]);
-  // Raised enamel ribs curving over the shoulders.
-  for (const a of [-1.3, -0.82, 0.82, 1.3]) m.add(sweep([on(3.1, a, 0), on(4.4, a * 1.02, 0.06), on(5.6, a * 1.02, 0.07), on(6.7, a, 0.04)], (u) => 0.13 + Math.sin(u * Math.PI) * 0.1, 0.09, { seg: n(10), rad: 6, up: [Math.sin(a), 0, Math.cos(a)] }), "#2b8d92");
-  // Four stubby feet with rolled toes.
-  for (const [x, z] of [[-2.9, -4.7], [2.9, -4.7], [-3, -9.6], [3, -9.6]] as const) {
-    const d = Math.sign(x);
-    s.add(sweep([[x - d * 0.4, 2.75, z - 0.3], [x + d * 0.25, 2.15, z + 0.15], [x + d * 0.05, 1.6, z + 0.25], [x + d * 0.4, 1.32, z + 0.6]], (u) => 0.52 - u * 0.2, (u) => 0.5 - u * 0.2, { seg: n(10), rad: n(9, 6) }), BRASS);
-    s.add(blob(0.36, 0.3, 0.36, n(12)), GOLD, at(x + d * 0.5, 1.45, z + 0.72));
+  // ---- steps: seven courses of worn slabs, each stone laid on its own, between cheek walls
+  for (let i = 0; i < STEPS; i++) {
+    const w = 8.1 - i * 0.06, c = [4, 5, 6][q] + (i % 2), z = 0.12 - i * TREAD; let x = -w / 2;
+    for (let k = 0; k < c; k++) { const l = k === c - 1 ? w / 2 - x : (w / c) * (1 + stray(i * 9 + k) * 0.22); u.add(block(l - 0.012, RISE, TREAD + 0.12, 0.022), (i + k) % 3 ? pale : C.soot, at(x + l / 2, (i + 0.5) * RISE + stray(i * 5 + k) * 0.007, z - TREAD / 2 - 0.04 + stray(i * 7 + k) * 0.012, stray(k + i * 3) * 0.008, 0, stray(k * 3 + i) * 0.004), "rock"); x += l; }
+    u.add(block(w, RISE, 4, 0), "#2a2927", at(0, (i + 0.5) * RISE - 0.03, z - TREAD - 2), "rock");
   }
-  // Ash drawer, glowing underneath.
-  g.add(box(3.4, 0.5, 0.3, 0.1), "#1cc944", at(0, 1.95, -4.15));
-  for (let i = 0; i < 6; i++) s.add(box(0.13, 0.62, 0.2, 0.05), COPPER, at(-1.35 + i * 0.54, 1.95, -3.98, 0, 0, (i - 2.5) * 0.05));
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 2; k++) u.add(block(1.33, 0.06, 0.82, 0.015), i % 2 ? pale : C.soot, at(-3.38 + i * 1.35 + (k ? 0.4 : 0), LAND - 0.02 + stray(i + k * 7) * 0.006, -3.42 - k * 0.83), "rock");
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) { const h = 0.62 + i * 0.3, z = 0.15 - i * 0.86; u.add(block(0.86, h, 0.88, 0.03), dark, at(s * 4.5, h / 2, z - 0.44), "ashlar"); u.add(block(1.0, 0.13, 0.94, 0.03), pale, at(s * 4.5, h + 0.06, z - 0.44, 0, stray(i) * 0.01, stray(i + s) * 0.01), "rock"); }
+    // Piers for the braziers.
+    u.add(block(1.0, 1.25, 1.0, 0.035), dark, at(s * 4.5, 0.62, 0.55), "ashlar"); u.add(block(1.2, 0.2, 1.2, 0.04), C.soot, at(s * 4.5, 0.12, 0.55), "rock"); u.add(block(1.16, 0.15, 1.16, 0.035), pale, at(s * 4.5, 1.32, 0.55), "rock"); u.add(block(0.9, 0.1, 0.9, 0.03), C.soot, at(s * 4.5, 1.44, 0.55), "rock");
+  }
+
+  // ---- the front: a sheet of ashlar pierced by the furnace mouth and three bell openings
+  const TOP = 11.3, BELLS = [-1.95, 0, 1.95], mouth: [number, number][] = []; for (let i = 0; i <= 36; i++) { const a = -Math.PI / 2 - 0.001 + (i / 36) * Math.PI * 2; mouth.push([Math.cos(a) * 2.8, DOOR.y + Math.sin(a) * 2.8]); }
+  u.add(slab(shape([[-4.6, 0], [4.6, 0], [4.5, TOP], [-4.5, TOP]], [mouth, ...BELLS.map((x) => opening(1.15, 9.15, 10.25, 0.5, x, 10))].map((h) => [...h].reverse())), 0.9), dark, at(0, 0, WZ), "ashlar");
+  for (const s of [-1, 1]) u.add(block(0.3, TOP, 4.6, 0), dark, at(s * 4.4, TOP / 2, WZ - 2.9), "ashlar");
+  // Rock-faced blocks standing out of the coursing, so the wall catches light unevenly.
+  for (let i = 0; i < [26, 60, 130][q]; i++) { const x = stray(i * 3) * 4.2, y = 1.4 + Math.floor(chance(i * 7) * 24) * 0.4; if (Math.hypot(x, y - DOOR.y) < 4.0 || (y > 7.5 && y < 10.9 && Math.abs(x) < 3.6)) continue; u.add(block(0.5 + chance(i) * 0.35, 0.37, 0.14, 0.035), i % 3 ? dark : pale, at(x, y, WZ + 0.02 + chance(i * 5) * 0.03), "rock"); }
+  // Three orders of arch stones round the mouth.
+  const orders: [number, number, number, number, string][] = [[2.8, 0.4, 0.5, 0.22, pale], [3.21, 0.36, 0.42, 0.06, C.soot], [3.58, 0.3, 0.36, -0.02, dark]];
+  for (const [r, deep, thick, out, c] of orders) voussoirs(u, 0, DOOR.y, WZ + out, r, deep, thick, [17, 23, 29][q], c, "rock", 2.18, 1.3);
+  u.add(block(0.62, 0.95, 0.85, 0.05), pale, at(0, DOOR.y + 3.3, WZ + 0.3), "rock"); u.add(lathe([[0, 0], [0.2, 0], [0.19, 0.05], [0.13, 0.14], [0.1, 0.27], [0.03, 0.33], [0, 0.34]], n(16, 9)), C.brass, at(0, DOOR.y + 3.16, WZ + 0.74), "brass");
+  // Buttresses, course by course, stepping back with stone weatherings.
+  for (const s of [-1, 1]) {
+    const x = s * 4.78, stages = [[0, 4.8, -2.55, 1.28], [4.8, 8.0, -3.2, 1.14], [8.0, 10.6, -3.75, 1.0]] as const;
+    for (const [y0, y1, z, w] of stages) {
+      const c = Math.round((y1 - y0) / 0.42), h = (y1 - y0) / c, d = z - WZ + 0.2;
+      for (let i = 0; i < c; i++) { const id = i + y0 * 3 + s; u.add(block(w + stray(id) * 0.035, h - 0.014, d, 0.028), chance(id * 3) > 0.6 ? pale : dark, at(x + stray(id * 5) * 0.012, y0 + (i + 0.5) * h, z - d / 2 + stray(id * 7) * 0.018), "rock"); }
+      u.add(slab([[0, 0], [0.8, 0], [0.8, 0.1], [0.05, 0.72], [0, 0.72]], w + 0.12, 0.02), pale, at(x - (w + 0.12) / 2, y1, z - 0.7, 0, -Math.PI / 2), "rock");
+    }
+    u.add(block(1.55, 0.7, 2.5, 0.05), C.soot, at(x, 0.35, -3.35), "rock", 0.85);
+    u.add(lathe([[0, 0], [0.42, 0], [0.42, 0.14], [0.3, 0.22], [0.3, 0.5], [0.05, 1.7], [0, 1.75]], 4), pale, at(x, 11.2, -4.35, 0, Math.PI / 4), "rock"); u.add(block(1.0, 0.65, 1.0, 0.03), dark, at(x, 10.9, -4.35), "rock"); u.add(ball(0.1, 0.13, 0.1, 8), C.brass, at(x, 13.0, -4.35), "brass");
+    // Iron wall rings and draped chain from the pier to the buttress.
+    u.add(ring(0.14, 0.026, 14, 6), C.iron, at(s * 4.35, 3.1, -2.42, 0.2), "iron"); u.add(ball(0.08, 0.08, 0.06, 8), C.iron, at(s * 4.35, 3.25, -2.52), "iron");
+    chain(u, [[s * 4.36, 2.98, -2.4], [s * 4.3, 1.95, -1.2], [s * 4.32, 1.75, -0.4], [s * 4.42, 2.15, 0.42]], many ? 0.055 : 0.075);
+  }
+  // String course, bell-chamber sills and arches, corbel table, cornice.
+  u.add(block(8.3, 0.2, 0.3, 0.035), pale, at(0, 8.98, WZ + 0.1), "rock"); u.add(block(9.3, 0.24, 0.5, 0.04), pale, at(0, TOP + 0.02, WZ + 0.14), "rock"); u.add(block(9.0, 0.16, 0.34, 0.03), C.soot, at(0, TOP - 0.18, WZ + 0.1), "rock");
+  for (let i = 0; i < (many ? 22 : 13); i++) { const c = many ? 22 : 13, x = -4.2 + (i * 8.4) / (c - 1); u.add(slab([[0, 0], [0.3, 0], [0.3, -0.12], [0.1, -0.34], [0, -0.34]], 0.17, 0.014), i % 3 ? C.soot : pale, at(x - 0.085, TOP - 0.26, WZ, 0, -Math.PI / 2), "rock"); }
+  for (const x of BELLS) { const r = (1.15 * 1.15 * 0.25 + 0.25) / 1; voussoirs(u, x, 10.25 + 0.5 - r, WZ + 0.02, r + 0.01, 0.26, 0.3, 9, pale, "rock", Math.asin(0.575 / r), 1.35); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) u.add(block(i % 2 ? 0.2 : 0.28, 0.36, 0.26, 0.02), pale, at(x + s * (0.575 + (i % 2 ? 0.1 : 0.14)), 9.27 + i * 0.37, WZ + 0.02), "rock"); u.add(block(1.05, 0.13, 0.14, 0.012), C.bog, at(x, 10.5, WZ - 0.42), "timber"); }
+  u.add(block(7, 2.4, 0.1, 0), "#0b0b0c", at(0, 10, WZ - 2.2));
+
+  // ---- the roof: steep lead-grey slate over a sagging ridge, with a bronze ventilator
+  const RY = TOP + 0.16, roof = (a: number, v: number, o: Vector3) => { o.set((a - 0.5) * 2 * (4.95 - v * 2.5) + v * 0.12, RY + v * 4.3 - 0.22 * Math.sin(v * Math.PI) - 0.17 * Math.sin(a * Math.PI) * v, WZ + 0.55 - v * 2.7 - 0.1 * Math.sin(v * Math.PI)); };
+  u.add(patch((a, b, o) => { roof(a, b, o); o.y -= 0.04; }, 10, 6), "#1f2226"); slates(u, roof, many ? (v) => (9.9 - v * 5) / 0.36 : (v) => (9.9 - v * 5) / 0.55, [7, 10, 15][q], 21, C.slate, 0.035);
+  for (const s of [-1, 1]) { const side = (a: number, v: number, o: Vector3) => { const d = WZ + 0.55 - 2.7 * v - (s > 0 ? a : 1 - a) * (5.4 - 5.2 * v); o.set(s * (4.95 - v * 2.5) + v * 0.12, RY + v * 4.3 - 0.22 * Math.sin(v * Math.PI), d); }; u.add(patch((a, b, o) => side(a, b, o), 4, 5), "#2b3036", null, "slate"); const e: P3[] = [0, 0.33, 0.66, 1].map((v): P3 => { const o = new Vector3(); roof(s > 0 ? 1 : 0, v, o); return [o.x, o.y + 0.05, o.z]; }); u.add(sweep(e, 0.1, 0.07, { seg: 10, rad: 6 }), C.lead, null, "iron"); }
+  u.in(at(0.12, RY + 4.1, WZ - 2.2, 0, 0, 0.015), () => {
+    u.add(block(4.9, 0.18, 0.34, 0.04), C.lead, at(0, 0, 0, 0, 0, -0.005), "iron"); if (q) for (let i = 0; i < 17; i++) u.add(lathe([[0, 0], [0.05, 0], [0.02, 0.1], [0.045, 0.2], [0, 0.34]], 6), C.iron, at(-2.3 + i * 0.29, 0.06, 0), "iron");
+    u.add(lathe([[0, 0], [0.95, 0], [0.9, 0.2], [0.78, 0.25], [0.78, 1.1], [0.95, 1.16], [0.9, 1.3], [0.62, 1.62], [0.46, 2.2], [0.2, 2.75], [0.08, 2.9], [0.06, 3.5], [0, 3.55]], n(24, 12)), C.verdigris, at(0, 0, 0), "brass", 0.72); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; glass.add(0.34, 0.6, at(0.12, RY + 4.1, WZ - 2.2, 0, 0, 0.015).multiply(at(Math.sin(a) * 0.8, 0.68, Math.cos(a) * 0.8, 0, a)), FIRE, 1, i, 0.3, 0.17); }
+  });
+
+  // ---- wings: lower casting sheds, each with a banded bronze stack
+  const stack = (x: number, z: number, y0: number, y1: number, r: number, lean: number) => u.in(at(x, y0, z, 0, 0, lean), () => {
+    const h = y1 - y0, top = r * 0.72; u.add(lathe([[0, 0], [r * 1.25, 0], [r * 1.22, 0.3], [r, 0.5], [top, h - 0.5], [top * 1.35, h - 0.34], [top * 1.4, h - 0.12], [top * 1.15, h], [top * 0.86, h], [top * 0.8, h - 0.4], [0, h - 0.5]], n(28, 13)), bronze, null, "brass", 0.8);
+    const bands = 5; for (let i = 0; i < bands; i++) { const v = (i + 0.7) / (bands + 0.6), R = r + (top - r) * v, y = 0.5 + v * (h - 1); u.add(lathe([[R - 0.03, -0.1], [R + 0.05, -0.1], [R + 0.05, 0.1], [R - 0.03, 0.1]], n(28, 13)), i % 2 ? oldBronze : C.verdigris, at(0, y, 0), "brass", 0.8); const c = [6, 9, 13][q]; for (let k = 0; k < c; k++) { const a = (k / (c - 1) - 0.5) * 2.7; u.add(RIVET, oldBronze, at(Math.sin(a) * (R + 0.045), y, Math.cos(a) * (R + 0.045), 0, a, 0, 0.032), "brass", 1.3); } }
+  });
+  const CHIM = [[-6.35, -6.3, 14.9, 0.66, 0.012], [6.5, -6.5, 13.2, 0.72, -0.022]] as const;
+  for (const s of [-1, 1]) {
+    const h = s < 0 ? 5.9 : 5.3, x = s * 6.6, z = -5.0; W.in(at(x, 0, z, 0, 0, s * -0.008), () => {
+      u.add(block(3.2, h, 4.6, 0.03), dark, at(0, h / 2, -2.3), "ashlar"); quoins(u, s * 1.6, 0, 0, h, s > 0 ? -1 : 1, pale, 0.4); u.add(block(3.4, 0.6, 0.3, 0.04), C.soot, at(0, 0.3, 0.05), "rock");
+      const r = (a: number, v: number, o: Vector3) => { o.set(-1.8 + a * 3.6, h - 0.05 + v * 2.1 - 0.09 * Math.sin(a * Math.PI) * (1 + v), 0.32 - v * 2.6); }; u.add(patch((a, b, o) => { r(a, b, o); o.y -= 0.03; }, 5, 3), "#1f2226"); slates(u, r, many ? 11 : 7, [4, 6, 8][q], 31 + s, C.slate, 0.034);
+      W.beam(3.5, 0.16, 0.18, C.bog, at(0, h - 0.12, 0.12));
+      // Tall slits: treasure light on one side, furnace light on the other.
+      for (const k of [-0.62, 0.62]) { const cx = k, c = cx * s > 0 ? "#ff9a42" : FIRE; u.add(block(0.62, 2.5, 0.05, 0), "#0b0b0b", at(cx, 2.95, 0.0)); glass.add(0.42, 2.2, at(x + cx, 2.95, z + 0.045), c, c === FIRE ? 2 : 1, k + s * 3, c === FIRE ? 0.4 : 0.7, 0.21); for (const e of [-1, 1]) for (let i = 0; i < 5; i++) u.add(block(i % 2 ? 0.16 : 0.24, 0.45, 0.24, 0.02), pale, at(cx + e * (0.21 + (i % 2 ? 0.08 : 0.12)), 2.02 + i * 0.46, 0.04), "rock"); u.add(block(0.95, 0.15, 0.34, 0.025), pale, at(cx, 1.75, 0.07), "rock"); u.add(block(0.86, 0.3, 0.26, 0.03), pale, at(cx, 4.2, 0.04), "rock"); for (let i = 0; i < 4; i++) u.add(block(0.5, 0.03, 0.03, 0), C.iron, at(cx, 2.2 + i * 0.5, 0.1), "iron"); u.add(rod(0.018, 2.3, 6), C.iron, at(cx, 2.95, 0.11), "iron"); }
+    });
+  }
+  for (const [x, z, y1, r, lean] of CHIM) stack(x, z, 5.8, y1, r, lean);
+  // A great flue from the furnace to each stack.
+  for (const s of [-1, 1]) u.add(sweep([[s * 4.3, 7.6, WZ - 0.9], [s * 5.2, 7.75, WZ - 1.1], [s * 6.0, 7.95, WZ - 1.5], [s * 6.4, 8.6, WZ - 1.8]], 0.3, 0.3, { seg: n(14, 8), rad: n(14, 8) }), oldBronze, null, "brass");
 
   // ---- the door
-  m.in(at(0, DOOR.y, DOOR.z), () => {
-    m.add(lathe([[0, -0.7], [2.3, -0.7], [2.3, 0], [1.78, 0], [1.72, -0.32], [0, -0.34]], n(44), 0.08), ENAMEL_DARK, at(0, 0, 0, Math.PI / 2));
-    // Knuckled hinges on the left.
-    for (const y of [0.95, -0.95]) m.add(box(1.15, 0.5, 0.42, 0.18, 2), COPPER, at(-2.35, y, 0.04, 0, -0.35, y * 0.12));
-  });
-  s.in(at(0, DOOR.y, DOOR.z), () => {
-    s.add(lathe([[1.7, -0.2], [1.74, 0.16], [1.95, 0.32], [2.36, 0.26], [2.46, -0.05], [2.4, -0.6]], n(48), 0.09), BRASS, at(0, 0, 0, Math.PI / 2));
-    const bolts = [8, 12, 14][q];
-    for (let i = 0; i < bolts; i++) { const a = ((i + 0.5) / bolts) * Math.PI * 2; s.add(blob(0.15, 0.15, 0.11, 8), GOLD, at(Math.cos(a) * 2.12, Math.sin(a) * 2.12, 0.31)); }
-    // Grille: bowed bars, all slightly out of true.
-    for (let i = 0; i < (small ? 7 : 10); i++) {
-      const a = (i / (small ? 7 : 10)) * Math.PI * 2 + 0.16, w = Math.sin(i * 3.1) * 0.05, c = Math.cos(a), si = Math.sin(a);
-      s.add(sweep([[c * 0.55, si * 0.55, 0.34], [c * 1.15 - si * 0.12, si * 1.15 + c * 0.12, 0.42 + w], [c * 1.76, si * 1.76, 0.2]], (u) => 0.075 + u * 0.045, 0.07, { seg: n(6, 3), rad: 5 }), i % 2 ? "#b86d2c" : BRASS);
+  const D = at(DOOR.x, DOOR.y, DOOR.z), round = (pts: [number, number][], seg = 64) => lathe(pts, n(seg, 26)).rotateX(Math.PI / 2);
+  u.in(D, () => {
+    // Throat of firebrick, scorched, then the bronze casing.
+    u.add(lathe([[2.32, -1.6], [2.3, 0.05], [2.42, 0.05], [2.42, -1.6]], n(56, 24)).rotateX(Math.PI / 2), "#3a322c", null, "brick"); u.add(round([[2.3, -0.1], [2.3, 0.2], [2.36, 0.27], [2.5, 0.27], [2.54, 0.2], [2.62, 0.2], [2.68, 0.3], [2.8, 0.3], [2.86, 0.18], [2.86, -0.2]]), bronze, null, "brass");
+    const bolts = [16, 28, 40][q]; for (let i = 0; i < bolts; i++) { const a = ((i + 0.5) / bolts) * Math.PI * 2; u.add(RIVET, oldBronze, at(Math.cos(a) * 2.43, Math.sin(a) * 2.43, 0.265, 0, 0, 0, 0.05), "brass", 1.5); }
+    // The iron door: rim, eight tapered ribs, a middle hoop, slender bars between.
+    u.add(round([[1.7, -0.12], [1.7, 0.1], [1.76, 0.16], [1.92, 0.16], [1.96, 0.1], [1.96, -0.12]]), "#34373a", null, "iron"); u.add(round([[1.08, 0.0], [1.08, 0.12], [1.22, 0.12], [1.22, 0.0]]), "#34373a", null, "iron");
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; u.in(at(0, 0, 0, 0, 0, a), () => {
+      u.add(slab([[0.5, -0.17], [1.75, -0.09], [1.75, 0.09], [0.5, 0.17]], 0.14, 0.014), "#3a3d40", at(0, 0, 0.17), "iron"); u.add(slab([[0.55, -0.045], [1.72, -0.03], [1.72, 0.03], [0.55, 0.045]], 0.08, 0.01), "#2c2f31", at(0, 0, 0.25), "iron");
+      for (let k = 0; k < (q ? 5 : 3); k++) for (const e of [-1, 1]) u.add(RIVET, "#55575a", at(0.68 + k * 0.23, e * (0.105 - k * 0.009), 0.17, 0, 0, 0, 0.026), "iron", 1.3); });
+      const bars = q ? [0.26, 0.5, 0.74] : [0.5]; for (const f of bars) { const b = a + f * (Math.PI / 4); u.add(rod(0.026, 1.15, 6), "#2c2f31", at(Math.cos(b) * 1.2, Math.sin(b) * 1.2, 0.03, 0, 0, b - Math.PI / 2), "iron"); }
+      // Guides for the locking bolts.
+      const g = a + Math.PI / 8; for (const r of [1.84, 2.42]) u.add(block(0.14, 0.34, 0.16, 0.02), oldBronze, at(Math.cos(g) * r, Math.sin(g) * r, r > 2 ? 0.36 : 0.24, 0, 0, g), "brass", 1.2);
     }
-    s.add(ring(1.2, 0.07, n(36), 6), "#b86d2c", at(0, 0, 0.4));
-    s.add(lathe([[0, 0.1], [0.62, 0.1], [0.66, 0.36], [0.48, 0.52], [0, 0.56]], n(24), 0.08), COPPER, at(0, 0, 0, Math.PI / 2));
-    // Bolt bars, right side.
-    for (const y of [0.8, 0, -0.8]) s.add(sweep([[2.25, y, 0.12], [2.75, y * 1.04, 0.0], [3.0, y * 1.06, -0.14]], 0.17, 0.17, { seg: 5, rad: n(8, 6) }), GOLD);
+    u.add(round([[0, 0.05], [0.62, 0.05], [0.62, 0.22], [0.56, 0.3], [0.44, 0.32], [0.38, 0.46], [0.16, 0.52], [0, 0.52]], 36), bronze, null, "brass"); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; u.add(RIVET, oldBronze, at(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.29, 0, 0, 0, 0.034), "brass", 1.5); }
+    // Hinges a man could sit on.
+    for (const y of [1.25, -1.25]) { u.add(slab([[-3.55, -0.24], [-1.35, -0.12], [-1.2, 0], [-1.35, 0.12], [-3.55, 0.24]], 0.12, 0.02), "#303336", at(0, y, 0.42), "iron", 1.1); for (let i = 0; i < 7; i++) u.add(RIVET, "#55575a", at(-1.6 - i * 0.29, y, 0.42, 0, 0, 0, 0.05), "iron", 1.3); for (let i = 0; i < 3; i++) u.add(rod(0.19, 0.26, n(16, 9)), i % 2 ? bronze : "#3a3d40", at(-3.5, y - 0.28 + i * 0.28, 0.42), i % 2 ? "brass" : "iron"); u.add(ball(0.14, 0.12, 0.14, 10), C.brass, at(-3.5, y + 0.45, 0.42), "brass"); }
   });
-  // The wheel, on its own spindle.
-  const wb = new Bag();
-  wb.add(ring(0.98, 0.115, n(32), n(8, 5)), GOLD);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2, c = Math.cos(a), si = Math.sin(a);
-    wb.add(sweep([[0, 0, 0.06], [c * 0.5 - si * 0.1, si * 0.5 + c * 0.1, 0.07], [c * 1.0, si * 1.0, 0]], (u) => 0.13 - u * 0.04, 0.08, { seg: 5, rad: 6 }), BRASS);
-    wb.add(blob(0.2, 0.2, 0.2, n(12)), i === 0 ? "#ff5d73" : "#fff0d2", at(c * 1.2, si * 1.2, 0));
-  }
-  wb.add(blob(0.3, 0.3, 0.2, n(14)), COPPER, at(0, 0, 0.1)); wb.add(blob(0.13, 0.13, 0.09, 9), GOLD, at(0, 0, 0.28));
+  // Under the door: ash gate, and a gutter where slag once ran.
+  for (let i = 0; i < 3; i++) u.add(block(0.05, 0.2, 0.05, 0.006), C.iron, at(-0.6 + i * 0.6, LAND + 0.09, WZ + 0.36), "iron"); glass.add(1.8, 0.2, at(0, LAND + 0.09, WZ + 0.31), "#ff8a3a", 5, 2, 0.5); // a plain ember glow in the ash grate
 
-  // ---- eyes: portholes with heavy, contented brass lids
-  for (const d of [-1, 1]) {
-    const a = d * 0.42, p = on(7.55, a, 0.02), tilt = -0.5;
-    const frame = at(p[0], p[1] + 0.12, p[2], tilt, a, d * -0.08);
-    g.in(frame, () => {
-      g.add(blob(0.62, 0.62, 0.2, n(20)), "#ffc65a", at(0, 0, 0.12), { shade: 0.35 });
-      g.add(blob(0.085, 0.095, 0.05, 8), "#fff6d8", at(-d * 0.1 + 0.1, 0.02, 0.42), { shade: 0 });
-    });
-    s.in(frame, () => {
-      s.add(blob(0.29, 0.33, 0.13, n(14)), "#123d3a", at(-d * 0.1, -0.12, 0.3), { shade: 0.6 });
-      s.add(lathe([[0.6, -0.3], [0.62, 0.2], [0.72, 0.3], [0.85, 0.22], [0.9, -0.35]], n(30), 0.06), BRASS, at(0, 0, 0, Math.PI / 2));
-      s.add(patch((u, v, o) => { const e = 0.12 + u * (Math.PI - 0.24), w = v * 1.05; o.set(Math.cos(e) * 0.74, Math.sin(e) * 0.74 * Math.cos(w) + 0.02, 0.2 + Math.sin(w) * 0.42 * Math.sin(e)); }, n(14), n(6), true), COPPER, undefined, { shade: 0.5 });
-      s.add(sweep([[-0.86, 0.1, 0.3], [-0.45, 0.36, 0.5], [0, 0.42, 0.58], [0.45, 0.36, 0.5], [0.86, 0.1, 0.3]], 0.07, 0.07, { seg: n(12), rad: 5 }), GOLD);
-    });
-  }
-  // Cheek dials: rosy as a well-fed baker.
-  for (const d of [-1, 1]) { const p = on(6.1, d * 0.72, 0); s.add(lathe([[0, 0.16], [0.36, 0.14], [0.44, 0.02], [0.44, -0.1]], n(20), 0.06), "#ff7a72", at(p[0], p[1], p[2], 0, d * 0.72, 0).multiply(at(0, 0, 0, Math.PI / 2)), { shade: 0.5 }); }
+  // Turning pieces: the gear ring one way, the handwheel the other, and a pinion that drives them.
+  const gearBag = new Bag(); gearBag.add(slab(cog(2.29, many ? 64 : 40, 0.045, 2.0), 0.16, 0), "#4b4335", at(0, 0, 0.1), "iron", 1.35); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; gearBag.add(RIVET, bronze, at(Math.cos(a) * 2.09, Math.sin(a) * 2.09, 0.1, 0, 0, 0, 0.034), "brass"); }
+  const wheelBag = new Bag(); wheelBag.add(ring(0.92, 0.055, n(48, 24), n(10, 6)), C.brass, null, "brass", 1.1); wheelBag.add(round([[0, -0.1], [0.2, -0.1], [0.22, 0.04], [0.14, 0.14], [0, 0.17]], 24), bronze, null, "brass");
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; wheelBag.in(at(0, 0, 0, 0, 0, a), () => { wheelBag.add(sweep([[0.12, 0, 0], [0.5, 0, 0.02], [0.92, 0, 0]], (k) => 0.05 - Math.sin(k * Math.PI) * 0.014, 0.04, { seg: 6, rad: 6 }), bronze, null, "brass"); wheelBag.add(lathe([[0, 0], [0.04, 0], [0.032, 0.08], [0.052, 0.2], [0.045, 0.28], [0, 0.31]], n(12, 7)), C.bog, at(0.95, 0, 0, 0, 0, -Math.PI / 2), "timber", 1.6); wheelBag.add(ring(0.045, 0.014, 10, 5), C.brass, at(0.985, 0, 0, 0, Math.PI / 2), "brass"); }); }
+  const pinBag = new Bag(); pinBag.add(slab(cog(0.42, 12, 0.24, 0.16), 0.2, 0.01), "#4b4335", at(0, 0, 0.1), "iron", 1.4); pinBag.add(round([[0, -0.1], [0.17, -0.1], [0.17, 0.2], [0.1, 0.26], [0, 0.27]], 14), C.brass, null, "brass");
+  const boltBag = new Bag(); boltBag.add(rod(0.1, 0.78, n(16, 9)), "#6d6a62", at(0, 0, 0, 0, 0, Math.PI / 2), "iron", 1.3); boltBag.add(rod(0.125, 0.1, n(16, 9)), C.brass, at(-0.4, 0, 0, 0, 0, Math.PI / 2), "brass"); boltBag.add(rod(0.103, 0.02, n(16, 9)), C.brass, at(0.3, 0, 0, 0, 0, Math.PI / 2), "brass");
 
-  // ---- crown: domed lid, and stovepipes with ideas of their own
-  m.add(lathe([[2.45, 9.0], [2.2, 9.5], [1.5, 10.1], [0.95, 10.35], [0, 10.4]], n(40), 0.25), PLUM, at(0, 0, CZ));
-  for (let i = 0; i < (small ? 5 : 9); i++) {
-    const a = ((i / (small ? 4 : 8)) - 0.5) * Math.PI * 1.1, r = 2.62;
-    s.in(at(Math.sin(a) * r, 9.0, CZ + Math.cos(a) * r, 0, a, 0), () => { s.add(slab([[-0.24, 0], [0.24, 0], [0.3, 0.42], [0, 0.78], [-0.3, 0.42]], 0.12, 0.05), GOLD, at(0, 0.02, 0, 0.14)); });
-  }
-  const pipe = (pts: P3[], r: number, color: string, cap: string, bands: number) => {
-    m.add(sweep(pts, r, r, { seg: n(18), rad: n(14, 7), up: [0, 0.02, 1] }), color);
-    const top = pts[pts.length - 1], prev = pts[pts.length - 2], lean = Math.atan2(prev[0] - top[0], top[1] - prev[1]);
-    for (let i = 1; i <= bands; i++) { const p = pts[i]; if (!p) break; s.add(lathe([[r - 0.02, -0.16], [r + 0.13, -0.13], [r + 0.13, 0.13], [r - 0.02, 0.16]], n(20), 0.05), BRASS, at(p[0], p[1], p[2], 0, 0, i < pts.length - 1 ? Math.atan2(pts[i - 1][0] - pts[i + 1][0], pts[i + 1][1] - pts[i - 1][1]) : lean)); }
-    s.in(at(top[0], top[1], top[2], 0, 0, lean), () => {
-      s.add(lathe([[r, -0.12], [r + 0.24, 0.02], [r + 0.26, 0.2], [r * 0.78, 0.24], [r * 0.74, 0.0]], n(22), 0.06), BRASS);
-      for (const a of [0.6, 2.2, 3.8, 5.4]) s.add(box(0.08, 0.6, 0.08, 0.03), BRASS, at(Math.cos(a) * r * 0.85, 0.42, Math.sin(a) * r * 0.85));
-      s.add(lathe([[r + 0.42, 0.62], [r + 0.46, 0.7], [r * 0.6, 1.08], [0.1, 1.5], [0, 1.52]], n(22), 0.08), cap);
-      s.add(blob(0.15, 0.2, 0.15, 9), GOLD, at(0, 1.6, 0));
-    });
-    g.add(blob(r * 0.72, 0.36, r * 0.72, n(12)), "#1fd048", at(top[0], top[1] + 0.26, top[2]), { shade: 0 });
-    return top;
+  // ---- bells, bronze gone green at the shoulder
+  const bellBag = new Bag(); bellBag.add(lathe([[0, 0.02], [0.4, -0.72], [0.44, -0.78], [0.42, -0.82], [0.36, -0.76], [0.3, -0.55], [0.25, -0.25], [0.2, -0.08], [0.1, 0], [0, 0.02]].map(([a, b]): [number, number] => [a, b]), n(28, 14)), oldBronze, null, "brass", 1.3); bellBag.add(lathe([[0.31, -0.5], [0.325, -0.5], [0.335, -0.56], [0.32, -0.56]], n(28, 14)), C.verdigris, null, "brass"); bellBag.add(ring(0.07, 0.022, 10, 5), oldBronze, at(0, 0.06, 0), "brass"); bellBag.add(ball(0.07, 0.09, 0.07, 8), C.iron, at(0, -0.8, 0), "iron"); bellBag.add(rod(0.014, 0.7, 5), C.iron, at(0, -0.4, 0), "iron");
+
+  // ---- treasure: iron-bound strongboxes, chained; coin heaps; coins loose on the steps
+  const chest = (m: Matrix4, w: number, h: number, d: number, openBy = 0) => W.in(m, () => {
+    const wood = "#3c2b1f", lid = h * 0.32; u.add(block(w, h, d, 0.015), wood, at(0, h / 2, 0), "timber"); if (openBy) u.add(block(w - 0.1, 0.02, d - 0.1, 0), "#0d0a08", at(0, h + 0.002, 0));
+    W.in(at(0, h, -d / 2, -openBy), () => { u.add(slab([[0, 0], [d, 0], [d, lid * 0.55], [d * 0.8, lid * 0.95], [d * 0.2, lid * 0.95], [0, lid * 0.55]], w, 0.012), wood, at(-w / 2, 0, 0, 0, -Math.PI / 2, 0).multiply(at(0, 0, 0)), "timber", 1.1); for (const x of [-0.36, 0, 0.36]) u.add(slab([[-0.015, 0], [d + 0.015, 0], [d + 0.015, lid * 0.56], [d * 0.8, lid + 0.005], [d * 0.2, lid + 0.005], [-0.015, lid * 0.56]], 0.08, 0.006), "#2d3033", at(x * w - 0.04, 0, 0, 0, -Math.PI / 2, 0), "iron"); });
+    for (const x of [-0.36, 0, 0.36]) { u.add(block(0.08, h, d + 0.03, 0.006), "#2d3033", at(x * w, h / 2, 0), "iron"); rivets(u, [x * w, h * 0.15, d / 2 + 0.015], [x * w, h * 0.85, d / 2 + 0.015], 3, 0.016, "#55575a"); } for (const y of [0.05, h - 0.04]) u.add(block(w + 0.03, 0.07, d + 0.03, 0.006), "#2d3033", at(0, y, 0), "iron");
+    for (const e of [-1, 1]) { u.add(block(0.09, h, 0.09, 0.006), "#2d3033", at(e * (w / 2 - 0.02), h / 2, d / 2 - 0.02), "iron"); u.add(ring(0.08, 0.014, 12, 5, Math.PI), C.iron, at(e * (w / 2 + 0.03), h * 0.62, 0, Math.PI, e * Math.PI / 2, 0), "iron"); }
+    u.add(block(0.18, 0.22, 0.05, 0.012), C.brass, at(0, h * 0.86, d / 2 + 0.035), "brass"); u.add(block(0.025, 0.07, 0.054, 0), "#050505", at(0, h * 0.84, d / 2 + 0.036)); if (!openBy) u.add(ring(0.055, 0.014, 12, 5, Math.PI), "#6d6a62", at(0, h * 0.97, d / 2 + 0.04), "iron");
+  });
+  const y = (z: number) => clamp(Math.floor((0.12 - z) / TREAD) + 1, 0, STEPS) * RISE;
+  chest(at(-3.35, LAND, -4.0, 0, 0.12), 1.15, 0.62, 0.72); chest(at(-3.3, LAND + 0.83, -4.02, 0, -0.1), 0.9, 0.5, 0.58); chest(at(3.3, LAND, -3.95, 0, -0.22), 1.2, 0.6, 0.72, 1.15); chest(at(-3.25, y(-1.6), -1.62, 0, 0.32), 0.85, 0.48, 0.52); chest(at(3.45, y(-0.75), -0.72, 0, -0.35), 0.7, 0.42, 0.46);
+  chain(u, [[-3.98, LAND + 0.1, -3.6], [-3.75, LAND + 0.95, -3.62], [-3.2, LAND + 0.85, -3.6], [-2.85, LAND + 0.3, -3.55], [-2.62, LAND + 0.05, -3.4]], many ? 0.042 : 0.06); chain(u, [[-3.66, LAND + 1.45, -3.7], [-3.3, LAND + 1.12, -3.68], [-2.9, LAND + 1.42, -3.72]], many ? 0.036 : 0.052);
+  const coins: Matrix4[] = [], heap = (x: number, y0: number, z: number, r: number, h: number, count: number) => {
+    u.add(patch((a, v, o) => { const k = a * Math.PI * 2, R = v * r * (1 + 0.12 * Math.sin(k * 3 + x)); o.set(x + Math.sin(k) * R, y0 + h * Math.pow(1 - v, 1.25) - 0.02, z + Math.cos(k) * R * 0.75); }, 16, 5), "#6b4d22", null, "brass", 0.75);
+    for (let i = 0; i < count; i++) { const v = Math.sqrt((i + 0.5) / count) * 1.12, a = i * 2.39996, R = v * r * (1 + 0.12 * Math.sin(a * 3 + x)), slope = v < 1 ? 0.5 * (h / r) * 1.25 : 0; coins.push(at(x + Math.sin(a) * R, y0 + (v < 1 ? h * Math.pow(1 - v, 1.25) : 0) + 0.012 + chance(i) * 0.02, z + Math.cos(a) * R * 0.75, Math.cos(a) * slope + stray(i * 3) * 0.42, i * 1.7, -Math.sin(a) * slope + stray(i * 7) * 0.42, 0.85 + chance(i * 5) * 0.35)); }
   };
-  const pipes = [
-    pipe([[0.1, 9.9, CZ], [0.2, 10.7, CZ], [-0.15, 11.5, CZ], [0.12, 12.1, CZ]], 0.82, ENAMEL, "#ff6f61", 3),
-    pipe([[-3.1, 7.1, CZ - 0.6], [-4.2, 7.9, CZ - 0.5], [-4.35, 9.0, CZ - 0.4], [-4.0, 10.1, CZ - 0.4]], 0.55, COPPER, PLUM, 3),
-    pipe([[3.2, 7.2, CZ - 0.6], [4.0, 7.7, CZ - 0.5], [4.45, 8.5, CZ - 0.4], [4.25, 9.2, CZ - 0.4]], 0.62, PLUM, "#24b98a", 3),
-  ];
-  // Tiny stove-tower windows.
-  for (const [x, y, z, r] of [[0.02, 11.2, CZ + 0.82, 0.28], [-4.3, 9.1, CZ + 0.14, 0.2], [4.42, 8.4, CZ + 0.24, 0.22]] as const) { g.add(blob(r, r * 1.2, 0.08, n(12)), "#ffb347", at(x, y, z)); s.add(ring(r * 1.15, 0.06, n(18), 5), GOLD, at(x, y, z, 0, 0, 0, 1, 1.2, 1)); }
+  const K = [0.35, 0.6, 1][q]; heap(2.75, LAND, -3.35, 0.78, 0.42, Math.round(170 * K)); heap(-2.35, LAND, -3.75, 0.7, 0.36, Math.round(130 * K)); heap(3.55, LAND + 0.55, -3.92, 0.46, 0.22, Math.round(80 * K)); heap(-3.45, y(-0.9), -0.95, 0.55, 0.26, Math.round(80 * K));
+  for (let i = 0; i < Math.round(120 * K); i++) { const s = i % 2 ? 1 : -1, z = -0.1 - chance(i * 3) * 2.9, x = s * (3.9 - Math.pow(chance(i * 7), 0.6) * 2.4); coins.push(at(x, y(z) + 0.012, z, stray(i) * 0.05, i, stray(i * 5) * 0.05, 0.95)); }
+  for (const [x, z, c] of [[2.0, -3.6, 9], [2.18, -3.42, 5], [-1.85, -3.45, 7], [-2.75, -1.35, 8], [-2.55, -1.3, 4]] as const) for (let i = 0; i < c; i++) coins.push(at(x + stray(i + x) * 0.012, y(z) + 0.012 + i * 0.0235, z + stray(i * 3 + z) * 0.012, 0, i * 1.3, 0));
+  const coinBag = new Bag(); coinBag.add(q ? lathe([[0.095, 0], [0.095, 0.02], [0.088, 0.025], [0.077, 0.018], [0, 0.018]], many ? 14 : 9) : rod(0.095, 0.022, 7), "#a5762f", null, "brass"); if (many) coinBag.add(slab([[0, 0.05], [0.032, -0.012], [0.02, -0.045], [-0.02, -0.045], [-0.032, -0.012]], 0.006), "#8a6229", at(0, 0.022, 0, -Math.PI / 2), "brass");
 
-  // ---- warming ovens either side close off the street
-  for (const d of [-1, 1]) {
-    const x = d * 5.15, h = d < 0 ? 4.9 : 4.3;
-    m.in(at(x, 0.5, -8.6, 0, 0, d * -0.025), () => {
-      m.add(box(2.5, h, 5.4, 0.45, 3), d < 0 ? PLUM : "#1d5a72", at(0, h / 2, 0));
-      m.add(lathe([[0, 0], [1.36, 0], [1.42, 0.2], [0, 0.9]], n(28), 0.14), d < 0 ? "#e8566f" : "#e59a36", at(0, h - 0.05, 0.6, 0, 0, 0, 1, 1, 1.7));
-    });
-    s.in(at(x, 0.5, -8.6, 0, 0, d * -0.025), () => {
-      for (const y of [0.55, h - 0.5]) s.add(box(2.62, 0.24, 5.52, 0.1), BRASS, at(0, y, 0));
-      s.add(blob(0.24, 0.3, 0.24, 10), GOLD, at(0, h + 1.02, 0.6));
-      s.add(lathe([[0.62, -0.1], [0.66, 0.1], [0.8, 0.14], [0.86, -0.1]], n(26), 0.05), GOLD, at(d * 0.1, h * 0.56, 2.72, Math.PI / 2));
-      for (const a of [0.4, 1.5]) s.add(box(1.28, 0.08, 0.08, 0.03), BRASS, at(d * 0.1, h * 0.56, 2.86, 0, 0, a));
-    });
-    g.add(blob(0.68, 0.68, 0.14, n(18)), "#ff9b3d", at(x + d * 0.1, 0.5 + h * 0.56, -5.88));
-  }
+  // ---- braziers on the piers: amber, so the green has something to be green against
+  const BR: P3[] = [[-4.5, 1.49, 0.55], [4.5, 1.49, 0.55]];
+  for (const [i, [x, y0, z]] of BR.entries()) u.in(at(x, y0, z), () => {
+    u.add(lathe([[0, 0], [0.26, 0], [0.24, 0.06], [0.08, 0.12], [0.07, 0.3], [0.13, 0.36], [0.38, 0.5], [0.5, 0.72], [0.54, 0.74], [0.54, 0.79], [0.47, 0.78], [0.36, 0.6], [0, 0.52]], n(26, 13)), oldBronze, null, "brass"); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; u.add(sweep([[Math.sin(a) * 0.52, 0.78, Math.cos(a) * 0.52], [Math.sin(a) * 0.62, 0.95, Math.cos(a) * 0.62], [Math.sin(a) * 0.54, 1.12, Math.cos(a) * 0.54]], (v) => 0.03 * (1 - v * 0.6), 0.02, { seg: 5, rad: 5 }), C.iron, null, "iron"); }
+    for (let k = 0; k < [12, 20, 34][q]; k++) { const a = k * 2.4, r = Math.sqrt(chance(k + i)) * 0.42, s = 0.06 + chance(k * 3) * 0.045; u.add(ball(s, s * 0.8, s, 5), "#151211", at(Math.sin(a) * r, 0.72 + (0.42 - r) * 0.36, Math.cos(a) * r, k, k * 2), "rock"); }
+    glass.add(0.86, 0.86, at(x, y0 + 0.74, z, -Math.PI / 2), "#ff6a20", 5, i, 3); for (let k = 0; k < 4; k++) glass.flame(at(x + stray(k * 3 + i) * 0.17, y0 + 1.12 + chance(k + i) * 0.14, z + stray(k * 7 + i) * 0.17, 0, k), 0.44 + chance(k * 5) * 0.12, "#ff7a2a", 1.7);
+  });
 
-  // ---- coins: two tall columns each side, and spills on the steps
-  const coin = new Bag(), CR = 0.62;
-  coin.add(lathe([[CR * 0.94, 0], [CR, 0.05], [CR, 0.18], [CR * 0.94, 0.23], [CR * 0.8, 0.23], [CR * 0.74, 0.18], [0, 0.18]], n(18, 9), 0), GOLD, undefined, { shade: 0.6 });
-  coin.add(blob(0.2, 0.05, 0.28, 6), "#ffe38a", at(0, 0.19, 0));
-  type Coin = { x: number; y: number; z: number; rx: number; ry: number; rz: number; s: number; k: number };
-  const coins: Coin[] = [];
-  const stack = (x: number, z: number, y: number, count: number, size: number) => { for (let i = 0; i < count; i++) coins.push({ x: x + Math.sin(i * 1.9 + x) * 0.075, y: y + i * 0.235 * size, z: z + Math.cos(i * 2.3 + x) * 0.06, rx: 0, ry: i * 1.3, rz: Math.sin(i * 2.7) * 0.02, s: size, k: i / count }); };
-  const TOPS = [[-5.0, -4.0, 13], [5.0, -4.0, 16]] as const;
-  for (const [x, z, c] of TOPS) stack(x, z, 0.42, small ? Math.round(c * 0.7) : c, small ? 1.45 : 1.08);
-  stack(-3.85, -3.4, 0.42, small ? 3 : 6, 0.85); stack(3.95, -3.3, 0.42, small ? 2 : 4, 0.9);
-  for (const [x, y, z, rx, rz] of [[-3.0, 0.5, -0.9, 0.1, 0.12], [-2.45, 0.95, -1.55, -0.1, -0.2], [-3.6, 0.03, -1.0, 0, 0], [3.35, 0.03, -0.75, 0, 0.0], [-1.9, 1.29, -2.0, 0, 0.05], [2.9, 0.5, -1.3, 1.2, 0.2]] as const) coins.push({ x, y, z, rx, ry: x * 3, rz, s: 0.62, k: 0 });
-  // Witchlamp bowls stand on the columns.
-  const bowls = TOPS.map(([x, z, c]) => { const y = 0.42 + (small ? Math.round(c * 0.7) * 1.45 : c * 1.08) * 0.235;
-    m.add(box(1.75, 0.42, 1.75, 0.14, 2), "#8a74c4", at(x, 0.25, z, 0, 0.1, 0));
-    s.add(lathe([[0, 0], [0.34, 0], [0.2, 0.18], [0.28, 0.3], [0.72, 0.55], [0.8, 0.8], [0.66, 0.8], [0.4, 0.6], [0, 0.55]], n(24), 0.05), COPPER, at(x, y, z));
-    g.add(blob(0.5, 0.5, 0.5, n(12)), "#17c43f", at(x, y + 0.86, z), { shade: 0.4 }); g.add(sweep([[x, y + 0.9, z], [x + 0.13, y + 1.35, z], [x - 0.06, y + 1.8, z]], (u) => 0.4 * (1 - u * 0.95), (u) => 0.4 * (1 - u * 0.95), { seg: 8, rad: 8 }), "#35e055", undefined, { shade: 0 });
-    return [x, y + 1.05, z] as const; });
-
-  // ---- sign: an arched brass-edged banner across the brow
-  const sign = new Group(), sb = new Bag(), R = 7.5, half = 0.53;
-  const arc = (r: number, k: number): [number, number] => [Math.sin(k) * r, Math.cos(k) * r - R];
-  const band = (o: number, i: number, h: number) => { const N = small ? 8 : 14, pts: [number, number][] = []; for (let k = 0; k <= N; k++) pts.push(arc(o, -h + (k / N) * 2 * h)); for (let k = N; k >= 0; k--) pts.push(arc(i, -h + (k / N) * 2 * h)); return pts; };
-  sb.add(slab(band(R + 0.68, R - 0.68, half + 0.022), 0.22, 0.1), GOLD); sb.add(slab(band(R + 0.55, R - 0.55, half), 0.24, 0.08), "#2a1746", at(0, 0, 0.09), { shade: 0.3 });
-  letters(sb, PLACE_BY_ID.vault.name.toUpperCase(), at(0, 0.0, 0.33), { size: 0.56, fat: 0.15, color: "#ffe39a", arch: R, gap: 0.08, rough: q < 2 });
-  for (const d of [-1, 1]) { const [x, y] = arc(R, d * (half + 0.05)); sb.add(blob(0.4, 0.4, 0.26, n(14)), "#ff6f61", at(x, y, 0.1)); sb.add(blob(0.17, 0.17, 0.14, 9), GOLD, at(x, y, 0.32)); }
-  sign.position.set(0, 9.55, CZ + 3.3); sign.rotation.x = 0.06;
+  // A lantern on a hooked iron staff, so the banker can read by it.
+  u.add(rod(0.02, 1.75, 7), C.iron, at(2.42, RISE * 4 + 0.87, -1.05), "iron"); u.add(rod(0.16, 0.05, 12), C.iron, at(2.42, RISE * 4 + 0.03, -1.05), "iron"); u.add(sweep([[2.42, RISE * 4 + 1.72, -1.05], [2.42, RISE * 4 + 1.98, -0.98], [2.4, RISE * 4 + 1.98, -0.76], [2.38, RISE * 4 + 1.84, -0.72]], 0.016, 0.016, { seg: 10, rad: 6 }), C.iron, null, "iron"); lantern(u, glass, 2.38, RISE * 4 + 1.85, -0.72, 0.44, "#ffb163", 1.8);
+  // ---- name board: bronze letters on riveted iron, hung on the string course
+  const board = new Bag(); board.add(block(6.3, 0.86, 0.12, 0.02), "#35261b", null, "rock"); for (const e of [-1, 1]) { board.add(block(6.46, 0.09, 0.2, 0.02), bronze, at(0, e * 0.43, 0.01), "brass"); board.add(block(0.09, 0.94, 0.2, 0.02), bronze, at(e * 3.18, 0, 0.01), "brass"); board.add(block(0.14, 0.9, 0.24, 0.02), "#303336", at(e * 2.75, 0.42, -0.06), "iron"); }
+  rivets(board, [-3.05, 0.31, 0.06], [3.05, 0.31, 0.06], many ? 25 : 13, 0.026, "#55575a"); rivets(board, [-3.05, -0.31, 0.06], [3.05, -0.31, 0.06], many ? 25 : 13, 0.026, "#55575a");
+  signLamps(board, [-2, 0, 2], 0.45, 0.02, n);
 
   // ---- assemble
-  const root = new Group(), hall = new Group(), wheel = new Group(), glass = glassMaterial(), flames = fire(q);
-  const poser = new Poser(), purse = instances(coin, SHINY(), coins.length);
-  coins.forEach((c, i) => poser.set(purse, i, c.x, c.y, c.z, c.rx, c.ry, c.rz, c.s));
-  const tint = new Color(); coins.forEach((_, i) => purse.setColorAt(i, tint.set(["#ffffff", "#ffe2b8", "#fff2c0"][i % 3])));
-  wheel.add(meshOf(wb, SHINY())); wheel.position.set(0, DOOR.y, DOOR.z + 0.82);
-  flames.mesh.position.set(0, DOOR.y, DOOR.z + 0.02);
-  sign.add(meshOf(sb, MATTE()));
+  const shade = `float dr = length(p.xy - vec2(0., ${DOOR.y})); ao *= mix(.62, 1., smoothstep(0., 1., p.y + step(-3.1, p.z) * step(abs(p.x), 4.1) - ${LAND} * step(p.z, -3.1) * step(abs(p.x), 4.)));
+if (p.z < ${(WZ + 0.5).toFixed(2)} && p.y > 9. && p.y < ${TOP}) ao *= mix(.45, 1., smoothstep(0., .8, ${TOP} - p.y)); if (p.z < ${(WZ - 0.15).toFixed(2)} && p.y > 9. && p.y < 10.9) ao *= .3;
+if (p.z < ${(WZ + 0.3).toFixed(2)} && dr > 2.8 && dr < 4.6) ao *= mix(.55, 1., smoothstep(3.85, 4.5, dr)); if (abs(p.x) < 4.2 && p.z < ${(WZ + 0.35).toFixed(2)}) ao *= mix(.55, 1., smoothstep(0., 1., 4.25 - abs(p.x)));`;
+  const metalShade = "ao *= .92;", root = new Group(), built = raise(W, "vault", shade), lit = glass.build(), metal = fabric("vault-metal", metalShade), kick = { value: 0 }, clock = { value: 0 };
+  const gold = fabric("vault-coin", "", { rough: 0.62, wetness: 0.3 }, { uniforms: { uKick: kick, uClock: clock }, head: "uniform float uKick, uClock;", vertex: "float hop = fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 3.7); transformed.y += uKick * hop * .32 * abs(sin(uClock * (9. + hop * 6.) + hop * 20.)); transformed.xz *= 1. - .25 * min(uKick, 1.) * hop * abs(sin(uClock * 17. + hop * 9.));" });
+  const door = new Group(), flames = furnace(q), light = shafts(q), tongues = jets(q), gear = solid(gearBag, metal), wheel = solid(wheelBag, metal), pinion = solid(pinBag, metal), bolts = instances(boltBag.build(), metal, 8), purse = instances(coinBag.build(), gold, coins.length), poser = new Poser();
+  coins.forEach((m, i) => purse.setMatrixAt(i, m)); flames.position.z = -0.75; gear.position.z = 0.0; wheel.position.z = 0.66; pinion.position.set(1.86, -1.86, 0.3); door.position.set(DOOR.x, DOOR.y, DOOR.z); door.add(flames, light, tongues, gear, wheel, pinion, bolts);
+  const boarding = signBoard("vault-board", [-2, 0, 2], 0.45), plate = solid(board, boarding), bellGeo = bellBag.build(), bells = BELLS.map((x) => { const b = new Mesh(bellGeo, metal); b.position.set(x, 10.38, WZ - 0.42); b.scale.setScalar(x ? 1 : 1.18); return b; });
+  plate.position.set(0.02, 8.4, WZ + 0.36); plate.rotation.set(0.07, 0, 0.006);
+  const name = [{ text: "THE EMBER VAULT", size: 0.52, w: 5.3, at: at(0, 0, 0.07) }], gilt = lettering(q, name, []); plate.add(gilt.sheet(name, 0, () => {}));
 
-  const puffs: Puff[] = [
-    { p: [0, DOOR.y, DOOR.z + 0.6], color: FIRE, size: 4.2, power: 0.1 }, { p: [0, 1.7, -3.4], color: FIRE, size: 2.6, power: 0.16 },
-    { p: [0, DOOR.y + 0.4, DOOR.z + 1.6], color: "#2fe04c", size: 7, power: 0.22, flare: 1 },
-    ...bowls.map(([x, y, z]): Puff => ({ p: [x, y + 0.1, z + 0.3], color: FIRE, size: 1.9, power: 0.3 })),
-    ...[-1, 1].map((d): Puff => { const p = on(7.6, d * 0.42, 0.5); return { p, color: "#ffb347", size: 1.7, power: 0.32 }; }),
-    ...[-1, 1].map((d): Puff => ({ p: [d * 5.25, 3, -5.5], color: "#ff9340", size: 1.8, power: 0.3 })),
-  ];
-  const many = [8, 14, 20][q];
-  pipes.forEach(([x, y, z], k) => {
-    puffs.push({ p: [x, y + 0.4, z + 0.5], color: FIRE, size: 1.4, power: 0.3 });
-    for (let i = 0; i < 4; i++) puffs.push({ p: [x, y + 1.0, z], color: ["#5d4a9e", "#3f7d84", "#6e55ac"][k], size: 0.8, rise: 3.4, rate: 0.17, phase: i / 4 + k * 0.13, drift: [0.9 + k * 0.2, 0, -0.4], light: 0 });
-    for (let i = 0; i < many / 2; i++) puffs.push({ p: [x + Math.sin(i * 5) * 0.4, y + 0.6, z + Math.cos(i * 4) * 0.4], color: i % 3 ? FIRE : "#c8f04a", size: 0.17, power: 1.3, rise: 2.6 + (i % 4) * 0.5, rate: 0.34 + (i % 3) * 0.07, drift: [Math.sin(i * 2.2), 0, Math.cos(i * 3.1)] });
-  });
-  for (let i = 0; i < many; i++) puffs.push({ p: [Math.sin(i * 2.4) * 1.4, DOOR.y - 0.6 + Math.cos(i * 1.7) * 0.9, DOOR.z + 0.5], color: i % 3 ? FIRE : "#c8f04a", size: 0.15, power: 1.3, rise: 2.2 + (i % 3) * 0.6, rate: 0.4, drift: [Math.sin(i * 1.3), 0, 0.8 + (i % 3) * 0.5] });
-  for (let i = 0; i < many * 2; i++) puffs.push({ p: [Math.sin(i * 2.4) * 1.6, DOOR.y - 0.4 + Math.cos(i * 1.7) * 1.2, DOOR.z + 0.7], color: i % 4 ? FIRE : "#ffb52e", size: 0.24, power: 1.3, rise: 3.5 + (i % 5) * 0.8, rate: 0.9 + (i % 3) * 0.15, drift: [Math.sin(i * 1.9) * 3, 0, 1.5 + (i % 4)], flare: 1 });
-  const air = new Puffs(puffs);
+  const tops = CHIM.map(([x, z, y1, , lean]): P3 => [x - Math.sin(lean) * (y1 - 5.8), y1, z]);
+  const puffs: Puff[] = [{ p: [0, DOOR.y - 0.4, DOOR.z + 1.4], color: FIRE, size: 3.4, power: 0.005 }, ...BR.map(([x, y0, z]): Puff => ({ p: [x, y0 + 1, z + 0.1], color: "#ff7a2a", size: 1.0, power: 0.16 })), { p: [0, DOOR.y, DOOR.z + 2.2], color: FIRE, size: 4.5, power: 0.05, flare: 1 }];
+  const fog = [5, 9, 16][q]; for (let i = 0; i < fog; i++) puffs.push({ p: [stray(i * 3) * 3.4, 0.55 + chance(i) * 0.7, -2.9 + chance(i * 5) * 1.2], color: "#3a4650", size: 1.05 + chance(i) * 0.7, rise: -0.45, rate: 0.055 + chance(i * 7) * 0.03, drift: [stray(i) * 1.6, 0, 3.6], light: 0.72, power: 0.12 });
+  for (const [k, [x, y1, z]] of tops.entries()) {
+    for (let i = 0; i < 6; i++) puffs.push({ p: [x, y1 + 0.1, z], color: ["#26302f", "#262e33"][i % 2], size: 0.85, rise: 4.6, rate: 0.12, phase: i / 6 + k * 0.1, drift: [1.9 + k * 0.4, 0, -0.6], light: 0.3, power: 0.6 });
+    puffs.push({ p: [x, y1 + 0.15, z + 0.3], color: FIRE, size: 0.9, power: 0.07 }); for (let i = 0; i < [3, 6, 10][q]; i++) puffs.push({ p: [x + stray(i) * 0.25, y1, z], color: i % 3 ? FIRE : "#b6ffcf", size: 0.05, power: 4, rise: 2.4 + chance(i) * 2, rate: 0.25 + chance(i * 3) * 0.2, drift: [0.9 + stray(i), 0, stray(i * 5) * 0.5] }); for (let i = 0; i < 5; i++) puffs.push({ p: [x, y1 - 0.1, z], color: FIRE, size: 1.0, power: 1.1, rise: 3.4, rate: 1.4, phase: i / 5, drift: [0.5, 0, 0], flare: 1 });
+  }
+  const sparks = [10, 20, 34][q]; for (let i = 0; i < sparks; i++) puffs.push({ p: [Math.cos(i * 2.4) * 1.35, DOOR.y + Math.sin(i * 2.4) * 1.2, DOOR.z + 0.35], color: i % 4 ? FIRE : "#c9ffdc", size: 0.026, power: 7, rise: 1.2 + chance(i) * 2.2, rate: 0.22 + chance(i * 3) * 0.3, drift: [stray(i * 5) * 1.3, 0, 1.2 + chance(i * 7) * 2.2] });
+  // In a flare, sparks are thrown out and fall in arcs down the steps.
+  for (let i = 0; i < sparks * 4; i++) puffs.push({ p: [Math.cos(i * 2.4) * (0.7 + chance(i) * 1.1), DOOR.y + Math.sin(i * 2.4) * 1.6, DOOR.z + 0.5], color: i % 3 ? FIRE : "#d6ffe4", size: 0.035 + chance(i) * 0.03, power: 9, rise: i % 2 ? 3 + chance(i * 3) * 4 : -2.2 - chance(i) * 1.6, rate: 0.7 + chance(i * 9) * 0.8, drift: [stray(i * 11) * 4.6, 0, 2.5 + chance(i * 13) * 5], flare: 1 });
+  for (let i = 0; i < sparks; i++) { const b = BR[i % 2]; puffs.push({ p: [b[0] + stray(i) * 0.25, b[1] + 0.85, b[2] + stray(i * 5) * 0.25], color: "#ff8a3a", size: 0.024, power: 5, rise: 1.6 + chance(i) * 1.6, rate: 0.3 + chance(i * 3) * 0.3, drift: [stray(i * 9) * 0.6, 0, 0.3] }); }
+  const air = new Puffs(puffs, 20);
+  const lights = [lightAt("vault", 0, 2.9, -2.2, FIRE, 14), lightAt("vault", 0, 1.9, -0.2, FIRE, 9), lightAt("vault", BR[0][0] + 0.45, 3.0, 0.6, "#ff9048", 15), lightAt("vault", BR[1][0] - 0.45, 3.0, 0.6, "#ff9048", 15), lightAt("vault", 0, 4.3, -5.1, FIRE, 6), lightAt("vault", 4.3, RISE * 4 + 2.2, -0.5, "#ffc391", 5)], full = lights.map((l) => l.power);
 
-  const corvina = makeCorvina(q);
-  corvina.object.position.set(1.95, 0.84, -1.02); corvina.object.rotation.y = -0.14; corvina.object.scale.setScalar(1.25);
-  hall.add(meshOf(m, MATTE()), meshOf(s, SHINY()), meshOf(g, glass, false), flames.mesh, wheel, purse, sign);
-  root.add(hall, air.mesh, corvina.object);
-
-  const bounce = new Bounce(hall, sign, 0.004), roar = new Spring(0, 60, 13);
-  let heat = 0, roarSize = 1, spin = 0, turn = 0.35, rattled = false;
+  const banker = makeCorvina(q); banker.object.position.set(3.02, RISE * 4, -1.45); banker.object.rotation.y = -0.32;
+  root.add(...built.meshes, door, lit, purse, plate, ...bells, banker.object, air.mesh);
+  const welcome = new Welcome([]), roar = new Spring(0, 46, 11), toll = [new Spring(0, 9, 0.35), new Spring(0, 7.6, 0.3), new Spring(0, 9.8, 0.35)], draw = new Spring(0, 40, 9); let heat = 0, size = 1, turn = 0, spin = 0.12;
+  const slide = (m: InstancedMesh, out: number) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8, r = 2.16 - out * 0.3; poser.set(m, i, Math.cos(a) * r, Math.sin(a) * r, 0.36, 0, 0, a); } m.instanceMatrix.needsUpdate = true; };
   return {
-    object: root, focus: { y: 5.6, distance: 19 },
-    hover(on) { if (on && !bounce.on) corvina.cheer(); bounce.hover(on); },
-    flare(power) { const p = clamp(power, 0.15, 2); heat = Math.max(heat, 1.15); roar.v += 5 * p; roarSize = p; bounce.kick(0.7 * p); corvina.cheer(); },
+    object: root, focus: { y: 5.6, distance: 19, sign: { x: 0, y: 9.0, z: WZ + 0.4, back: 4.5, turn: 0 } },
+    hover(on) { if (on && !welcome.on) banker.bow(); welcome.hover(on); },
+    flare(power) { const p = clamp(power, 0.15, 2); heat = Math.max(heat, 0.9 + p * 0.7); size = Math.max(p, heat > 1.7 ? size : 0); roar.v += 6 * p; toll.forEach((b, i) => { b.v += (i % 2 ? -1 : 1) * 0.9 * p; }); banker.cheer(); },
     update(dt, t) {
-      heat = Math.max(0, heat - dt);
-      const f = Math.max(0, roar.step(heat > 0.15 ? roarSize : 0, dt)), lamp = bounce.step(dt, t);
-      // The wheel ticks round in lazy eighths, and whirls in a flare.
-      const tick = Math.pow(clamp((t * 0.4) % 1 / 0.45), 3);
-      turn += dt * f * 5; spin = (Math.floor(t * 0.4) + tick) * (Math.PI / 4) + turn;
-      wheel.rotation.z = -spin;
-      glass.uniforms.uPower.value = lamp * (1 + Math.min(f, 1.5) * 0.12); glass.uniforms.uT.value = t;
-      const u = flames.mat.uniforms; u.uT.value = t; u.uPower.value = 0.75 + lamp * 0.25; u.uFlare.value = f;
-      air.update(t, lamp, f);
-      const jump = clamp(f, 0, 1.5) + (bounce.on ? 0.12 : 0);
-      if (jump > 0.01 || rattled) {
-        for (let i = 0; i < coins.length; i++) { const c = coins[i], h = Math.abs(Math.sin(t * 11 + i * 1.7)) * jump * 0.12 * (0.2 + c.k); poser.set(purse, i, c.x + Math.sin(t * 8 + i) * jump * 0.03 * c.k, c.y + h + c.k * jump * 0.12, c.z, c.rx, c.ry, c.rz + Math.sin(t * 13 + i) * jump * 0.03, c.s); }
-        purse.instanceMatrix.needsUpdate = true; rattled = jump > 0.01;
-      }
-      corvina.update(dt, t);
+      heat = Math.max(0, heat - dt); const f = Math.max(0, roar.step(heat > 0.1 ? size : 0, dt)), lamp = welcome.step(dt, t), out = clamp(draw.step(f > 0.15 ? 1 : 0, dt), -0.1, 1.1);
+      // The works never stop: a slow, heavy turn, quickened by a burn.
+      spin += (0.12 + (welcome.on ? 0.1 : 0) + f * 1.6 - spin) * Math.min(1, dt * 2.2); turn += dt * spin; gear.rotation.z = turn * 0.5; wheel.rotation.z = -turn; pinion.rotation.z = -turn * 2.6; slide(bolts, out);
+      for (let i = 0; i < bells.length; i++) bells[i].rotation.x = toll[i].step(0, dt) * 0.4 + Math.sin(t * 0.7 + i) * 0.012;
+      // a banked fire until something burns: only then does the light leave the grille
+      const wake = smooth(0, 0.55, f), beat = 0.98 + 0.02 * Math.sin(t * 2.1) * Math.sin(t * 3.7), u1 = flames.material.uniforms, u2 = light.material.uniforms, u3 = tongues.material.uniforms, u4 = lit.material.uniforms;
+      u1.uT.value = u2.uT.value = u3.uT.value = u4.uT.value = clock.value = t; u1.uFlare.value = u2.uFlare.value = u3.uFlare.value = u4.uFlare.value = f; u1.uPower.value = (0.85 + lamp * 0.15) * beat * (0.3 + 0.7 * wake); u2.uPower.value = lamp * beat * (0.3 + 0.7 * wake); u4.uPower.value = lamp; tongues.visible = f > 0.02; kick.value = clamp(f, 0, 1.6);
+      for (let i = 0; i < lights.length; i++) lights[i].power = full[i] * lamp * (i < 2 || i === 4 ? beat * (i ? wake : 0.2 + 0.8 * wake) * (1 + Math.min(f, 1.6) * 0.55) : 1);
+      air.update(t, lamp, f); banker.update(dt, t);
     },
-    dispose() { disposeTree(root, [glass, flames.mat, air.mesh.material]); },
+    dispose() { gilt.dispose(); douse(lights); banker.dispose(); disposeTree(root, [...built.own, lit.material, flames.material, light.material, tongues.material, metal, gold, boarding, air.mesh.material]); },
   };
 }

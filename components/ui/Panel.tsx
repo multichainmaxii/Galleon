@@ -1,12 +1,13 @@
 "use client";
-/** The shared paper card: a bottom sheet on phones, a right-hand panel on wide screens. */
+/** The shared oak panel: a bottom sheet on phones, a right-hand panel on wide screens. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { getState } from "@/lib/store";
 import { CloseIcon } from "./Icons";
+import { Sign } from "./Sign";
 import { leave } from "./ui";
 
-export function Panel({ title, tag, icon, accent, className = "", children, foot, onClose = leave }: {
-  title: string; tag: string; icon: ReactNode; accent: string; className?: string; children: ReactNode; foot?: ReactNode; onClose?: () => void;
+export function Panel({ title, tag, icon, className = "", children, foot, onClose = leave }: {
+  title: string; tag: string; icon: ReactNode; className?: string; children: ReactNode; foot?: ReactNode; onClose?: () => void;
 }) {
   const box = useRef<HTMLElement>(null), id = useId(), [tall, setTall] = useState(false);
   const close = useRef(onClose);
@@ -29,11 +30,11 @@ export function Panel({ title, tag, icon, accent, className = "", children, foot
     };
   }, []);
   return (
-    <section ref={box} role="dialog" aria-labelledby={id} tabIndex={-1} className={`panel ${className}`} data-tall={tall} style={{ "--accent": accent } as React.CSSProperties}>
+    <section ref={box} role="dialog" aria-labelledby={id} tabIndex={-1} className={`panel ${className}`} data-tall={tall}>
       <button type="button" className="panel-grip" aria-expanded={tall} aria-label={tall ? "Make this panel shorter" : "Make this panel taller"} onClick={() => setTall(!tall)}><span /></button>
       <header className="panel-head">
         <span className="panel-badge">{icon}</span>
-        <div><h2 id={id}>{title}</h2><p>{tag}</p></div>
+        <div><h2 id={id}>{title.length < 20 ? <Sign text={title} size={21} /> : title}</h2><p>{tag}</p></div>
         <button type="button" className="btn btn-icon btn-cream" onClick={onClose} aria-label={`Close ${title}`}><CloseIcon /></button>
       </header>
       <div className="panel-body">{children}</div>
