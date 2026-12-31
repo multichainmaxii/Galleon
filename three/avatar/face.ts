@@ -14,7 +14,7 @@ export const faceOf = (look: Look): Face => { const f = FACE[FACES[look.face]]; 
 export const flushOf = (look: Look, skin = skinOf(look)) => mix(skin, look.skin === 5 ? "#8f6a52" : "#8c3426", look.skin > 2 && look.skin !== 5 ? 0.13 : 0.16);
 
 function mouth(k: Kit, b: Body, f: Face, face: FaceName, skin: Color) {
-  const { matte, s } = k, H = b.head, my = -H.h * MOUTH_Y, U = (H.w / 0.2) * 1.2, lip = mix(skin, "#7a2f2b", 0.42), wet = mix(skin, "#6a2623", 0.5);
+  const { matte, s } = k, H = b.head, my = -H.h * MOUTH_Y, U = (H.w / 0.2) * 1.2, lip = mix(skin, "#6e2320", 0.8), wet = mix(skin, "#521816", 0.82);
   const at = mat([0, -my, -faceZ(b, f, 0, my)]), z = (x: number, y: number) => faceZ(b, f, x, y);
   /** Lips are two soft ropes between the corners; gap opens the lower one. */
   const lips = (w: number, up: (x: number) => number, gap: number, full: number, cx = 0) => {
@@ -33,15 +33,15 @@ function mouth(k: Kit, b: Body, f: Face, face: FaceName, skin: Color) {
       const sheet = (wide: number, top: (x: number) => number, low: (x: number) => number, lift: number, nu: number, nv: number) => grid(nu, nv, (u, v, o) => { const x = Math.sin((u - 0.5) * Math.PI) * wide, X = cx + x * w * U, Y = my + lerp(top(x), low(x), v) * U; o.set(X, Y, z(X, Y) + lift * U); });
       matte.add(sheet(0.97, (x) => up(x) + 0.004, (x) => up(x) - open(x) - 0.004, 0.0004, s(18, 10), 4), "#1c0807", B.mouth, { at, mat: "glaze" });
       matte.add(sheet(0.6, (x) => up(x) - open(x) * (0.62 + 0.25 * x * x), (x) => up(x) - open(x) - 0.004, 0.0009, 10, 4), "#5d2522", B.mouth, { at, mat: "glaze" });
-      if (face !== "gobsmacked") matte.add(sheet(0.86, (x) => up(x) + 0.003, (x) => up(x) - open(x) * 0.44, 0.0014, s(18, 10), 4), (c, _p, u) => c.set("#e6dfce").multiplyScalar(0.84 + 0.16 * Math.abs(Math.sin(u * 28))), B.mouth, { at, mat: "glaze", fx: lit(0.05) });
+      if (face !== "gobsmacked") matte.add(sheet(0.86, (x) => up(x) + 0.003, (x) => up(x) - open(x) * 0.44, 0.0014, s(34, 18), 4), (c, _p, u) => c.set("#d8cdb6").multiplyScalar((0.62 + 0.38 * Math.pow(Math.abs(Math.sin(u * Math.PI * 8)), 0.35)) * (1 - 0.45 * Math.pow(Math.abs(u * 2 - 1), 2.5))), B.mouth, { at, mat: "glaze", fx: lit(0.05) });
     }
   };
-  if (face === "beaming") lips(0.055, (x) => 0.014 * x * x - 0.002, 0.024, 0.8);
+  if (face === "beaming") lips(0.052, (x) => 0.019 * x * x - 0.004, 0.021, 0.95);
   else if (face === "gobsmacked") lips(0.026, (x) => 0.011 * (1 - x * x), 0.034, 0.95);
   else if (face === "sly") lips(0.046, (x) => 0.007 * x + 0.007 * Math.max(0, x) ** 2, 0, 0.85, 0.006);
-  else if (face === "dreamy") lips(0.033, (x) => 0.0045 * x * x, 0, 1.12);
+  else if (face === "dreamy") lips(0.035, (x) => 0.0085 * x * x, 0, 1.15);
   else if (face === "bearded") lips(0.042, (x) => 0.005 * x * x, 0.008, 0.95);
-  else lips(0.044, (x) => 0.009 * x * x, 0, 0.95);
+  else lips(0.044, (x) => 0.013 * x * x, 0, 1);
 }
 
 /** The opening between the lids, in eye units: where the rim lies at angle a. */

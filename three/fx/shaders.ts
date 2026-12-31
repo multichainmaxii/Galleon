@@ -26,10 +26,10 @@ void main(){ float S = vI.x, t = vAge, seed = vI.z; vec3 ro = (cameraPosition - 
     float d = w - r + n * (.15 + .30 * clamp(h, 0., 1.4)) - smoothstep(.55, 1.15, h) * .34; float body = smoothstep(.0, .09, d) * fire * (.22 + .78 * fil * fil);
     float heat = smoothstep(.02, .40, d + (1. - h) * .08) * (1.10 - .60 * h) * (.35 + .75 * fil);
     // hollow at the foot, where the gold is; ragged and dark at the crown
-    vec3 e = mix(vec3(.002, .055, .020), vec3(.008, .50, .145), smoothstep(.08, .5, heat)); e = mix(e, vec3(.42, 2.3, .95), smoothstep(.55, 1.05, heat)); e += vec3(.9, .36, .06) * smoothstep(.16, .0, h) * .4;
+    vec3 e = mix(vec3(.002, .055, .020), vec3(.008, .50, .145), smoothstep(.08, .5, heat)); e = mix(e, vec3(.24, 1.7, .55), smoothstep(.55, 1.05, heat)); e += vec3(.9, .36, .06) * smoothstep(.16, .0, h) * .4;
     float sm = smoothstep(-.42, .02, d + .12 * h) * (1. - body * .85) * smoothstep(.42, 1.0, h + n * .12) * (1. - smoothstep(2.4, 3.5, t)); sm *= smoothstep(3.45, 2.2, p.y) * smoothstep(.98, .7, length(p.xz));
     vec3 lit = vec3(.012, .015, .015) + vec3(.010, .16, .055) * exp(-max(0., h - .55) * 2.6) * fire * (.7 + n * .5) * (1. + pop * 2.);
-    body *= mix(.16, 1., smoothstep(.02, .30, p.y)); float dens = body * 3.4 + sm * 4.2; float k = 1. - exp(-dens * dt); vec3 src = (e * body * 3.4 * (1.7 + 1.1 * pop) + lit * sm * 4.2) / max(dens, 1e-3); col += T * k * src; T *= 1. - k; if (T < .02) break; }
+    body *= mix(.16, 1., smoothstep(.02, .30, p.y)); float dens = body * 3.4 + sm * 4.2; float k = 1. - exp(-dens * dt); vec3 src = (e * body * 3.4 * (1.25 + .45 * pop) + lit * sm * 4.2) / max(dens, 1e-3); col += T * k * src; T *= 1. - k; if (T < .02) break; }
   gl_FragColor = vec4(col, 1. - T); }`;
 
 /** Things that lie on the paving: the pool of gold with its scorch, and the wave that runs out through the mist. */

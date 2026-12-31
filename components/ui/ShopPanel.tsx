@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DEMO_BALANCE, resetDemo } from "@/lib/client/shop";
 import { itemsIn, RARITY, type Item, type ShopId, type Slot } from "@/lib/items";
 import { LIVE } from "@/lib/site";
@@ -31,13 +31,13 @@ function Purse() {
   );
 }
 
-function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
+function Card({ item, drawn, onBurn }: { item: Item; drawn: boolean; onBurn: () => void }) {
   const owned = useStore((s) => s.owned.includes(item.id)), worn = useStore((s) => s.me?.outfit[item.slot] === item.id), trying = useStore((s) => s.trying === item.id);
   const stock = useStore((s) => s.stock[item.id]), balance = useStore((s) => s.balance), rarity = RARITY[item.rarity];
   const left = stock ? Math.max(0, stock.limit - stock.sold) : null, gone = left === 0 && !owned, shy = balance !== null && balance < item.price && !owned;
   return (
     <li className="item" data-item={item.id} data-rarity={item.rarity} data-owned={owned} data-trying={trying}>
-      <div className="item-tile"><ItemArt id={item.id} size={92} /></div>
+      <div className="item-tile">{drawn && <ItemArt id={item.id} size={92} />}</div>
       <div className="item-words">
         <p className="item-tags">
           <span className="tag tag-rarity">{rarity.label}</span>
@@ -63,7 +63,9 @@ function Card({ item, onBurn }: { item: Item; onBurn: () => void }) {
 }
 
 export default function ShopPanel({ shop }: { shop: ShopId }) {
-  const place = SHOP[shop], Icon = PLACE_ICON[shop], items = itemsIn(shop), slots = [...new Set(items.map((i) => i.slot))], [asking, setAsking] = useState<Item | null>(null);
+  const place = SHOP[shop], Icon = PLACE_ICON[shop], items = itemsIn(shop), slots = [...new Set(items.map((i) => i.slot))], [asking, setAsking] = useState<Item | null>(null), [drawn, setDrawn] = useState(0), count = items.length;
+  // The words come at once; the pictures follow one a frame or so, top shelf first, so the walk to the door never stutters.
+  useEffect(() => { if (drawn >= count) return; const t = setTimeout(() => setDrawn(drawn + 1), 24); return () => clearTimeout(t); }, [drawn, count]);
   // After a purchase the button that opened the dialog is gone, so land on the new one.
   const close = () => {
     const id = asking?.id;
@@ -76,7 +78,7 @@ export default function ShopPanel({ shop }: { shop: ShopId }) {
       {slots.map((slot) => (
         <section key={slot} className="shelf">
           <h3 className={slots.length > 1 ? "shelf-name" : "sr"}>{SHELF[slot]}</h3>
-          <ul className="items">{items.filter((i) => i.slot === slot).map((i) => <Card key={i.id} item={i} onBurn={() => setAsking(i)} />)}</ul>
+          <ul className="items">{items.filter((i) => i.slot === slot).map((i) => <Card key={i.id} item={i} drawn={items.indexOf(i) < drawn} onBurn={() => setAsking(i)} />)}</ul>
         </section>
       ))}
       {asking && <ConfirmBurn item={asking} onClose={close} />}

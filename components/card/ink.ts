@@ -21,7 +21,7 @@ export function dye(hex: string, kind: Dye): string {
   const [r, g, b] = rgb(hex).map((n) => n / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), c = hi - lo, l = (hi + lo) / 2;
   const h = c === 0 ? 0 : (hi === r ? ((g - b) / c + 6) % 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4) / 6, s = c === 0 ? 0 : c / (1 - Math.abs(2 * l - 1));
   const [S, L] = kind === "wool" ? [0.08 + 0.21 * s, 0.11 + 0.28 * l]
-    : kind === "hair" ? [Math.min(0.36, s * 0.42), 0.05 + 0.5 * l]
+    : kind === "hair" ? l > 0.85 ? [0.05, 0.56] : [Math.min(0.36, s * 0.42), 0.05 + 0.5 * l]
     : kind === "skin" ? (h > 0.2 && h < 0.6 ? [s * 0.24, l * 0.62] : [0.28 + 0.1 * s, l * 0.78])
     : [0.12 + 0.22 * s, l > 0.85 ? l * 0.72 : 0.06 + 0.44 * l];
   const q = S * Math.min(L, 1 - L);

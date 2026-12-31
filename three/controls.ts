@@ -63,6 +63,8 @@ export function makeRig(canvas: HTMLCanvasElement, o: Options): Rig {
         p.aim.x = MathUtils.lerp(sx, board.x, 0.5 * tall); p.aim.z = MathUtils.lerp(sz, board.z, 0.5 * tall);
         const line = (W < H ? Math.min(0.24, 142 / H) + 0.19 : Math.min(0.2, 108 / H)), up = Math.atan2(board.y - p.eye.y, Math.hypot(board.x - p.eye.x, board.z - p.eye.z)), off = Math.atan((1 - 2 * line) * Math.tan(MathUtils.degToRad(camera.fov / 2)));
         const y = p.eye.y + Math.tan(up - off) * Math.hypot(p.aim.x - p.eye.x, p.aim.z - p.eye.z); p.aim.y = Math.max(y, MathUtils.lerp(p.aim.y, y, tall));
+        // A tall sign must never push my wizard down behind the sheet: keep their belt above its edge.
+        if (W < H) { const flat = Math.hypot(p.aim.x - p.eye.x, p.aim.z - p.eye.z), belt = Math.atan2(0.62 - p.eye.y, Math.hypot(sx - p.eye.x, sz - p.eye.z)); p.aim.y = Math.min(p.aim.y, p.eye.y + Math.tan(belt + Math.atan(0.24 * Math.tan(MathUtils.degToRad(camera.fov / 2)))) * flat); }
       }
     } else {
       const c = streetAt(rig.s), far = 3.7 + tall * 1.9;

@@ -77,8 +77,8 @@ export function buildRobe(k: Kit, b: Body, look: Look, o: Outfit, hands: boolean
     const capeC: PaintFn = (c, _p, u, v) => c.copy(main).lerp(high, 0.45).multiplyScalar(0.9 + 24 * hang(u * Math.PI * 2, v) - 0.16 * v);
     mantle(cape, 0.012, capeC); lip(cape, 0.012, mix(main, "#15110e", 0.35));
     // pale braid sewn along the edge of the cape and round the hem
-    const braid = (h: (a: number) => number, lift: number, r: number, out2: number) => matte.add(grid(s(88, 40), 5, (u, v, out) => { const a = u * Math.PI * 2, t = v * Math.PI * 2; robeAt(b, a, h(a) + (Math.cos(t) * r * 1.5) / tall, lift + Math.sin(t) * r + out2 * (reach(a, h(a)) + hang(a, 1)), out); }, true), (c, _p, u) => c.copy(col.trim).lerp(new Color(STUFF.linen), 0.45).multiplyScalar(0.72 + 0.4 * Math.abs(Math.sin(u * 240))), out2 ? yoke : bind, WOOL);
-    braid((a) => cape(a) - 0.012, 0.0235, 0.0045, 1); braid(() => 0.914, 0.006, 0.004, 0);
+    const braid = (h: (a: number) => number, lift: number, r: number, out2: number) => matte.add(grid(s(66, 32), 5, (u, v, out) => { const a = u * Math.PI * 2, t = v * Math.PI * 2; robeAt(b, a, h(a) + (Math.cos(t) * r * 1.5) / tall, lift + Math.sin(t) * r + out2 * (reach(a, h(a)) + hang(a, 1)), out); }, true), (c) => c.copy(col.trim).lerp(new Color(STUFF.linen), 0.1).multiplyScalar(0.55), out2 ? yoke : bind, WOOL);
+    braid((a) => cape(a) - 0.012, 0.0285, 0.0052, 1); braid(() => 0.914, 0.006, 0.004, 0);
     collar((c, _p, _u, v) => c.copy(main).lerp(col.trim, 0.35 * smooth(0.5, 0.6, v)).multiplyScalar(0.75 + 0.3 * smooth(0.35, 0.6, v)), 0.052, 0.036, { mat: "cloth", fx: (o2, _p, u, v) => { o2.x = u * 0.7; o2.y = (v - 0.9) * 0.08; } });
     const f = robeFrame(b, 0.1, 0.075, 0.018);
     matte.add(blob(0.0125, 0.0125, 0.006, s(12, 8), 6), STUFF.brass, bind, { at: f, ...BRASS });

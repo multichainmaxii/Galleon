@@ -40,7 +40,8 @@ export function label(name: string, demo: boolean) {
   if (g) {
     const font = (px: number, w = 600) => `${w} ${px}px "Cormorant SC", "Palatino Linotype", Palatino, Georgia, serif`;
     g.font = font(36); g.textBaseline = "middle";
-    let text = name; while (g.measureText(text).width > (demo ? 250 : 330) && text.length > 4) text = `${text.slice(0, -2).trimEnd()}…`;
+    const room = demo ? 250 : 330; let text = name; const full = g.measureText(text).width; if (full > room) g.font = font(Math.max(25, Math.floor((36 * room) / full)), 700); // long names are set smaller before they are cut
+    while (g.measureText(text).width > room && text.length > 4) text = `${text.slice(0, -2).trimEnd()}…`;
     const tw = g.measureText(text).width, w = tw + 40 + (demo ? 82 : 0), x = (384 - w) / 2;
     // a slip of dark oak with a gilt line and two pins
     g.fillStyle = "#1d1510"; g.beginPath(); g.moveTo(x + 6, 12); g.lineTo(x + w - 6, 12); g.lineTo(x + w, 18); g.lineTo(x + w, 62); g.lineTo(x + w - 6, 68); g.lineTo(x + 6, 68); g.lineTo(x, 62); g.lineTo(x, 18); g.closePath(); g.fill();

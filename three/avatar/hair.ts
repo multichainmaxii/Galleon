@@ -37,8 +37,8 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   // Fewer clumps on small machines, so each covers more.
   const cover = clamp(Math.pow(96 / s(100), 0.42), 1, 1.4); let seed = 0;
   const clump = (pts: P3[], o: ClumpOptions = {}) => {
-    const tone = wild(++seed) * 0.16, r = (o.r ?? 0.024) * U * cover * (1 + 0.14 * wild(seed + 0.5)), taper = o.taper ?? 0.86, root = o.root ?? 0.45;
-    add(lock(pts, (t) => r * (0.22 + 0.78 * smooth(0, 0.24, t)) * (0.7 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.05))) * (1 - taper * Math.pow(t, 2.2)), { sides: s(o.sides ?? 8, 7), steps: o.rings ?? s(o.steps ?? 10, 6), crisp: o.rings !== undefined, flat: o.flat ?? 0.5, face: o.face ?? [0, 0.2, 1], groove: [3, 0.14] }),
+    const tone = wild(++seed) * 0.16, r = (o.r ?? 0.024) * 0.8 * U * cover * (1 + 0.14 * wild(seed + 0.5)), taper = o.taper ?? 0.86, root = o.root ?? 0.45;
+    add(lock(pts, (t) => r * (0.22 + 0.78 * smooth(0, 0.24, t)) * (0.7 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.05))) * (1 - taper * Math.pow(t, 2.2)), { sides: s(o.sides ?? 8, 7), steps: o.rings ?? s(o.steps ?? 10, 6), crisp: o.rings !== undefined, flat: o.flat ?? 0.5, face: o.face ?? [0, 0.2, 1], groove: [3, 0.2] }),
       (c, _p, _u, v) => c.copy(deep).lerp(base, clamp(1 - root + smooth(0, 0.45, v) * root + tone)).lerp(light, clamp(0.5 * smooth(0.4, 1, v) + tone)), 10);
   };
   /** Point on the skull: angle round from the front, height -1..1, lift outward in metres. */
@@ -61,12 +61,12 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   if (style === "bob") {
     cap(0.5, 0.05, -0.55);
     // Falls from a side parting, and turns under at the jaw.
-    for (let row = 0; row < 2; row++) { const n = s(34 - row * 6, 15);
+    for (let row = 0; row < 2; row++) { const n = s(48 - row * 8, 18);
       for (let i = 0; i < n; i++) {
         const w = wild(i + row * 40), a = lerp(0.95, Math.PI * 2 - 0.95, (i + 0.5 * row + 0.3 * w) / (n - 0.5)), end = -0.86 + 0.1 * w - 0.05 * row, sx = Math.sin(a), cz = Math.cos(a), P = Math.max(H.w, H.d) + 0.024 * U, top: P3 = [0.045 * U + sx * 0.035 * U, H.h * (1.03 + 0.03 * row), cz * 0.05 * U];
-        clump([top, at(a, 0.72, 0.026 + 0.01 * row), at(a, 0.15, 0.03 + 0.012 * row), [sx * P * 0.99, -H.h * 0.45, cz * P * 1.0], [sx * P * 0.95, H.h * (end + 0.12), cz * P * 0.96], [sx * P * 0.8, H.h * end, cz * P * 0.82]], { r: 0.024 - row * 0.003 + 0.004 * w, taper: 0.72, flat: 0.62, face: looks(a), steps: 12 });
+        clump([top, at(a, 0.93, 0.03 + 0.01 * row), at(a, 0.7, 0.03 + 0.01 * row), at(a, 0.15, 0.03 + 0.012 * row), [sx * P * 0.99, -H.h * 0.45, cz * P * 1.0], [sx * P * 0.95, H.h * (end + 0.12), cz * P * 0.96], [sx * P * 0.8, H.h * end, cz * P * 0.82]], { r: 0.024 - row * 0.003 + 0.004 * w, taper: 0.72, flat: 0.62, face: looks(a), steps: 12 });
       } }
-    for (let i = 0; i < 9; i++) { const t = i / 8, a0 = lerp(-0.1, 0.35, t), a1 = lerp(-1.02, 0.95, t); clump([[0.045 * U, H.h * 1.03, 0.05 * U], at(lerp(a0, a1, 0.45), 0.84, 0.026), at(a1 * 0.95, 0.56, 0.026), at(a1 * 1.06, 0.33 - 0.06 * Math.abs(t - 0.4) * 2 + 0.03 * wild(i), 0.014)], { r: 0.021, face: looks(a1) }); }
+    for (let i = 0; i < 15; i++) { const t = i / 14, a0 = lerp(-0.1, 0.35, t), a1 = lerp(-1.02, 0.95, t); clump([[0.045 * U, H.h * 1.03, 0.05 * U], at(lerp(a0, a1, 0.45), 0.84, 0.026), at(a1 * 0.95, 0.56, 0.026), at(a1 * 1.06, 0.33 - 0.06 * Math.abs(t - 0.4) * 2 + 0.03 * wild(i), 0.014)], { r: 0.021, face: looks(a1) }); }
     return;
   }
   if (style === "curls") {
@@ -87,7 +87,7 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   if (style === "spikes") {
     cap(0.5, 0.04, -0.6, 0.016);
     // Slept on, then rained on: short tufts, all blown the same way and none agreeing.
-    const n = s(92, 44);
+    const n = s(132, 60);
     for (let i = 0; i < n; i++) {
       const y = 1 - ((i + 0.5) / n) * 1.55, a = i * 2.399963 + 1.1, front = Math.cos(a);
       if ((front > 0.25 && y < 0.5) || (front > -0.1 && y < 0.0)) continue;
@@ -98,7 +98,7 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   }
   if (style === "bun") {
     cap(0.5, 0.04, -0.7, 0.014);
-    const c: P3 = [0.012, H.h * 0.98, -H.d * 0.55], n = s(26, 15);
+    const c: P3 = [0.012, H.h * 0.98, -H.d * 0.55], n = s(40, 20);
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + 0.1, front = Math.cos(a), y = front > 0 ? lerp(0.08, 0.5, smooth(0.1, 0.8, front)) : lerp(0.08, -0.62, smooth(0, 0.8, -front)); clump([at(a, y, 0.002), at(a * 1.0, lerp(y, 0.8, 0.45), 0.014), at(a, 0.86, 0.02), [c[0] + Math.sin(a) * 0.035 * U, c[1] - 0.02, c[2] + Math.cos(a) * 0.03 * U + 0.015]], { r: 0.026, taper: 0.55, flat: 0.4, face: looks(a), root: 0.3 }); }
     if (!hatted) {
       // Three ropes wound round each other, pinned with a turned stick.
@@ -112,10 +112,10 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   if (style === "long") {
     cap(0.52, 0.05, -0.75, 0.014);
     // Centre parting; two layers of slow waves down the back, and a fall either side of the face.
-    for (let row = 0; row < 2; row++) { const n = s(27 - row * 5, 15);
+    for (let row = 0; row < 2; row++) { const n = s(38 - row * 6, 18);
       for (let i = 0; i < n; i++) {
         const a = lerp(1.05, Math.PI * 2 - 1.05, (i + 0.5 * row) / (n - 0.5)), w = wild(i + row * 31), sx = Math.sin(a), cz = Math.cos(a), len = (0.3 + 0.035 * w - row * 0.05) * U, wave = 0.013 * U, P = Math.max(H.w, H.d) + (0.018 + 0.012 * row) * U, pt = (t: number, r: number): P3 => clear([sx * P * r + Math.sin(t * 9 + i * 1.3) * wave * cz, -H.h * 0.35 - len * t, cz * P * r - Math.sin(t * 9 + i * 1.3) * wave * sx], 0.012 + 0.012 * row);
-        clump([[0.01 + sx * 0.02, H.h * (1.03 + 0.025 * row), cz * 0.075 * U], at(a, 0.76, 0.018 + 0.01 * row), at(a, 0.22, 0.026 + 0.012 * row), pt(0, 1), pt(0.33, 0.98), pt(0.66, 0.95), pt(1, 0.9)], { r: 0.032 - row * 0.004, taper: 0.8, flat: 0.56, face: looks(a), steps: 17 });
+        clump([[0.01 + sx * 0.02, H.h * (1.03 + 0.025 * row), cz * 0.075 * U], at(a, 0.93, 0.024 + 0.01 * row), at(a, 0.72, 0.026 + 0.01 * row), at(a, 0.22, 0.026 + 0.012 * row), pt(0, 1), pt(0.33, 0.98), pt(0.66, 0.95), pt(1, 0.9)], { r: 0.032 - row * 0.004, taper: 0.8, flat: 0.56, face: looks(a), steps: 17 });
       } }
     for (const e of [1, -1]) for (let i = 0; i < 5; i++) {
       const w = wild(i + e * 7), a = e * (0.72 + i * 0.11), x = (q: number) => e * (H.w * q + (0.012 + i * 0.004) * U), z = H.d * (0.62 - i * 0.12);
@@ -125,7 +125,7 @@ export function buildHair(k: Kit, b: Body, look: Look, hatted: boolean): void {
   }
   // swoop: brushed up off one temple, over, and down the other side.
   cap(0.5, 0.04, -0.6, 0.016);
-  const rows = s(9, 7), per = s(6, 4);
+  const rows = s(12, 8), per = s(7, 5);
   for (let i = 0; i < rows; i++) for (let j = 0; j < per; j++) {
     const q = i / (rows - 1), r = j / Math.max(1, per - 1), w = wild(i * 7 + j), z = H.d * lerp(0.82, -0.75, q), high = 1.1 + 0.2 * (1 - q) - 0.05 * j + 0.03 * w, x0 = lerp(-0.72, 0.1, r), fore = (1 - q) * 0.035 * U;
     const yRoot = Math.max(q < 0.25 ? 0.5 : 0.3, Math.sqrt(Math.max(0, 1 - x0 * x0 - (z / H.d) ** 2 * 0.8)) * 0.96);

@@ -97,7 +97,7 @@ export function Row({ hero }: { hero: ReactNode }) {
     document.querySelector<HTMLElement>(view === "plain" ? "[data-plain] button" : ".street canvas")?.focus({ preventScroll: true });
   }, [entered, open, view, ready]);
   // Fetch the rooms early, so doors open at once.
-  useEffect(() => { if (entered) for (const load of [() => import("./ShopPanel"), () => import("./Builder")]) void load().catch(() => {}); }, [entered]);
+  useEffect(() => { if (entered) for (const load of [() => import("./ShopPanel"), () => import("./Builder"), () => import("./OwlPanel"), () => import("./NewsPanel"), () => import("./VaultPanel")]) void load().catch(() => {}); }, [entered]);
   return (
     <div className="row" data-entered={entered} data-ready={ready && view === "street"} data-open={open} data-view={view}>
       <div className="street" inert={!entered}>

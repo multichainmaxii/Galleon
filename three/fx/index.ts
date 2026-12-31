@@ -92,7 +92,7 @@ export function makeFx(q: Quality): Fx {
       }
       for (let i = 0; i < soot; i++) put(at, SOOT, size, "#2a302e", 1);
       for (let i = 0; i < puffs; i++) put(at, PUFF, size, "#2f9a5c", 1, (i + rand()) / puffs);
-      put(at, FLASH, size, "#35e07a", 0.8, 0); put(at, FLASH, size, "#4df093", 0.9, 1);
+      put(at, FLASH, size, "#35e07a", 0.8, 0); put(at, FLASH, size, "#4df093", 0.4, 1);
       for (let i = 0; i < sparks; i++) put(at, SPARK, size, i % 4 ? GREENS[i & 3] : "#ffb04a", 2);
       for (let i = 0; i < blast; i++) put(at, BLAST, size, i % 3 ? GREENS[i & 3] : "#ffa53c", 3);
       for (let i = 0; i < rise; i++) put(at, RISE, size, i % 5 ? GREENS[i & 3] : "#ffb866", 2);
@@ -106,8 +106,8 @@ export function makeFx(q: Quality): Fx {
     },
     update(_dt, t) {
       now = t; uTime.value = t; const on = t < burnUntil; C.mesh.visible = L.mesh.visible = Y.mesh.visible = on; Q.mesh.visible = t < quadsUntil;
-      const a = t - born, pop = smooth(POP - 0.07, POP, a) * Math.exp(-Math.max(0, a - POP) * 4), glow = on ? smooth(0.05, 0.7, a) * (1 - smooth(1.9, 3.1, a)) * (0.86 + 0.09 * Math.sin(a * 23) + 0.07 * Math.sin(a * 37 + 1)) + pop * 1.5 : 0;
-      uFire.value = glow * force; burnLight.value = glow * force * 0.03; lamp.power = glow * force * 8;
+      const a = t - born, pop = smooth(POP - 0.07, POP, a) * Math.exp(-Math.max(0, a - POP) * 4), glow = on ? smooth(0.05, 0.7, a) * (1 - smooth(1.9, 3.1, a)) * (0.86 + 0.09 * Math.sin(a * 23) + 0.07 * Math.sin(a * 37 + 1)) + pop * 0.8 : 0;
+      uFire.value = glow * force; burnLight.value = glow * force * 0.018; lamp.power = glow * force * 6;
       if (!on && lamp.x !== REST) { lamp.x = lamp.z = REST; burnAt.y = -99; }
     },
     dispose() {

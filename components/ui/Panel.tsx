@@ -34,7 +34,7 @@ export function Panel({ title, tag, icon, className = "", children, foot, onClos
       <button type="button" className="panel-grip" aria-expanded={tall} aria-label={tall ? "Make this panel shorter" : "Make this panel taller"} onClick={() => setTall(!tall)}><span /></button>
       <header className="panel-head">
         <span className="panel-badge">{icon}</span>
-        <div><h2 id={id}>{title.length < 20 ? <Sign text={title} size={21} /> : title}</h2><p>{tag}</p></div>
+        <div><h2 id={id}>{title.length < 21 ? <Sign text={title} size={title.length > 18 ? 18.5 : 21} /> : title}</h2><p>{tag}</p></div>
         <button type="button" className="btn btn-icon btn-cream" onClick={onClose} aria-label={`Close ${title}`}><CloseIcon /></button>
       </header>
       <div className="panel-body">{children}</div>

@@ -37,11 +37,11 @@ export function HousePosts() {
   );
 }
 
-/** The view from the gate, printed in the paper's own ink. */
+/** The view from the gate, printed in the paper's own ink. The same file as the title screen, so it is already here. */
 const Engraving = () => (
   <figure className="gazette-art">
-    {/* eslint-disable-next-line @next/next/no-img-element -- drawn in code by our own route */}
-    <span><img src="/lane/wide.svg" alt="" loading="lazy" width={1600} height={1000} /></span>
+    {/* eslint-disable @next/next/no-img-element -- drawn in code by our own route */}
+    <span><picture><source media="(max-aspect-ratio: 4/5)" srcSet="/lane/tall.svg" /><img src="/lane/wide.svg" alt="" loading="lazy" width={1600} height={1000} /></picture></span>
     <figcaption>The Row at lamp-up, looking towards the bank.</figcaption>
   </figure>
 );

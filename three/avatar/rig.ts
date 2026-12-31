@@ -30,7 +30,7 @@ const DRAWN: Record<(typeof FACES)[number], Face> = {
   spectacled: { eye: 0.052, gap: 0.43, y: 0.05, iris: 0.6, pupil: 0.42, lid: -0.48, lower: 0.36, roll: 0.04, gaze: [0, -0.02, 0], brow: { y: 0.42, tilt: [0.12, -0.04], lift: [0.006, 0], thick: 0.0085, long: 0.043 }, nose: [0.05, 0.95, 0.05], color: "#7a5636" },
 };
 /** Eyes sit half way down a real head, lower than anyone draws them. */
-export const FACE = Object.fromEntries(FACES.map((n) => { const f = DRAWN[n]; return [n, { ...f, eye: f.eye * 1.07, iris: f.iris * 1.24, nose: [f.nose[0] * 0.68, f.nose[1] * 1.04, f.nose[2]], y: f.y - 0.05, brow: { ...f.brow, y: f.brow.y - 0.075, thick: f.brow.thick * 1.25 } }]; })) as Record<(typeof FACES)[number], Face>;
+export const FACE = Object.fromEntries(FACES.map((n) => { const f = DRAWN[n]; return [n, { ...f, eye: f.eye * 1.3, iris: f.iris * 1.2, nose: [f.nose[0] * 0.98, f.nose[1] * 1.12, f.nose[2]], y: f.y - 0.05, brow: { ...f.brow, y: f.brow.y - 0.02, thick: f.brow.thick * 1.45, long: f.brow.long * 1.1 } }]; })) as Record<(typeof FACES)[number], Face>;
 
 export const NAMES = [
   "hips", "chest", "skF", "skB", "skL", "skR", "head", "eyeL", "eyeR", "irisL", "irisR", "lidL", "lidR", "browL", "browR", "mouth", "hair",

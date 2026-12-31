@@ -230,7 +230,7 @@ if (p.x > .9 && p.z > -1.2 && p.z < -.5 && p.y < .95) ao *= .62;`;
   root.add(...built.meshes, lit, bodies, heads, lids, post2, front, blade, air.mesh);
   const turned = perches.map(() => 0), own = [...built.own, lit.material, feather, air.mesh.material, ...[front.children[0], blade.children[0], post2].map((m) => (m as Mesh).material as { dispose(): void })];
   return {
-    object: root, focus: { y: 4.6, distance: 15, sign: { x: TX, y: 4.75, z: TZ + UR, back: 1.3, turn: 0.42 } },
+    object: root, focus: { y: 4.6, distance: 15, sign: { x: TX, y: 4.75, z: TZ + UR, back: 1.5, turn: 0.42 } },
     hover: (on) => welcome.hover(on),
     update(dt, t) {
       const lamp = welcome.step(dt, t); lit.material.uniforms.uPower.value = lamp; lit.material.uniforms.uT.value = t; air.update(t, lamp);

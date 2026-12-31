@@ -10,9 +10,9 @@ export function dye(paint: ColorRepresentation, kind: Dye): Color {
   c.getHSL(hsl, SRGBColorSpace);
   const { h, s, l } = hsl;
   const [S, L] = kind === "wool" ? [0.07 + 0.18 * s, 0.1 + 0.26 * l]
-    : kind === "hair" ? l > 0.85 ? [0.05, 0.56] : [h < 0.14 ? 0.14 + 0.3 * s : 0.07 + 0.2 * s, 0.02 + 0.56 * l]
+    : kind === "hair" ? l > 0.85 ? [0.05, 0.56] : [h < 0.2 ? 0.14 + 0.26 * s : 0.07 + 0.2 * s, 0.02 + 0.5 * l]
     : kind === "skin" ? (h > 0.2 && h < 0.6 ? [s * 0.27, l * 0.72] : [0.3 + 0.1 * s, 0.07 + 0.75 * l])
-    : kind === "eye" ? [0.12 + s * 0.4, l * 0.8]
+    : kind === "eye" ? [0.2 + s * 0.62, l * 0.84]
     : [0.12 + 0.24 * s, l > 0.85 ? l * 0.72 : 0.05 + 0.44 * l];
   // Violet and magenta were never this strong before chemistry.
   const rare = kind !== "eye" && h > 0.66 && h < 0.92 ? 0.62 : 1;
