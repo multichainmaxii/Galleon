@@ -107,7 +107,7 @@ export function makeLamps(q: Quality, more: Glow[] = []): Actor & { /** Sets out
     if (Math.abs(at) < 2.6) at = at < 0 ? -2.8 : 2.8;
     const kind = k % 3 === 1 ? 1 : 0, p = beside(at, side * (kind ? 4.95 : 4.2)), m = streetAt(at), mat = M(p.x, 0, p.z, (r() - 0.5) * 0.025, Math.atan2(m.x - p.x, m.z - p.z) + (r() - 0.5) * 0.12, (r() - 0.5) * 0.045, 0.97 + r() * 0.08);
     kinds[kind].push({ at, m: mat }); const heart = mat.clone().multiply(kind ? M(0, 2.94, 0.86) : M(0, 3.4, 0)); hearts.push(heart); v.setFromMatrixPosition(heart);
-    flames.push({ x: v.x, y: v.y + 0.02, z: v.z, size: 0.088 }); lamps.push({ x: v.x, y: v.y, z: v.z, color: "#ffa65c", power: 14 });
+    flames.push({ x: v.x, y: v.y + 0.02, z: v.z, size: 0.088 }); lamps.push({ x: v.x, y: v.y, z: v.z, color: "#ffb066", power: 14 });
     glows.push({ x: v.x, y: v.y, z: v.z, size: 0.55, color: "#8a4715", flicker: 0.7 }); pools.push({ x: v.x, y: 0.14, z: v.z, size: 2.6, color: "#3a1c08", flicker: 0.5 });
   }
   const iron = toy("#ffffff", { vertex: true }), posts: InstancedMesh[][] = [];

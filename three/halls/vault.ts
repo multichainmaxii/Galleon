@@ -6,6 +6,7 @@ import { lettering } from "../shops/kit";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type InstancedMesh } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Building, Quality } from "../contracts";
+import { getState } from "@/lib/store";
 import { makeCorvina } from "./corvina";
 import {
   smooth, signBoard, signLamps, at, Bag, ball, block, C, chain, chance, clamp, cog, disposeTree, douse, fabric, instances, lantern, lathe, lightAt, NOISE, opening, Panes, patch, Poser, Puffs, quoins, raise, ring, rivets, RIVET, rod, segsFor, shape, slab, slates, solid, Spring, stray, sweep, voussoirs, Welcome, Works,
@@ -174,7 +175,7 @@ export function makeVault(q: Quality): VaultBuilding {
   // ---- bells, bronze gone green at the shoulder
   const bellBag = new Bag(); bellBag.add(lathe([[0, 0.02], [0.4, -0.72], [0.44, -0.78], [0.42, -0.82], [0.36, -0.76], [0.3, -0.55], [0.25, -0.25], [0.2, -0.08], [0.1, 0], [0, 0.02]].map(([a, b]): [number, number] => [a, b]), n(28, 14)), oldBronze, null, "brass", 1.3); bellBag.add(lathe([[0.31, -0.5], [0.325, -0.5], [0.335, -0.56], [0.32, -0.56]], n(28, 14)), C.verdigris, null, "brass"); bellBag.add(ring(0.07, 0.022, 10, 5), oldBronze, at(0, 0.06, 0), "brass"); bellBag.add(ball(0.07, 0.09, 0.07, 8), C.iron, at(0, -0.8, 0), "iron"); bellBag.add(rod(0.014, 0.7, 5), C.iron, at(0, -0.4, 0), "iron");
 
-  // ---- treasure: iron-bound strongboxes, chained; coin heaps; coins loose on the steps
+  // ---- the working floor: two strongboxes, one chained; what came out of the fire, and the tools that tend it
   const chest = (m: Matrix4, w: number, h: number, d: number, openBy = 0) => W.in(m, () => {
     const wood = "#3c2b1f", lid = h * 0.32; u.add(block(w, h, d, 0.015), wood, at(0, h / 2, 0), "timber"); if (openBy) u.add(block(w - 0.1, 0.02, d - 0.1, 0), "#0d0a08", at(0, h + 0.002, 0));
     W.in(at(0, h, -d / 2, -openBy), () => { u.add(slab([[0, 0], [d, 0], [d, lid * 0.55], [d * 0.8, lid * 0.95], [d * 0.2, lid * 0.95], [0, lid * 0.55]], w, 0.012), wood, at(-w / 2, 0, 0, 0, -Math.PI / 2, 0).multiply(at(0, 0, 0)), "timber", 1.1); for (const x of [-0.36, 0, 0.36]) u.add(slab([[-0.015, 0], [d + 0.015, 0], [d + 0.015, lid * 0.56], [d * 0.8, lid + 0.005], [d * 0.2, lid + 0.005], [-0.015, lid * 0.56]], 0.08, 0.006), "#2d3033", at(x * w - 0.04, 0, 0, 0, -Math.PI / 2, 0), "iron"); });
@@ -183,15 +184,37 @@ export function makeVault(q: Quality): VaultBuilding {
     u.add(block(0.18, 0.22, 0.05, 0.012), C.brass, at(0, h * 0.86, d / 2 + 0.035), "brass"); u.add(block(0.025, 0.07, 0.054, 0), "#050505", at(0, h * 0.84, d / 2 + 0.036)); if (!openBy) u.add(ring(0.055, 0.014, 12, 5, Math.PI), "#6d6a62", at(0, h * 0.97, d / 2 + 0.04), "iron");
   });
   const y = (z: number) => clamp(Math.floor((0.12 - z) / TREAD) + 1, 0, STEPS) * RISE;
-  chest(at(-3.35, LAND, -4.0, 0, 0.12), 1.15, 0.62, 0.72); chest(at(-3.3, LAND + 0.83, -4.02, 0, -0.1), 0.9, 0.5, 0.58); chest(at(3.3, LAND, -3.95, 0, -0.22), 1.2, 0.6, 0.72, 1.15); chest(at(-3.25, y(-1.6), -1.62, 0, 0.32), 0.85, 0.48, 0.52); chest(at(3.45, y(-0.75), -0.72, 0, -0.35), 0.7, 0.42, 0.46);
-  chain(u, [[-3.98, LAND + 0.1, -3.6], [-3.75, LAND + 0.95, -3.62], [-3.2, LAND + 0.85, -3.6], [-2.85, LAND + 0.3, -3.55], [-2.62, LAND + 0.05, -3.4]], many ? 0.042 : 0.06); chain(u, [[-3.66, LAND + 1.45, -3.7], [-3.3, LAND + 1.12, -3.68], [-2.9, LAND + 1.42, -3.72]], many ? 0.036 : 0.052);
+  chest(at(-3.35, LAND, -4.0, 0, 0.12), 1.15, 0.62, 0.72); chest(at(3.3, LAND, -3.95, 0, -0.22), 1.2, 0.6, 0.72);
+  chain(u, [[-3.98, LAND + 0.1, -3.6], [-3.75, LAND + 0.72, -3.62], [-3.2, LAND + 0.66, -3.6], [-2.85, LAND + 0.3, -3.55], [-2.62, LAND + 0.05, -3.4]], many ? 0.042 : 0.06);
+  /** An iron ingot mould, long side along x: some still hold their bar. */
+  const mould = (m: Matrix4, bar: string | null) => u.in(m, () => {
+    const L = 0.62, D = 0.25, H = 0.13; u.add(block(L, 0.035, D, 0.008), "#34373a", at(0, 0.02, 0), "iron");
+    for (const e of [-1, 1]) { u.add(slab([[-L / 2, 0], [L / 2, 0], [L / 2 + 0.02, H], [-L / 2 - 0.02, H]], 0.03, 0.005), "#3d4043", at(0, 0.01, e * (D / 2 - 0.02) + 0.015, e * 0.14), "iron", 1.1); u.add(block(0.03, H, D, 0.005), "#3d4043", at(e * (L / 2 - 0.01), H / 2 + 0.01, 0, 0, 0, e * -0.1), "iron", 1.1); u.add(ring(0.045, 0.011, 10, 5), C.iron, at(e * (L / 2 + 0.045), 0.1, 0, 0.3, Math.PI / 2, 0), "iron"); }
+    if (bar) u.add(slab([[-0.27, 0], [0.27, 0], [0.24, 0.085], [-0.24, 0.085]], 0.17, 0.012), bar, at(0, 0.04, 0.085), bar === C.iron ? "iron" : "brass", 1.2);
+  });
+  const INGOT = "#8d6a35";
+  for (const [x, z, turn, bar, up] of [[2.45, -3.75, 0.1, INGOT, 0], [2.52, -3.42, -0.06, null, 0], [2.5, -3.7, 0.3, INGOT, 1], [-2.3, -3.85, -0.12, INGOT, 0], [-2.2, -3.5, 0.2, null, 0], [-3.3, -1.68, 0.14, INGOT, 0], [-3.42, -1.7, -0.2, null, 1], [3.35, -1.7, -0.3, INGOT, 0]] as const) mould(at(x, (z < -3 ? LAND : y(z)) + up * 0.145, z, 0, turn), bar);
+  // Bars cooling in a cross-laid stack.
+  for (let i = 0; i < 9; i++) { const lay = Math.floor(i / 3), k = (i % 3) - 1; u.in(at(3.2, y(-2.55) + lay * 0.088, -2.55, 0, lay % 2 ? Math.PI / 2 + 0.05 : 0.02 * k), () => u.add(slab([[-0.25, 0], [0.25, 0], [0.22, 0.082], [-0.22, 0.082]], 0.13, 0.012), i === 7 ? "#6f5330" : INGOT, at(0, 0, k * 0.17 + 0.065), "brass", 1.2)); }
+  // Ash rakes and a long iron hook, leaned on the wall by the mouth.
+  for (const [x, lean, head] of [[3.72, -0.1, 0], [3.98, -0.02, 1], [-3.95, 0.07, 0]] as const) u.in(at(x, LAND + (x > 0 ? 0 : 0.02), WZ + 0.95, -0.17, 0, lean), () => {
+    u.add(rod(0.021, 2.5, 7), "#4c3826", at(0, 1.25, 0), "timber"); u.add(rod(0.026, 0.5, 7), "#34373a", at(0, 2.45, 0), "iron");
+    if (head) u.add(sweep([[0, 2.66, 0], [0, 2.86, 0], [0.09, 2.94, 0], [0.15, 2.84, 0]], (v) => 0.02 - v * 0.012, 0.018, { seg: 9, rad: 6 }), "#34373a", null, "iron");
+    else { u.add(block(0.46, 0.05, 0.05, 0.01), "#34373a", at(0, 2.7, 0), "iron"); for (let k = 0; k < 7; k++) u.add(block(0.022, 0.13, 0.03, 0.006), "#34373a", at(-0.2 + k * 0.067, 2.78, 0), "iron"); }
+  });
+  // A rack of ledgers: every burn since the fire was lit, one line each.
+  u.in(at(-2.75, LAND, -3.25, 0, 0.5), () => {
+    for (const e of [-1, 1]) u.add(block(0.05, 1.25, 0.34, 0.01), "#3c2b1f", at(e * 0.42, 0.625, 0), "timber"); for (const h of [0.08, 0.45, 0.82, 1.2]) u.add(block(0.86, 0.035, 0.34, 0.008), "#3c2b1f", at(0, h, 0), "timber"); u.add(block(0.84, 1.2, 0.02, 0), "#1d150f", at(0, 0.62, -0.16), "timber");
+    for (let r = 0; r < 3; r++) { let x = -0.37; for (let k = 0; x < 0.3; k++) { const w = 0.05 + chance(k * 5 + r * 11) * 0.05, h = 0.25 + chance(k * 3 + r * 7) * 0.05, lean = k % 5 === 4 ? 0.14 : 0; u.add(block(w - 0.006, h, 0.24, 0.008), ["#4a2a20", "#2f3a36", "#54402a", "#2b2f3a"][(k + r) % 4], at(x + w / 2 + lean * 0.1, 0.1 + r * 0.37 + h / 2, 0.02 + stray(k + r) * 0.015, 0, 0, lean), "leather"); if (many) u.add(block(w - 0.004, 0.012, 0.243, 0.002), C.brass, at(x + w / 2 + lean * 0.1, 0.1 + r * 0.37 + h * 0.78, 0.02 + stray(k + r) * 0.015, 0, 0, lean), "brass"); x += w + lean * 0.3; } }
+    u.add(block(0.3, 0.05, 0.22, 0.01), "#4a2a20", at(-0.1, 1.245, 0, 0, 0.3), "leather"); u.add(block(0.26, 0.045, 0.2, 0.01), "#2f3a36", at(-0.08, 1.292, 0, 0, -0.1), "leather");
+  });
   const coins: Matrix4[] = [], heap = (x: number, y0: number, z: number, r: number, h: number, count: number) => {
     u.add(patch((a, v, o) => { const k = a * Math.PI * 2, R = v * r * (1 + 0.12 * Math.sin(k * 3 + x)); o.set(x + Math.sin(k) * R, y0 + h * Math.pow(1 - v, 1.25) - 0.02, z + Math.cos(k) * R * 0.75); }, 16, 5), "#6b4d22", null, "brass", 0.75);
     for (let i = 0; i < count; i++) { const v = Math.sqrt((i + 0.5) / count) * 1.12, a = i * 2.39996, R = v * r * (1 + 0.12 * Math.sin(a * 3 + x)), slope = v < 1 ? 0.5 * (h / r) * 1.25 : 0; coins.push(at(x + Math.sin(a) * R, y0 + (v < 1 ? h * Math.pow(1 - v, 1.25) : 0) + 0.012 + chance(i) * 0.02, z + Math.cos(a) * R * 0.75, Math.cos(a) * slope + stray(i * 3) * 0.42, i * 1.7, -Math.sin(a) * slope + stray(i * 7) * 0.42, 0.85 + chance(i * 5) * 0.35)); }
   };
-  const K = [0.35, 0.6, 1][q]; heap(2.75, LAND, -3.35, 0.78, 0.42, Math.round(170 * K)); heap(-2.35, LAND, -3.75, 0.7, 0.36, Math.round(130 * K)); heap(3.55, LAND + 0.55, -3.92, 0.46, 0.22, Math.round(80 * K)); heap(-3.45, y(-0.9), -0.95, 0.55, 0.26, Math.round(80 * K));
-  for (let i = 0; i < Math.round(120 * K); i++) { const s = i % 2 ? 1 : -1, z = -0.1 - chance(i * 3) * 2.9, x = s * (3.9 - Math.pow(chance(i * 7), 0.6) * 2.4); coins.push(at(x, y(z) + 0.012, z, stray(i) * 0.05, i, stray(i * 5) * 0.05, 0.95)); }
-  for (const [x, z, c] of [[2.0, -3.6, 9], [2.18, -3.42, 5], [-1.85, -3.45, 7], [-2.75, -1.35, 8], [-2.55, -1.3, 4]] as const) for (let i = 0; i < c; i++) coins.push(at(x + stray(i + x) * 0.012, y(z) + 0.012 + i * 0.0235, z + stray(i * 3 + z) * 0.012, 0, i * 1.3, 0));
+  const K = [0.35, 0.6, 1][q]; heap(1.75, LAND, -3.95, 0.5, 0.24, Math.round(90 * K));
+  for (let i = 0; i < Math.round(30 * K); i++) { const s = i % 2 ? 1 : -1, z = -0.1 - chance(i * 3) * 2.9, x = s * (3.9 - Math.pow(chance(i * 7), 0.6) * 2.4); coins.push(at(x, y(z) + 0.012, z, stray(i) * 0.05, i, stray(i * 5) * 0.05, 0.95)); }
+  for (const [x, z, c] of [[1.85, -3.4, 6], [-2.75, -1.35, 7]] as const) for (let i = 0; i < c; i++) coins.push(at(x + stray(i + x) * 0.012, y(z) + 0.012 + i * 0.0235, z + stray(i * 3 + z) * 0.012, 0, i * 1.3, 0));
   const coinBag = new Bag(); coinBag.add(q ? lathe([[0.095, 0], [0.095, 0.02], [0.088, 0.025], [0.077, 0.018], [0, 0.018]], many ? 14 : 9) : rod(0.095, 0.022, 7), "#a5762f", null, "brass"); if (many) coinBag.add(slab([[0, 0.05], [0.032, -0.012], [0.02, -0.045], [-0.02, -0.045], [-0.032, -0.012]], 0.006), "#8a6229", at(0, 0.022, 0, -Math.PI / 2), "brass");
 
   // ---- braziers on the piers: amber, so the green has something to be green against
@@ -203,7 +226,8 @@ export function makeVault(q: Quality): VaultBuilding {
   });
 
   // A lantern on a hooked iron staff, so the banker can read by it.
-  u.add(rod(0.02, 1.75, 7), C.iron, at(2.42, RISE * 4 + 0.87, -1.05), "iron"); u.add(rod(0.16, 0.05, 12), C.iron, at(2.42, RISE * 4 + 0.03, -1.05), "iron"); u.add(sweep([[2.42, RISE * 4 + 1.72, -1.05], [2.42, RISE * 4 + 1.98, -0.98], [2.4, RISE * 4 + 1.98, -0.76], [2.38, RISE * 4 + 1.84, -0.72]], 0.016, 0.016, { seg: 10, rad: 6 }), C.iron, null, "iron"); lantern(u, glass, 2.38, RISE * 4 + 1.85, -0.72, 0.44, "#ffb163", 1.8);
+  const HER: P3 = [2.35, RISE, -0.12], [lx, ly, lz] = [HER[0] + 0.62, RISE * 2, -0.55];
+  u.add(rod(0.02, 1.75, 7), C.iron, at(lx, ly + 0.87, lz), "iron"); u.add(rod(0.16, 0.05, 12), C.iron, at(lx, ly + 0.03, lz), "iron"); u.add(sweep([[lx, ly + 1.72, lz], [lx, ly + 1.98, lz + 0.07], [lx - 0.02, ly + 1.98, lz + 0.29], [lx - 0.04, ly + 1.84, lz + 0.33]], 0.016, 0.016, { seg: 10, rad: 6 }), C.iron, null, "iron"); lantern(u, glass, lx - 0.04, ly + 1.85, lz + 0.33, 0.44, "#ffb163", 1.8);
   // ---- name board: bronze letters on riveted iron, hung on the string course
   const board = new Bag(); board.add(block(6.3, 0.86, 0.12, 0.02), "#35261b", null, "rock"); for (const e of [-1, 1]) { board.add(block(6.46, 0.09, 0.2, 0.02), bronze, at(0, e * 0.43, 0.01), "brass"); board.add(block(0.09, 0.94, 0.2, 0.02), bronze, at(e * 3.18, 0, 0.01), "brass"); board.add(block(0.14, 0.9, 0.24, 0.02), "#303336", at(e * 2.75, 0.42, -0.06), "iron"); }
   rivets(board, [-3.05, 0.31, 0.06], [3.05, 0.31, 0.06], many ? 25 : 13, 0.026, "#55575a"); rivets(board, [-3.05, -0.31, 0.06], [3.05, -0.31, 0.06], many ? 25 : 13, 0.026, "#55575a");
@@ -233,11 +257,13 @@ if (p.z < ${(WZ + 0.3).toFixed(2)} && dr > 2.8 && dr < 4.6) ao *= mix(.55, 1., s
   for (let i = 0; i < sparks * 4; i++) puffs.push({ p: [Math.cos(i * 2.4) * (0.7 + chance(i) * 1.1), DOOR.y + Math.sin(i * 2.4) * 1.6, DOOR.z + 0.5], color: i % 3 ? FIRE : "#d6ffe4", size: 0.035 + chance(i) * 0.03, power: 9, rise: i % 2 ? 3 + chance(i * 3) * 4 : -2.2 - chance(i) * 1.6, rate: 0.7 + chance(i * 9) * 0.8, drift: [stray(i * 11) * 4.6, 0, 2.5 + chance(i * 13) * 5], flare: 1 });
   for (let i = 0; i < sparks; i++) { const b = BR[i % 2]; puffs.push({ p: [b[0] + stray(i) * 0.25, b[1] + 0.85, b[2] + stray(i * 5) * 0.25], color: "#ff8a3a", size: 0.024, power: 5, rise: 1.6 + chance(i) * 1.6, rate: 0.3 + chance(i * 3) * 0.3, drift: [stray(i * 9) * 0.6, 0, 0.3] }); }
   const air = new Puffs(puffs, 20);
-  const lights = [lightAt("vault", 0, 2.9, -2.2, FIRE, 14), lightAt("vault", 0, 1.9, -0.2, FIRE, 9), lightAt("vault", BR[0][0] + 0.45, 3.0, 0.6, "#ff9048", 15), lightAt("vault", BR[1][0] - 0.45, 3.0, 0.6, "#ff9048", 15), lightAt("vault", 0, 4.3, -5.1, FIRE, 6), lightAt("vault", 4.3, RISE * 4 + 2.2, -0.5, "#ffc391", 5)], full = lights.map((l) => l.power);
+  // What the lane is lit by is the banked fire; a burn adds a lamp of its own for as long as it lasts.
+  const lights = [lightAt("vault", 0, 2.9, -2.2, FIRE, 5), lightAt("vault", 0, 2.1, -2.6, FIRE, 3), lightAt("vault", BR[0][0] + 0.45, 3.0, 0.6, "#ff9a54", 24), lightAt("vault", BR[1][0] - 0.45, 3.0, 0.6, "#ff9a54", 24), lightAt("vault", 0, 4.3, -5.1, FIRE, 3), lightAt("vault", lx, ly + 1.8, lz + 0.7, "#ffc391", 6)], blaze = lightAt("vault", 0, 2.9, -1.6, FIRE, 0), full = lights.map((l) => l.power);
 
-  const banker = makeCorvina(q); banker.object.position.set(3.02, RISE * 4, -1.45); banker.object.rotation.y = -0.32;
+  blaze.live = true;
+  const banker = makeCorvina(q); banker.object.position.set(...HER); banker.object.rotation.y = -0.32;
   root.add(...built.meshes, door, lit, purse, plate, ...bells, banker.object, air.mesh);
-  const welcome = new Welcome([]), roar = new Spring(0, 46, 11), toll = [new Spring(0, 9, 0.35), new Spring(0, 7.6, 0.3), new Spring(0, 9.8, 0.35)], draw = new Spring(0, 40, 9); let heat = 0, size = 1, turn = 0, spin = 0.12;
+  const welcome = new Welcome([]), roar = new Spring(0, 46, 11), toll = [new Spring(0, 9, 0.35), new Spring(0, 7.6, 0.3), new Spring(0, 9.8, 0.35)], draw = new Spring(0, 40, 9); let heat = 0, size = 1, calm = 0, turn = 0, spin = 0.12;
   const slide = (m: InstancedMesh, out: number) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8, r = 2.16 - out * 0.3; poser.set(m, i, Math.cos(a) * r, Math.sin(a) * r, 0.36, 0, 0, a); } m.instanceMatrix.needsUpdate = true; };
   return {
     object: root, focus: { y: 5.6, distance: 19, sign: { x: 0, y: 9.0, z: WZ + 0.4, back: 4.5, turn: 0 } },
@@ -249,11 +275,11 @@ if (p.z < ${(WZ + 0.3).toFixed(2)} && dr > 2.8 && dr < 4.6) ao *= mix(.55, 1., s
       spin += (0.12 + (welcome.on ? 0.1 : 0) + f * 1.6 - spin) * Math.min(1, dt * 2.2); turn += dt * spin; gear.rotation.z = turn * 0.5; wheel.rotation.z = -turn; pinion.rotation.z = -turn * 2.6; slide(bolts, out);
       for (let i = 0; i < bells.length; i++) bells[i].rotation.x = toll[i].step(0, dt) * 0.4 + Math.sin(t * 0.7 + i) * 0.012;
       // a banked fire until something burns: only then does the light leave the grille
-      const wake = smooth(0, 0.55, f), beat = 0.98 + 0.02 * Math.sin(t * 2.1) * Math.sin(t * 3.7), u1 = flames.material.uniforms, u2 = light.material.uniforms, u3 = tongues.material.uniforms, u4 = lit.material.uniforms;
-      u1.uT.value = u2.uT.value = u3.uT.value = u4.uT.value = clock.value = t; u1.uFlare.value = u2.uFlare.value = u3.uFlare.value = u4.uFlare.value = f; u1.uPower.value = (0.85 + lamp * 0.15) * beat * (0.3 + 0.7 * wake); u2.uPower.value = lamp * beat * (0.3 + 0.7 * wake); u4.uPower.value = lamp; tongues.visible = f > 0.02; kick.value = clamp(f, 0, 1.6);
+      calm += ((getState().builder ? 1 : 0) - calm) * Math.min(1, dt * 4); const wake = smooth(0, 0.55, f), beat = 0.98 + 0.02 * Math.sin(t * 2.1) * Math.sin(t * 3.7), u1 = flames.material.uniforms, u2 = light.material.uniforms, u3 = tongues.material.uniforms, u4 = lit.material.uniforms;
+      u1.uT.value = u2.uT.value = u3.uT.value = u4.uT.value = clock.value = t; u1.uFlare.value = u2.uFlare.value = u3.uFlare.value = u4.uFlare.value = f; u1.uPower.value = (0.85 + lamp * 0.15) * beat * (0.3 + 0.7 * wake); u2.uPower.value = lamp * beat * (0.3 + 0.7 * wake); u1.uPower.value *= 1 - calm * 0.8; u2.uPower.value *= 1 - calm * 0.8; u4.uPower.value = lamp; blaze.power = 15 * wake * (0.7 + Math.min(f, 1.6) * 0.3); tongues.visible = f > 0.02; kick.value = clamp(f, 0, 1.6);
       for (let i = 0; i < lights.length; i++) lights[i].power = full[i] * lamp * (i < 2 || i === 4 ? beat * (i ? wake : 0.2 + 0.8 * wake) * (1 + Math.min(f, 1.6) * 0.55) : 1);
       air.update(t, lamp, f); banker.update(dt, t);
     },
-    dispose() { gilt.dispose(); douse(lights); banker.dispose(); disposeTree(root, [...built.own, lit.material, flames.material, light.material, tongues.material, metal, gold, boarding, air.mesh.material]); },
+    dispose() { gilt.dispose(); douse([...lights, blaze]); banker.dispose(); disposeTree(root, [...built.own, lit.material, flames.material, light.material, tongues.material, metal, gold, boarding, air.mesh.material]); },
   };
 }

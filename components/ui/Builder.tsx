@@ -5,6 +5,7 @@ import { ITEM_BY_ID, type Slot } from "@/lib/items";
 import { BODIES, FACES, HAIR_COLORS, HAIRS, ROBE_COLORS, SKINS, type Look, type Wizard } from "@/lib/look";
 import { X_URL } from "@/lib/site";
 import { emit, getState, useStore } from "@/lib/store";
+import { sitter } from "@/three/sitter";
 import { copyText } from "./format";
 import { CopyIcon, DiceIcon, TickIcon, XIcon } from "./Icons";
 import { ItemArt } from "./ItemArt";
@@ -43,7 +44,7 @@ function Choice({ part, label, look, onPick }: { part: keyof Look; label: string
 }
 
 /** How high up the picture each build wears its colours. */
-const CHEST = [0.49, 0.58, 0.31, 0.53];
+const CHEST = [0.63, 0.71, 0.59, 0.67];
 /** The whole wizard in the lamplight, for when the street is not there to show them. */
 function Likeness({ me, size }: { me: Wizard; size: number }) {
   const { wand, pet, guild } = me.outfit;
@@ -51,7 +52,7 @@ function Likeness({ me, size }: { me: Wizard; size: number }) {
     <div className="stand" data-hat={me.outfit.hat !== undefined}>
       {wand && <span className="stand-wand"><ItemArt id={wand} size={Math.round(size * 0.4)} shape="thumb" /></span>}
       <Portrait look={me.look} outfit={me.outfit} size={size} whole />
-      {guild && <span className="stand-guild" style={{ bottom: size * CHEST[me.look.body] }}><ItemArt id={guild} size={Math.round(size * 0.15)} shape="thumb" /></span>}
+      {guild && <span className="stand-guild" style={{ bottom: size * CHEST[me.look.body] }}><ItemArt id={guild} size={Math.round(size * 0.12)} shape="thumb" /></span>}
       {pet && <span className="stand-pet"><ItemArt id={pet} size={Math.round(size * 0.42)} /></span>}
     </div>
   );
@@ -112,6 +113,8 @@ export default function Builder() {
   // Saving takes the pressed button away, so the keyboard moves to the heading, which says what happened. The same on the way back.
   const turned = useRef(done);
   useEffect(() => { if (turned.current === done) return; turned.current = done; document.querySelector(".builder .panel-body")?.scrollTo(0, 0); document.querySelector<HTMLElement>(".builder h2")?.focus({ preventScroll: true }); }, [done]);
+  // The camera comes in for a face and stands back for a build.
+  useEffect(() => { sitter.show(done ? null : tab); return () => sitter.show(null); }, [tab, done]);
   if (!me) return null;
   const now = draft ? { ...me, look: draft } : me;
   const pick = (look: Look) => { show(look); emit({ type: "sound", name: "tap" }); };

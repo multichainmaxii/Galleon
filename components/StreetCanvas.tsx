@@ -48,7 +48,7 @@ export default function StreetCanvas() {
       const canvas = document.createElement("canvas");
       canvas.tabIndex = 0;
       canvas.setAttribute("role", "application");
-      canvas.setAttribute("aria-label", "Emberwick Row in 3D. Arrow keys walk the lane, Enter visits the nearest shop, T talks to whoever is nearest.");
+      canvas.setAttribute("aria-label", "Emberwick Row in 3D. Up and down arrows walk the lane, left and right look around, Enter visits the nearest shop, T talks to whoever is nearest.");
       canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent";
       box.append(canvas);
       try {

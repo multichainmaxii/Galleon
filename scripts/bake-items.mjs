@@ -9,7 +9,7 @@ const WAND = [720, 300], SQUARE = [480, 480], THUMB = 160;
 /**
  * How each piece sits. r: turn of the piece (x, y, z). roll: a wand turned about its own length. yaw, pitch: where the lens stands. t: the moment caught.
  * ex: exposure. bloom: how strongly its own light spreads, from brightness cut up. env, key, rim, fill: more or less of that light.
- * lamp: another colour for the lantern. room: air round the piece. pile: length of fur, which must not shade itself. drop: motes left out (three/props/rig.ts).
+ * lamp: another colour for the lantern. room: air round the piece. up: how much higher it hangs in its picture, so that it rests where FOOT in ItemArt.tsx says. pile: length of fur, which must not shade itself. drop: motes left out (three/props/rig.ts).
  */
 const POSES = {
   "wand-bramble": { r: [0, 0.35, -1.35], roll: 5.05, t: 1.6, drop: [5] },
@@ -27,9 +27,9 @@ const POSES = {
   "robe-plum": { yaw: -0.35, pitch: 0.05, t: 1, ex: 1.2, lamp: "#ffdcd0" },
   "robe-tidesilk": { yaw: -0.35, pitch: 0.05, t: 1, ex: 1.15 },
   "robe-aurum": { yaw: -0.35, pitch: 0.05, t: 1, bloom: 1, cut: 1.2 },
-  "hat-crumple": { yaw: -0.5, pitch: 0.08, t: 1 },
-  "hat-lantern": { yaw: -0.5, pitch: 0.08, t: 1, bloom: 0.8 },
-  "hat-comet": { yaw: -0.3, pitch: 0.35, t: 1.4, bloom: 1, key: 0.8, room: 0.1 },
+  "hat-crumple": { up: 0.085, yaw: 0.35, pitch: 0.08, t: 1 },
+  "hat-lantern": { up: -0.044, yaw: 0.3, pitch: 0.08, t: 1, bloom: 0.8 },
+  "hat-comet": { up: 0.064, yaw: -0.3, pitch: 0.35, t: 1.4, bloom: 1, key: 0.8, room: 0.1 },
   "scarf-candy": { yaw: -0.3, pitch: 0.15, t: 1 },
   "scarf-aurora": { yaw: -0.3, pitch: 0.15, t: 1, ex: 2.4, key: 0.4, rim: 0.5, fill: 0.4, env: 0.4, bloom: 0.7, cut: 0.4 },
   "guild-cinderfox": { r: [-0.1, 0.22, 0.05], fill: 1.4 },
@@ -55,8 +55,8 @@ async function bake() {
   if (sheet) await contact(sheet);
 
   async function session(some) {
-    const lock = path.join(os.tmpdir(), "galleon-browser.lock"); let browser;
-    for (;;) { try { fs.mkdirSync(lock); break; } catch { try { if (Date.now() - fs.statSync(lock).mtimeMs > 90000) fs.rmdirSync(lock); } catch {} await new Promise((r) => setTimeout(r, 400)); } }
+    const own = path.join(os.tmpdir(), "galleon-browser.lock"), lock = process.env.BROWSER_LOCK ?? own; let browser;
+    for (;;) { try { fs.mkdirSync(lock); break; } catch { try { if (lock === own && Date.now() - fs.statSync(lock).mtimeMs > 90000) fs.rmdirSync(lock); } catch {} await new Promise((r) => setTimeout(r, 400)); } }
     try {
       browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
       const page = await browser.newPage(); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log(m.text().slice(0, 900)); }); page.on("pageerror", (e) => console.log(String(e)));
@@ -70,7 +70,8 @@ async function bake() {
         const small = id.startsWith("wand-") ? sharp(await photo().rotate(-32, { background: "#0000" }).png().toBuffer()).trim({ threshold: 6 }) : photo();
         console.log(id, await save(photo(), id + ".webp", 25 * 1024), await save(sharp(await small.png().toBuffer()).resize(THUMB, THUMB, { fit: "contain", background: "#0000", kernel: "lanczos3" }).sharpen({ sigma: 0.5 }), `thumb/${id}.webp`, 7 * 1024), `${Date.now() - t}ms`, "foot", foot(raw, w, h));
       }
-    } finally { await browser?.close(); try { fs.rmdirSync(lock); } catch {} }
+    } finally { await browser?.close(); try { fs.rmdirSync(lock); } catch {} } // Time for anybody who waits for the lock to take it.
+    await new Promise((r) => setTimeout(r, 4000));
   }
   /** Where the thing ends in its picture, for FOOT in components/ui/ItemArt.tsx: how far down, then from where to where across its lowest part. */
   function foot(raw, w, h) {
@@ -89,7 +90,7 @@ async function bake() {
 
 async function studio() {
   const T = await import("three"), { forge, wet, lamps, trimLamps } = await import("@/three/surface"), { makePet, makeWand } = await import("@/three/props"), { wearableProp } = await import("@/three/avatar");
-  const { Batch, grid, lock, mat } = await import("@/three/avatar/sculpt"), { badge } = await import("@/three/avatar/robes"), { BODYWORK } = await import("@/three/avatar/cloth"), { dye, STUFF } = await import("@/three/avatar/dye"), { GUILD_COLORS } = await import("@/lib/items");
+  const { Batch, grid, lock, mat } = await import("@/three/avatar/sculpt"), { badge } = await import("@/three/avatar/guild"), { BODYWORK } = await import("@/three/avatar/cloth"), { dye, STUFF } = await import("@/three/avatar/dye"), { GUILD_COLORS } = await import("@/lib/items");
   const V3 = (...a) => new T.Vector3(...a), SS = 2;
   const gl = new T.WebGLRenderer({ antialias: false }); gl.setPixelRatio(1); gl.setSize(8, 8); gl.toneMapping = T.NoToneMapping; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap; gl.shadowMap.autoUpdate = false;
   await forge(gl, 2); wet.value = 0; lamps.length = 0; trimLamps(0, 0, 1);
@@ -135,8 +136,8 @@ void main(){ vec4 s = vec4(0.); vec2 e = abs(vUv - .5) * 2.; float inside = smoo
     const oak = ["#4a3324", "#2e231c", "#6b5c45"].map((c) => new T.Color(c)), knob = new T.Color(STUFF.brass);
     // The stand pushed the scarf's tails apart; without it both hang in front, out of the loops.
     if (id.startsWith("scarf-")) for (const [name, by] of [["f0", -0.75], ["b0", -2.75]]) { const b = o.getObjectByName(name); b.position.applyAxisAngle(V3(0, 1, 0), by); b.position.y += 0.075; b.rotation.y += by; }
-    o.traverse((m) => { if (!m.isSkinnedMesh) return; const g = m.geometry, C = g.attributes.color, ix = g.index.array, keep = []; const P = g.attributes.position, stand = (i) => (Math.hypot(P.getX(i), P.getZ(i)) < 0.022 && Math.abs(C.getX(i) - knob.r) < 1e-4) || oak.some((c) => Math.abs(C.getX(i) - c.r) + Math.abs(C.getY(i) - c.g) + Math.abs(C.getZ(i) - c.b) < 1e-4);
-      for (let i = 0; i < ix.length; i += 3) if (!(stand(ix[i]) && stand(ix[i + 1]) && stand(ix[i + 2]))) keep.push(ix[i], ix[i + 1], ix[i + 2]); g.setIndex(keep); m.material.side = T.DoubleSide; m.material.shadowSide = T.DoubleSide; });
+    o.traverse((m) => { if (!m.isSkinnedMesh) return; const g = m.geometry, C = g.attributes.color, ix = g.index.array, keep = []; const P = g.attributes.position, stand = (i) => (Math.hypot(P.getX(i), P.getZ(i) + 0.015) < 0.03 && Math.abs(C.getX(i) - knob.r) < 1e-4) || oak.some((c) => Math.abs(C.getX(i) - c.r) + Math.abs(C.getY(i) - c.g) + Math.abs(C.getZ(i) - c.b) < 1e-4);
+      for (let i = 0; i < ix.length; i += 3) if (!(stand(ix[i]) && stand(ix[i + 1]) && stand(ix[i + 2]))) keep.push(ix[i], ix[i + 1], ix[i + 2]); g.setIndex(keep); });
   }
   /** Guild colours off the shoulder: a pleated rosette in both cloths, two cut ribbons, and the struck medal from the sash. */
   function rosette(id) {
@@ -157,7 +158,9 @@ void main(){ vec4 s = vec4(0.); vec2 e = abs(vUv - .5) * 2.; float inside = smoo
     for (let t = 0; t < (o.t ?? 1); t += 1 / 60) piece.update(1 / 60, t);
     // Soft halos are drawn for a dim street; here they are turned down, and marks that read as dirt or stray dots are left out.
     piece.object.traverse((m) => { if (m.material?.uniforms?.uPower) m.material.uniforms.uPower.value *= 0.5; const k = m.geometry?.attributes.aKind, c = m.geometry?.attributes.aTint; if (k && c) for (let i = 0; i < k.count; i++) if (k.getX(i) === 0) c.setW(i, c.getW(i) * (o.halo ?? 0.4)); else if (o.drop?.includes(k.getX(i))) c.setW(i, 0); });
-    if (kind === "scarf") for (const [name, z] of [["f0", 0.07], ["b0", -0.1]]) piece.object.getObjectByName(name).rotation.z += z;
+    // An empty coat is held out by its sleeves, so its cut can be seen.
+    if (kind === "robe") for (const [s, e] of [["L", 1], ["R", -1]]) { const b = (n) => piece.object.getObjectByName(n + s); b("arm").rotation.set(0, 0, e * 0.72); b("fore").rotation.set(-0.12, 0, 0); b("cap").rotation.set(0, 0, e * 0.36); b("clav").rotation.set(0, 0, e * 0.06); b("sleeve").rotation.set(0, 0, e * -0.25); }
+    if (kind === "scarf") for (const [name, z] of [["f0", 0.17], ["b0", -0.2]]) piece.object.getObjectByName(name).rotation.z += z;
     holder.updateMatrixWorld(true);
     const box = new T.Box3(); piece.object.traverse((m) => { if (m.isMesh && m.material.isMeshStandardMaterial) { m.skeleton?.update(); box.expandByObject(m, true); } });
     const mid = box.getCenter(V3()), R = box.getSize(V3()).length() / 2, yaw = o.yaw ?? 0, pitch = o.pitch ?? 0, dist = R / Math.sin(T.MathUtils.degToRad(8)) * 1.15;
@@ -176,7 +179,7 @@ void main(){ vec4 s = vec4(0.); vec2 e = abs(vUv - .5) * 2.; float inside = smoo
     // A stray spark does not count: a row or column needs a few lit points.
     const cols = new Uint16Array(256), rows = new Uint16Array(256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; if (1 - (pale[i + 1] - dark[i + 1]) > 0.3 || dark[i + 1] > 0.3) { cols[x]++; rows[y]++; } }
     const span = (a) => { const on = [...a.keys()].filter((i) => a[i] > 2); return [on[0], on.at(-1) + 1]; }, [x0, x1] = span(cols), [y0, y1] = span(rows);
-    look.dispose(); const room = o.room ?? 0.06, k = Math.max((x1 - x0) / w, (y1 - y0) / h) / (1 - room * 2) / 256, fx = ((x0 + x1) / 2 + (o.dx ?? 0) * 256) / 256, fy = 1 - (y0 + y1) / 2 / 256;
+    look.dispose(); const room = o.room ?? 0.06, k = Math.max((x1 - x0) / w, (y1 - y0) / h) / (1 - room * 2) / 256, fx = ((x0 + x1) / 2 + (o.dx ?? 0) * 256) / 256, fy = 1 - (y0 + y1) / 2 / 256 + (o.up ?? 0) * h * k;
     const frame = (jx, jy) => { const full = 4096, ww = w * k * full, hh = h * k * full; cam.setViewOffset(full, full, fx * full - ww / 2 + jx * k * full / SS, fy * full - hh / 2 + jy * k * full / SS, ww, hh); };
 
     const one = target(W, H, { depthBuffer: true, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }), on = target(W, H, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }), off = target(W, H, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });

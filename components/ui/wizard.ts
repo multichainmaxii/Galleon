@@ -2,7 +2,7 @@
 /** Who I am on this device: a look and an outfit for each wallet, or for a guest. */
 import { load, save } from "@/lib/client/wire";
 import { ITEM_BY_ID, type Slot } from "@/lib/items";
-import { GUEST_LOOK, decodeLook, encodeLook, encodeOutfit, lookFor, nameFor, wearable, type Look, type Outfit, type Wizard } from "@/lib/look";
+import { decodeLook, encodeLook, encodeOutfit, lookFor, nameFor, wearable, type Look, type Outfit, type Wizard } from "@/lib/look";
 import { LIVE } from "@/lib/site";
 import { getState, setState } from "@/lib/store";
 
@@ -31,12 +31,15 @@ function readSaved(wallet: string | null): Saved | null {
   return { look: v.look, outfit };
 }
 
+/** The wizard a guest starts as: tall, brown curls, an easy smile and a slate blue coat that stands out against the lantern light. */
+const GUEST: Look = { body: 1, skin: 2, hair: 2, hairColor: 1, face: 0, robe: 4 };
+
 export function loadMe(wallet: string | null) {
   current = wallet;
   const id = wallet ?? guestId(), saved = readSaved(wallet);
   wish = saved?.outfit ?? {};
   setState({ me: {
-    wallet: id, name: nameFor(id), look: decodeLook(saved?.look) ?? (wallet ? lookFor(id) : GUEST_LOOK),
+    wallet: id, name: nameFor(id), look: decodeLook(saved?.look) ?? (wallet ? lookFor(id) : GUEST),
     outfit: wearable(wish, getState().owned), demo: !LIVE || !wallet,
   } });
 }

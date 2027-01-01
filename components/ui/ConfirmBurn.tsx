@@ -59,7 +59,7 @@ export function ConfirmBurn({ item, onClose }: { item: Item; onClose: () => void
           <img className="confirm-seal" src="/ui/seal.webp" width={108} height={108} alt="" draggable={false} />
         </div>
         {LIVE ? (
-          <p>This burns exactly <strong>{amount} {TICKER}</strong>{wallet?.publicKey ? <> from wallet <strong>{short(wallet.publicKey)}</strong></> : null}, <strong>for good</strong>. Nobody can bring it back: not us, not you, not the goblins at the bank. A small SOL network fee applies.</p>
+          <p>This burns exactly <strong>{amount} {TICKER}</strong>{wallet?.publicKey ? <> from wallet <strong>{short(wallet.publicKey)}</strong></> : null}, <strong>for good</strong>. Nobody can bring it back: not us, not you, not the furnace keeper at the bank. A small SOL network fee applies.</p>
         ) : (
           <p>This burns exactly <strong>{amount} pretend coins</strong> from your demo purse, for good. It is a demo: no real {TICKER} is touched and nothing leaves your wallet.</p>
         )}

@@ -1,6 +1,6 @@
 /* Your wizard: the fitting, the trunk, the share card. Then the plain view and the lost page. */
 /* ---------- A likeness: strips laid over each other ---------- */
-.likeness { position: relative; display: block; width: 100%; aspect-ratio: 1; } .likeness[data-whole=true] { aspect-ratio: 3 / 5; }
+.likeness { position: relative; display: block; width: 100%; aspect-ratio: 1; } .likeness[data-whole=true] { aspect-ratio: 1 / 2; }
 .likeness i { position: absolute; background-repeat: no-repeat; }
 
 /* ---------- The fitting ----------
@@ -34,9 +34,9 @@
 .trunk button { width: 100%; height: 100%; } .trunk .item-art { width: 84px; height: 84px; } .trunk span { max-width: 100%; text-align: center; text-wrap: balance; }
 .stand { position: relative; isolation: isolate; display: flex; justify-content: center; align-items: flex-end; margin: 2px 0 18px; } .stand[data-hat=true] { padding-top: 36px; }
 .stand::before { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -14px; width: 380px; max-width: 112%; height: 240px; translate: -50% 0; background: var(--pool); }
-.stand-wand, .stand-pet { position: absolute; bottom: 4px; } .stand-wand { right: calc(50% + 58px); } .stand-pet { left: calc(50% + 50px); }
+.stand-wand, .stand-pet { position: absolute; bottom: 4px; } .stand-wand { right: calc(50% + 42px); } .stand-pet { left: calc(50% + 32px); }
 /* Guild colours are pinned to the chest, clear of the scarf. */
-.stand-guild { position: absolute; left: 50%; translate: -88% 50%; } .trunk span { line-height: 1.35; }
+.stand-guild { position: absolute; left: 50%; translate: -14% 50%; } .trunk span { line-height: 1.35; }
 /* The card's own shape from the first moment, so nothing jumps when it arrives. */
 .share-card { position: relative; isolation: isolate; display: grid; place-items: end center; aspect-ratio: 16 / 9; margin-top: 6px; } .share-card > img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; } .share-card[data-drawn=yes] > img { opacity: 1; transition: opacity .3s; } .share-card .stand { width: 100%; margin: 0 0 6px; padding: 0; } .share-card .stand::before { width: 430px; max-width: 128%; }
 .share-state { min-height: 22px; margin: 6px 0 12px; font-size: 15px; color: var(--soft); }
@@ -65,3 +65,5 @@
 @media (max-height: 640px) { .lost-cat img { width: 160px; height: 160px; } }
 @media (max-height: 560px) { .stand { zoom: .62; } .lost-cat img { width: 120px; height: 120px; } .lost h1 { max-width: none; font-size: 34px; } .lost p:not(.lost-number) { max-width: none; } }
 @media (max-width: 374px) { .plain li button { gap: 12px; } .plain-words strong { font-size: 24px; } }
+/* On a phone the soot behind the top bar is drawn in while a sheet is open, so that it never lies over my wizard's face. */
+@media (max-width: 639px) and (orientation: portrait) { .row[data-open=true][data-glass]::before { height: calc(var(--top) + 144px); background-size: 100% calc(var(--top) + 120px), 460px 25px; } }

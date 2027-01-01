@@ -1,51 +1,115 @@
-/** Proportions, faces as numbers, the skeleton, and the bell shape every robe follows. */
-import { Matrix4, Vector3 } from "three";
-import { BODIES, FACES } from "@/lib/look";
-import { clamp, lerp, mat, smooth, type P3, type SetWeight } from "./sculpt";
+/** Proportions, the skeleton, the trunk under the clothes, and the shape every robe follows. */
+import { Euler, Matrix4, Vector3 } from "three";
+import type { BODIES } from "@/lib/look";
+import { bump, clamp, lerp, mat, smooth, type P3 } from "./sculpt";
 
+/** Samples a smooth line through some points once, then reads it back cheaply. Points run in rising x. */
+export function track(xs: readonly number[], ys: readonly number[]): (x: number) => number {
+  const N = 128, n = xs.length, lo = xs[0], span = xs[n - 1] - lo, lut = new Float32Array(N + 1);
+  const rise = (i: number) => (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+  // Slopes that never overshoot, so a waist stays a waist.
+  const m = ys.map((_, i) => { if (i === 0) return rise(0); if (i === n - 1) return rise(n - 2); const p = rise(i - 1), q = rise(i); return p * q <= 0 ? 0 : (2 * p * q) / (p + q); });
+  for (let k = 0, i = 0; k <= N; k++) {
+    const x = lo + (span * k) / N; while (i < n - 2 && x > xs[i + 1]) i++;
+    const d = xs[i + 1] - xs[i], t = (x - xs[i]) / d, t2 = t * t, t3 = t2 * t;
+    lut[k] = (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * d * m[i] + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * d * m[i + 1];
+  }
+  return (x) => { const q = clamp((x - lo) / span) * N, i = Math.min(N - 1, Math.floor(q)); return lut[i] + (lut[i + 1] - lut[i]) * (q - i); };
+}
+/** Half width, and how far a slice reaches forward and back of the plumb line. */
+export type Slice = { w: (t: number) => number; f: (t: number) => number; k: (t: number) => number };
+const slice = (xs: readonly number[], w: number[], f: number[], k: number[]): Slice => ({ w: track(xs, w.map((v) => v / 100)), f: track(xs, f.map((v) => v / 100)), k: track(xs, k.map((v) => v / 100)) });
+
+/** All lengths in metres, standing in boots. */
 export type Body = {
-  scale: number; hemY: number; neckY: number; /** Robe radii: neck, collar, shoulder, waist, knee, hem. */ radii: number[]; depth: number; belly: number;
-  head: { w: number; h: number; d: number; cheek: number; /** How much the face narrows to the chin. */ jaw: number };
-  arm: number; armX: number; sleeve: number; hand: number; footX: number; boot: number; stride: number; bounce: number;
+  height: number; /** Base of the neck, where robes begin. */ neckY: number; hemY: number; /** Hip joints, and the fork of the legs. */ hipY: number; forkY: number; kneeY: number; ankleY: number;
+  /** Half the head: w to the side, h up, d forward. */ head: { w: number; h: number; d: number; cheek: number; /** How much the face narrows to the chin. */ jaw: number };
+  /** The trunk, by t: 0 at the fork, 1 at the base of the neck, on up to 1.16 inside the skull. */ torso: Slice; /** A robe over it, by h: 0 at the neck, 1 at the hem. */ robe: Slice;
+  /** Robe half-widths at KEYS, for trimmings; depth is how far back a robe goes for its width at the shoulder blades. */ radii: number[]; depth: number;
+  /** Shoulder joint to wrist, and how far out the joint is. */ arm: number; armX: number; sleeve: number; /** Thickness of the limbs. */ girth: number; /** Hand length against a 0.19 m hand, and its breadth. */ hand: number; palm: number;
+  footX: number; boot: number; /** Half a walking step. */ stride: number; bounce: number;
 };
+const KEYS = [0, 0.05, 0.17, 0.5, 0.75, 1];
+/** Heights up the trunk of the slices below: fork, hips, top of the pelvis, waist, ribs, nipples, armpit, shoulder, collarbone, slope, neck, throat, skull. */
+const UP = [0, 0.111, 0.208, 0.333, 0.472, 0.625, 0.722, 0.861, 0.903, 0.951, 1, 1.06, 1.16];
+type Build = Pick<Body, "height" | "head" | "arm" | "armX" | "sleeve" | "girth" | "hand" | "palm" | "boot" | "stride" | "bounce"> & { w: number[]; f: number[]; k: number[]; /** Half width of the hem. */ hem: number };
+function grow(o: Build): Body {
+  const H = o.height, chin = H - 2 * o.head.h, neckY = chin - 0.014, forkY = H * 0.473, hemY = H * 0.155, hipY = H * 0.522, torso = slice(UP, o.w, o.f, o.k);
+  const body: Body = { ...o, neckY, forkY, hemY, hipY, kneeY: H * 0.288, ankleY: 0.056 * H, torso, robe: torso, footX: o.armX * 0.49, radii: [], depth: 1 };
+  // A robe sits on the shoulders, eases off the ribs, and falls from the widest of the hips.
+  const hs = Array.from({ length: 21 }, (_, i) => i / 20), hipH = 0.55;
+  const cut = (of: (t: number) => number, hem: number) => hs.map((h) => {
+    const t = (drop(body, Math.min(h, hipH)) - forkY) / (neckY - forkY), on = of(t) * 100 + lerp(1.2, 2.6, smooth(0.08, 0.45, h));
+    return h <= hipH ? on : lerp(on, hem * 100, Math.pow((h - hipH) / (1 - hipH), 0.9));
+  });
+  body.robe = slice(hs, cut(torso.w, o.hem), cut(torso.f, o.hem * 0.9), cut(torso.k, o.hem * 0.92));
+  body.radii = KEYS.map((h) => body.robe.w(h)); body.depth = body.robe.k(0.17) / body.robe.w(0.17);
+  return body;
+}
+/** Height of a robe's cloth at h. Evenly spaced would put the belt on the hips, so the waist is drawn up a little. */
+export const drop = (b: Pick<Body, "neckY" | "hemY" | "height">, h: number) => lerp(b.neckY, b.hemY, h) + 0.045 * b.height * smooth(0.12, 0.48, h) * smooth(1, 0.5, h);
 export const BODY: Record<(typeof BODIES)[number], Body> = {
-  round: { scale: 1.08, hemY: 0.15, neckY: 1.1, radii: [0.08, 0.118, 0.198, 0.25, 0.265, 0.33], depth: 0.92, belly: 0.045, head: { w: 0.149, h: 0.198, d: 0.176, cheek: 0.03, jaw: 0.27 }, arm: 0.53, armX: 0.185, sleeve: 0.8, hand: 0.8, footX: 0.1, boot: 0.86, stride: 0.26, bounce: 1 },
-  tall: { scale: 1, hemY: 0.15, neckY: 1.38, radii: [0.072, 0.105, 0.178, 0.155, 0.192, 0.272], depth: 0.84, belly: 0, head: { w: 0.139, h: 0.2, d: 0.17, cheek: 0.012, jaw: 0.27 }, arm: 0.65, armX: 0.16, sleeve: 0.74, hand: 0.8, footX: 0.088, boot: 0.84, stride: 0.35, bounce: 0.75 },
-  tiny: { scale: 1, hemY: 0.13, neckY: 0.8, radii: [0.074, 0.108, 0.156, 0.175, 0.208, 0.262], depth: 0.92, belly: 0.02, head: { w: 0.146, h: 0.186, d: 0.168, cheek: 0.04, jaw: 0.29 }, arm: 0.4, armX: 0.148, sleeve: 0.66, hand: 0.68, footX: 0.082, boot: 0.74, stride: 0.19, bounce: 1.25 },
-  sturdy: { scale: 1.04, hemY: 0.17, neckY: 1.22, radii: [0.1, 0.155, 0.262, 0.238, 0.25, 0.312], depth: 0.8, belly: 0.02, head: { w: 0.153, h: 0.196, d: 0.177, cheek: 0.02, jaw: 0.12 }, arm: 0.59, armX: 0.242, sleeve: 0.92, hand: 0.95, footX: 0.115, boot: 0.98, stride: 0.29, bounce: 0.85 },
+  round: grow({
+    height: 1.69, head: { w: 0.0848, h: 0.1205, d: 0.1027, cheek: 0.03, jaw: 0.27 }, arm: 0.535, armX: 0.163, sleeve: 0.84, girth: 1.06, hand: 0.95, palm: 1.1, boot: 0.94, stride: 0.31, bounce: 1, hem: 0.285,
+    w: [18.8, 20.2, 20.4, 20.0, 19.0, 16.8, 15.1, 14.7, 14.3, 11.8, 7.6, 7.2, 7.2], f: [10.4, 13.6, 16.8, 18.0, 17.0, 14.8, 13.2, 9.4, 6.9, 5.2, 4.6, 5.0, 5.6], k: [12.2, 13.6, 12.0, 10.6, 10.8, 12.4, 13.5, 13.0, 11.8, 10.4, 9.0, 7.8, 7.4],
+  }),
+  tall: grow({
+    height: 1.86, head: { w: 0.087, h: 0.1338, d: 0.1115, cheek: 0.012, jaw: 0.27 }, arm: 0.59, armX: 0.166, sleeve: 0.76, girth: 0.97, hand: 1.03, palm: 0.98, boot: 1, stride: 0.36, bounce: 0.9, hem: 0.255,
+    w: [16.4, 16.8, 15.4, 13.8, 14.0, 14.5, 13.8, 13.8, 13.9, 11.1, 6.7, 6.3, 6.3], f: [8.2, 9.2, 9.8, 9.8, 10.6, 11.4, 10.6, 7.6, 5.7, 4.4, 4.0, 4.4, 5.0], k: [10.4, 11.6, 9.6, 7.9, 9.2, 11.6, 12.8, 12.2, 11.0, 9.8, 8.4, 7.2, 6.8],
+  }),
+  tiny: grow({
+    height: 1.59, head: { w: 0.0757, h: 0.1135, d: 0.0939, cheek: 0.04, jaw: 0.29 }, arm: 0.485, armX: 0.143, sleeve: 0.68, girth: 0.86, hand: 0.87, palm: 0.94, boot: 0.85, stride: 0.29, bounce: 1.05, hem: 0.235,
+    w: [15.4, 16.0, 14.6, 12.4, 12.2, 12.4, 11.7, 11.8, 11.8, 10.1, 5.9, 5.6, 5.6], f: [7.6, 8.4, 8.8, 8.8, 9.6, 10.8, 10.0, 7.0, 5.1, 4.0, 3.6, 4.0, 4.6], k: [9.8, 11.2, 9.0, 7.0, 7.9, 10.0, 10.9, 10.6, 9.6, 8.8, 7.6, 6.6, 6.2],
+  }),
+  sturdy: grow({
+    height: 1.79, head: { w: 0.0891, h: 0.1267, d: 0.1087, cheek: 0.02, jaw: 0.12 }, arm: 0.565, armX: 0.184, sleeve: 0.92, girth: 1.08, hand: 1.03, palm: 1.12, boot: 1.02, stride: 0.33, bounce: 0.95, hem: 0.285,
+    w: [17.6, 18.2, 17.6, 17.0, 17.0, 17.0, 16.0, 15.6, 15.6, 13.1, 8.1, 7.6, 7.6], f: [9.6, 11.0, 12.2, 12.8, 13.2, 13.8, 13.2, 9.6, 7.3, 5.4, 4.8, 5.2, 5.8], k: [11.2, 12.6, 11.2, 9.9, 11.0, 13.6, 14.7, 14.1, 13.0, 11.6, 9.6, 8.4, 8.0],
+  }),
 };
+/** Shoulder joints hang this far below the base of the neck; sleeves are cut to match. */
+export const armTop = (b: Body) => b.neckY - 0.1;
+/** Where the arm bends, as a share of its length. */
+export const ELBOW = 0.53;
+export const SHOULDER_Z = -0.012;
+/** Height up the trunk, 0 at the fork to 1 at the base of the neck. */
+export const trunk = (b: Body, y: number) => (y - b.forkY) / (b.neckY - b.forkY);
+/** A point on a slice: a is the angle from the front. Ribs are squarer than an oval. */
+function around(s: Slice, t: number, a: number, square: number, lift: number, out: Vector3): Vector3 {
+  const W = s.w(t) + lift, f = s.f(t) + lift, k = s.k(t) + lift, D = (f + k) / 2, sn = Math.sin(a), c = Math.cos(a), p = 2 / square;
+  return out.set(Math.sign(sn) * Math.pow(Math.abs(sn), p) * W, 0, Math.sign(c) * Math.pow(Math.abs(c), p) * D + (f - k) / 2);
+}
+/** A point on the trunk under the clothes at height y, `lift` metres off it. */
+export function torsoAt(b: Body, a: number, y: number, lift: number, out: Vector3): Vector3 {
+  const t = trunk(b, y);
+  return around(b.torso, t, a, 2 + 0.3 * smooth(0.95, 0.8, t), lift, out).setY(y);
+}
 
-export type Face = {
-  /** Eyeball radius, spacing and height on the head. */ eye: number; gap: number; y: number; iris: number; pupil: number;
-  /** Resting angle of the upper lid, lower is wider awake; how far the lower lid sits below the middle. */ lid: number; lower: number; gaze: P3; /** Outward lean of the eyes. */ roll: number;
-  brow: { y: number; tilt: [number, number]; lift: [number, number]; thick: number; long: number }; /** Nose length, width, and how far the tip turns up. */ nose: [number, number, number]; color: string;
-};
-export const EYE_YAW = 0.16;
-const DRAWN: Record<(typeof FACES)[number], Face> = {
-  beaming: { eye: 0.053, gap: 0.41, y: 0.06, iris: 0.62, pupil: 0.42, lid: -0.5, lower: 0.36, roll: 0.05, gaze: [0, 0.02, 0], brow: { y: 0.36, tilt: [0.1, 0.1], lift: [0.003, 0.005], thick: 0.0095, long: 0.043 }, nose: [0.04, 1.05, 0.15], color: "#5f7384" },
-  sly: { eye: 0.051, gap: 0.41, y: 0.06, iris: 0.6, pupil: 0.36, lid: -0.2, lower: 0.34, roll: -0.04, gaze: [0.16, 0, 0], brow: { y: 0.31, tilt: [-0.2, 0.22], lift: [-0.004, 0.012], thick: 0.0095, long: 0.047 }, nose: [0.054, 0.86, -0.1], color: "#a2712a" },
-  dreamy: { eye: 0.056, gap: 0.42, y: 0.05, iris: 0.66, pupil: 0.46, lid: -0.34, lower: 0.36, roll: 0.09, gaze: [0.08, 0.1, 0], brow: { y: 0.38, tilt: [0.2, 0.2], lift: [0.003, 0.003], thick: 0.007, long: 0.04 }, nose: [0.034, 0.85, 0.3], color: "#6a5f86" },
-  gobsmacked: { eye: 0.057, gap: 0.43, y: 0.07, iris: 0.5, pupil: 0.32, lid: -0.82, lower: 0.56, roll: 0.05, gaze: [0, 0, 0], brow: { y: 0.46, tilt: [0.16, 0.16], lift: [0.006, 0.01], thick: 0.0085, long: 0.041 }, nose: [0.04, 0.95, 0.2], color: "#4c7291" },
-  bearded: { eye: 0.047, gap: 0.4, y: 0.08, iris: 0.62, pupil: 0.4, lid: -0.4, lower: 0.32, roll: 0.02, gaze: [0, 0, 0], brow: { y: 0.33, tilt: [-0.06, -0.12], lift: [0, 0.004], thick: 0.014, long: 0.05 }, nose: [0.052, 1.35, 0], color: "#58788f" },
-  spectacled: { eye: 0.052, gap: 0.43, y: 0.05, iris: 0.6, pupil: 0.42, lid: -0.48, lower: 0.36, roll: 0.04, gaze: [0, -0.02, 0], brow: { y: 0.42, tilt: [0.12, -0.04], lift: [0.006, 0], thick: 0.0085, long: 0.043 }, nose: [0.05, 0.95, 0.05], color: "#7a5636" },
-};
-/** Eyes sit half way down a real head, lower than anyone draws them. */
-export const FACE = Object.fromEntries(FACES.map((n) => { const f = DRAWN[n]; return [n, { ...f, eye: f.eye * 1.3, iris: f.iris * 1.2, nose: [f.nose[0] * 0.98, f.nose[1] * 1.12, f.nose[2]], y: f.y - 0.05, brow: { ...f.brow, y: f.brow.y - 0.02, thick: f.brow.thick * 1.45, long: f.brow.long * 1.1 } }]; })) as Record<(typeof FACES)[number], Face>;
-
-export const NAMES = [
-  "hips", "chest", "skF", "skB", "skL", "skR", "head", "eyeL", "eyeR", "irisL", "irisR", "lidL", "lidR", "browL", "browR", "mouth", "hair",
-  "hat", "hatMid", "hatTip", "lamp", "armL", "foreL", "handL", "armR", "foreR", "handR", "footL", "footR",
-  "curlL", "tipL", "curlR", "tipR",
+/** A skirt hangs in six panels, each hinged at the waist and again above the knee. a is where its middle is, from the front towards +X. */
+export const SKIRT = [
+  { name: "skFL", low: "loFL", a: 0.5 }, { name: "skFR", low: "loFR", a: -0.5 }, { name: "skL", low: "loL", a: 1.57 }, { name: "skR", low: "loR", a: -1.57 }, { name: "skBL", low: "loBL", a: 2.6 }, { name: "skBR", low: "loBR", a: -2.6 },
+] as const;
+const MAIN = [
+  "root", "hips", "spine", "chest", "neck", ...SKIRT.map((s) => s.name), ...SKIRT.map((s) => s.low), "head", "jaw", "eyeL", "eyeR", "irisL", "irisR", "lidL", "lidR", "lidLowL", "lidLowR", "browL", "browR", "mouth", "lipUp", "cornerL", "cornerR", "hair",
+  "hat", "hatMid", "hatTip", "lamp", "clavL", "capL", "armL", "foreL", "sleeveL", "handL", "clavR", "capR", "armR", "foreR", "sleeveR", "handR", "thighL", "shinL", "footL", "toeL", "thighR", "shinR", "footR", "toeR",
   "f0", "f1", "f2", "f3", "f4", "b0", "b1", "b2", "b3", "b4",
 ] as const;
-export type BoneName = (typeof NAMES)[number];
+export const DIGITS = ["thumb", "index", "middle", "ring", "little"] as const;
+export type Digit = (typeof DIGITS)[number];
+/** Each finger bends at the knuckle and twice more; the thumb at its root and twice more. */
+export type DigitBone = `${Digit}${0 | 1 | 2}${"L" | "R"}`;
+export type BoneName = (typeof MAIN)[number] | DigitBone;
+const FINGERS = (["L", "R"] as const).flatMap((s) => DIGITS.flatMap((d) => ([0, 1, 2] as const).map((i): DigitBone => `${d}${i}${s}`)));
+/** Every bone, parents before children. */
+export const NAMES: readonly BoneName[] = [...MAIN, ...FINGERS];
 export const B = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<BoneName, number>;
 export const PARENT: Partial<Record<BoneName, BoneName>> = {
-  chest: "hips", skF: "hips", skB: "hips", skL: "hips", skR: "hips", head: "chest", eyeL: "head", eyeR: "head", irisL: "eyeL", irisR: "eyeR", lidL: "eyeL", lidR: "eyeR",
-  browL: "head", browR: "head", mouth: "head", hair: "head", hat: "head", hatMid: "hat", hatTip: "hatMid", lamp: "hatTip",
-  armL: "chest", foreL: "armL", handL: "foreL", armR: "chest", foreR: "armR", handR: "foreR",
-  curlL: "handL", tipL: "curlL", curlR: "handR", tipR: "curlR",
+  hips: "root", spine: "hips", chest: "spine", neck: "chest", ...Object.fromEntries(SKIRT.flatMap((s) => [[s.name, "hips"], [s.low, s.name]])),
+  head: "neck", jaw: "head", eyeL: "head", eyeR: "head", irisL: "eyeL", irisR: "eyeR", lidL: "eyeL", lidR: "eyeR", lidLowL: "eyeL", lidLowR: "eyeR",
+  browL: "head", browR: "head", mouth: "head", lipUp: "head", cornerL: "head", cornerR: "head", hair: "head", hat: "head", hatMid: "hat", hatTip: "hatMid", lamp: "hatTip",
+  clavL: "chest", capL: "clavL", armL: "clavL", foreL: "armL", sleeveL: "foreL", handL: "foreL", clavR: "chest", capR: "clavR", armR: "clavR", foreR: "armR", sleeveR: "foreR", handR: "foreR",
+  thighL: "hips", shinL: "thighL", footL: "shinL", toeL: "footL", thighR: "hips", shinR: "thighR", footR: "shinR", toeR: "footR",
   f0: "chest", f1: "f0", f2: "f1", f3: "f2", f4: "f3", b0: "chest", b1: "b0", b2: "b1", b3: "b2", b4: "b3",
+  ...Object.fromEntries(FINGERS.map((n) => [n, n.includes("0") ? `hand${n.slice(-1)}` : n.replace(/[12]/, (i) => String(Number(i) - 1))])),
 };
 
 /** Half-width of the head at a height, both in head units. */
@@ -54,108 +118,81 @@ export function headWidth(b: Body, yn: number): number {
   const n = yn > 0 ? 2.25 : 2.7;
   return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(yn), n)), 1 / n) * (1 + b.head.cheek * Math.exp(-(((yn + 0.14) / 0.24) ** 2)) - 0.055 * Math.exp(-(((yn - 0.34) / 0.18) ** 2))) * (1 - b.head.jaw * (0.74 * smooth(-0.1, -0.82, yn) + 0.55 * smooth(-0.7, -1, yn)));
 }
-/** How far forward the front of the head reaches at x (in half-widths): flatter than a ball, turning at the temples. */
-export const brow3 = (xn: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(xn)), 2.5)), 1 / 2.5);
-/** Skull behind the ears is fuller above and tucks in at the nape. */
-export const headDepth = (b: Body, yn: number, front: boolean) => b.head.d * (front ? 1 - 0.05 * smooth(0.3, 0.95, yn) : 1.04 + 0.1 * Math.exp(-(((yn - 0.2) / 0.45) ** 2)) - 0.34 * smooth(-0.3, -1, yn));
-export const NOSE_Y = -0.27;
-/** Bone and flesh on the front of the head, in metres outward: brow, sockets, nose, cheeks, muzzle and chin. */
-export function relief(b: Body, f: Face, x: number, y: number): number {
-  const X = Math.abs(x) / b.head.w, Y = y / b.head.h, g = (at: number, w: number, v: number) => Math.exp(-(((v - at) / w) ** 2)), [long, wide, up] = f.nose;
-  const tip = NOSE_Y + up * 0.12, ridge = smooth(0.24, tip + 0.02, Y), under = smooth(tip - 0.16, tip + 0.02, Y), w = (0.07 + 0.066 * ridge * ridge) * wide;
-  const nose = long * (0.16 * g(0.12, 0.14, Y) + Math.pow(ridge, 1.35 - up) * under) * Math.exp(-Math.pow(X / w, 2)) + (long * 0.36 + 0.004) * wide * g(0.14 * wide, 0.06 * wide, X) * g(tip - 0.04, 0.052, Y);
-  const U = b.head.w / 0.2;
-  return U * (1.12 * nose + 0.021 * g(f.y + 0.25, 0.1, Y) * g(f.gap, 0.36, X) - 0.031 * g(f.gap, 0.25, X) * g(f.y, 0.16, Y) - 0.009 * g(0, 0.14, X) * g(f.y + 0.1, 0.1, Y)
-    + 0.013 * g(0.62, 0.2, X) * g(-0.17, 0.13, Y) - 0.009 * g(0.62, 0.17, X) * g(-0.46, 0.16, Y) + 0.008 * g(0.6, 0.2, X) * g(-0.72, 0.13, Y) + 0.013 * g(0, 0.34, X) * g(-0.54, 0.16, Y) - 0.004 * g(0, 0.05, X) * g(-0.43, 0.05, Y) - 0.009 * g(0, 0.25, X) * g(-0.71, 0.05, Y)
-    + 0.021 * g(0, 0.25, X) * g(-0.86, 0.11, Y) - 0.004 * g(0.4 + (-0.36 - Y) * 0.3, 0.06, X) * g(-0.46, 0.13, Y) - 0.007 * g(0.95, 0.2, X) * g(0.25, 0.25, Y));
-}
-/** How far forward the face is at x, y. */
-export function faceZ(b: Body, f: Face, x: number, y: number): number {
-  const yn = clamp(y / b.head.h, -0.98, 0.98), l = headWidth(b, yn), xn = clamp(x / (b.head.w * l), -0.985, 0.985), c = Math.sqrt(1 - xn * xn);
-  return headDepth(b, yn, true) * l * brow3(xn) + relief(b, f, x, y) * smooth(0.05, 0.4, c);
-}
-export const headY = (b: Body) => b.neckY + b.head.h * 1.1;
+/** Middle of the head. */
+export const headY = (b: Body) => b.height - b.head.h;
 
-const KEYS = [0, 0.05, 0.17, 0.5, 0.75, 1];
-function radiusAt(b: Body, h: number): number {
-  const r = b.radii; let i = 0;
-  while (i < KEYS.length - 2 && h > KEYS[i + 1]) i++;
-  const x0 = KEYS[i], x1 = KEYS[i + 1], t = clamp((h - x0) / (x1 - x0));
-  const slope = (k: number) => (k <= 0 ? (r[1] - r[0]) / (KEYS[1] - KEYS[0]) * 1.2 : k >= KEYS.length - 1 ? (r[k] - r[k - 1]) / (KEYS[k] - KEYS[k - 1]) * 1.4 : (r[k + 1] - r[k - 1]) / (KEYS[k + 1] - KEYS[k - 1]));
-  const t2 = t * t, t3 = t2 * t, d = x1 - x0;
-  return (2 * t3 - 3 * t2 + 1) * r[i] + (t3 - 2 * t2 + t) * d * slope(i) + (-2 * t3 + 3 * t2) * r[i + 1] + (t3 - t2) * d * slope(i + 1);
-}
-/** 1 on the crest of a fold, 0 in the valley. Heavy cloth: broad crests, narrow valleys, none of them alike. */
-export const foldAt = (a: number) => Math.pow(Math.abs(Math.sin(a * 4.5 + Math.sin(a * 2 + 1) * 1.05 + Math.sin(a * 3 + 2.2) * 0.45)), 0.62);
-/** Each fold lets go of the body at its own height, and some hang much deeper than others. */
-const letsGo = (a: number) => 0.36 + 0.13 * Math.sin(a * 2 + 0.6) + 0.08 * Math.sin(a * 5 + 1.3), deepAt = (a: number) => 0.25 + 0.085 * Math.sin(a * 3 + 0.4) + 0.05 * Math.sin(a * 7 + 2);
-/** A point on the robe: a is the angle from the front, h runs 0 at the neck to 1 at the hem. */
-export function robeAt(b: Body, a: number, h: number, lift: number, out: Vector3): Vector3 {
-  const k = smooth(letsGo(a), 1, h) * (1 - 0.12 * smooth(0.9, 1, h)), fold = k * ((foldAt(a + 0.05 * Math.sin(h * 5 + a)) - 0.72) * deepAt(a) + Math.sin(a * 3 + 1) * 0.035) + 0.022 * Math.sin(a * 19 + Math.sin(a * 4) * 2) * Math.exp(-(((h - 0.47) / 0.07) ** 2));
-  const drag = 0.012 * Math.sin(h * 26 + a * 3) * Math.exp(-(((h - 0.3) / 0.12) ** 2)) * Math.sin(a * 2);
-  const r = radiusAt(b, h) * (1 + fold + drag) + lift;
-  const belly = b.belly * Math.exp(-(((h - 0.55) / 0.28) ** 2)) * Math.max(0, Math.cos(a));
-  const droop = Math.pow(clamp(h), 4) * (Math.sin(a + 0.7) * 0.014 + Math.sin(a * 3) * 0.007);
-  return out.set(Math.sin(a) * r, lerp(b.neckY, b.hemY, h) - droop, Math.cos(a) * r * b.depth + belly);
-}
-/** A frame sitting on the robe: Z looks outward, Y up the cloth. */
-export function robeFrame(b: Body, a: number, h: number, lift: number): Matrix4 {
-  const p = robeAt(b, a, h, lift, new Vector3()), up = robeAt(b, a, h - 0.03, lift, new Vector3()).sub(p).normalize();
-  const side = robeAt(b, a + 0.04, h, lift, new Vector3()).sub(p).normalize(), z = new Vector3().crossVectors(side, up).normalize();
-  side.crossVectors(up, z).normalize();
-  return new Matrix4().makeBasis(side, up, z).setPosition(p);
-}
-export const waistY = (b: Body) => lerp(b.neckY, b.hemY, 0.42);
-/** Upper cloth follows the chest, the skirt follows four hinged panels. */
-export const robeBind = (b: Body) => (p: Vector3, _u: number, _v: number, set: SetWeight) => {
-  const h = (b.neckY - p.y) / (b.neckY - b.hemY), k = smooth(0.38, 0.72, h), a = Math.atan2(p.x, p.z), c = Math.cos(a), s = Math.sin(a);
-  set(B.chest, 1 - k);
-  set(c > 0 ? B.skF : B.skB, k * c * c);
-  set(s > 0 ? B.skL : B.skR, k * s * s);
-};
+/** Where the skirt hinges. */
+export const waistY = (b: Body) => lerp(b.forkY, b.neckY, 0.3);
 /** Where the two scarf tails lie on the robe. */
 export const TAILS = { f: { a: 0.6, from: 0.09, to: 0.72 }, b: { a: Math.PI - 0.55, from: 0.07, to: 0.8 } } as const;
 export function tailPoint(b: Body, end: "f" | "b", t: number, out: Vector3): Vector3 {
-  const s = TAILS[end];
-  return robeAt(b, s.a + Math.sin(t * 3) * 0.07, lerp(s.from, s.to, t), 0.04 + t * 0.025, out);
+  const s = TAILS[end], a = s.a + Math.sin(t * 3) * 0.07, y = drop(b, lerp(s.from, s.to, t)), hip = b.forkY + 0.1 * (b.neckY - b.forkY), d = clamp((hip + 0.05 - y) / (hip + 0.05 - b.hemY));
+  // Close on the coat down to the hips, bridging the small of the back, then out with the flare of the skirt.
+  torsoAt(b, a, Math.max(y, hip), 0.036 + (end === "b" ? 0.022 : 0.006) * bump(trunk(b, Math.max(y, hip)), 0.38, 0.16), out);
+  const k = 1 + 0.3 * ((d * d * 1.14) / (d + 0.14)); return out.set(out.x * k, y, out.z * k);
 }
-export const MOUTH_Y = 0.565;
 export const HAT = { y: 0.5, tilt: [-0.13, 0, 0.07] as P3 };
 export const hatRadius = (b: Body) => Math.max(b.head.w, b.head.d) * headWidth(b, HAT.y) * 1.16;
 
 export type Joint = { p: P3; r?: P3; s?: P3 };
-/** Local rest pose of every bone. hatPath gives the bends of a floppy hat, in hat space. */
-export function restPose(b: Body, f: Face, hatPath: [P3, P3, P3] = [[0, 0.2, 0], [0, 0.3, 0], [0, 0.4, 0]]): Record<BoneName, Joint> {
-  const hy = headY(b), wy = waistY(b), chestY = lerp(b.neckY, b.hemY, 0.3), v = new Vector3();
-  const eye = (s: number): Joint => {
-    const x = s * b.head.w * f.gap, y = b.head.h * f.y, e = f.eye * (b.head.w / 0.2) * 0.88;
-    return { p: [x, y, faceZ(b, f, x, y) - e * 0.5], r: [-0.03, s * EYE_YAW, -s * f.roll], s: [e, e, e] };
-  };
-  const brow = (s: number, i: 0 | 1): Joint => {
-    const x = s * b.head.w * f.gap * 1.04, y = b.head.h * f.brow.y + f.brow.lift[i];
-    return { p: [x, y, faceZ(b, f, x, y) + 0.002], r: [-0.2, s * 0.4, -s * f.brow.tilt[i]] };
-  };
-  const arm = (s: number): Joint => ({ p: [s * b.armX, b.neckY - 0.13 - chestY, 0] });
-  const sub = (a: P3, c: P3): P3 => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
-  const out = {
-    hips: { p: [0, wy, 0] }, chest: { p: [0, chestY - wy, 0] }, skF: { p: [0, 0, 0] }, skB: { p: [0, 0, 0] }, skL: { p: [0, 0, 0] }, skR: { p: [0, 0, 0] },
-    head: { p: [0, hy - chestY, 0.02] }, eyeL: eye(1), eyeR: eye(-1), irisL: { p: [0, 0, 0] }, irisR: { p: [0, 0, 0] }, lidL: { p: [0, 0, 0] }, lidR: { p: [0, 0, 0] },
-    browL: brow(1, 0), browR: brow(-1, 1), mouth: { p: [0, -b.head.h * MOUTH_Y, faceZ(b, f, 0, -b.head.h * MOUTH_Y)] }, hair: { p: [0, 0, 0] },
-    hat: { p: [0, b.head.h * HAT.y, -0.02], r: HAT.tilt }, hatMid: { p: hatPath[0] }, hatTip: { p: sub(hatPath[1], hatPath[0]) }, lamp: { p: sub(hatPath[2], hatPath[1]) },
-    armL: arm(1), armR: arm(-1), foreL: { p: [0, -b.arm * 0.5, 0] }, foreR: { p: [0, -b.arm * 0.5, 0] }, handL: { p: [0, -b.arm * 0.5, 0] }, handR: { p: [0, -b.arm * 0.5, 0] },
-    curlL: { p: [0, -0.104 * b.hand, 0] }, tipL: { p: [0, -0.05 * b.hand, 0] }, curlR: { p: [0, -0.104 * b.hand, 0] }, tipR: { p: [0, -0.05 * b.hand, 0] },
-    footL: { p: [b.footX, 0, 0] }, footR: { p: [-b.footX, 0, 0] },
-  } as Record<BoneName, Joint>;
-  for (const end of ["f", "b"] as const) {
-    let last: P3 = [0, chestY, 0];
-    for (let i = 0; i < 5; i++) {
-      tailPoint(b, end, i / 5, v);
-      const at: P3 = [v.x, v.y, v.z];
-      out[`${end}${i}` as BoneName] = { p: sub(at, last) };
-      last = at;
+const minus = (a: P3, c: P3): P3 => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
+
+/** The left hand drawn 0.19 m long, in hand space: wrist at the origin, fingers down, back of the hand to +X, thumb side to +Z. Each digit runs joint, joint, joint, tip. */
+export const HAND: Record<Digit, { at: [P3, P3, P3, P3]; /** Thickness at each. */ r: [number, number, number, number]; /** The way the pad faces. */ pad: P3 }> = {
+  thumb: { at: [[-0.004, -0.016, 0.02], [-0.014, -0.05, 0.0435], [-0.0195, -0.079, 0.0555], [-0.0235, -0.1035, 0.0615]], r: [0.0135, 0.0112, 0.0103, 0.0086], pad: [-0.62, 0, -0.78] },
+  index: { at: [[0.0035, -0.088, 0.0265], [0.0025, -0.131, 0.0305], [-0.001, -0.1565, 0.0322], [-0.0055, -0.1775, 0.0332]], r: [0.0104, 0.0094, 0.0082, 0.007], pad: [-1, 0, 0] },
+  middle: { at: [[0.0055, -0.0905, 0.006], [0.0045, -0.138, 0.0072], [0.0005, -0.1665, 0.0078], [-0.0045, -0.19, 0.008]], r: [0.0106, 0.0096, 0.0084, 0.0072], pad: [-1, 0, 0] },
+  ring: { at: [[0.0035, -0.086, -0.0135], [0.002, -0.1295, -0.0155], [-0.0025, -0.157, -0.0163], [-0.008, -0.18, -0.0167]], r: [0.01, 0.009, 0.0079, 0.0068], pad: [-1, 0, 0] },
+  little: { at: [[-0.001, -0.077, -0.0315], [-0.003, -0.111, -0.0365], [-0.0065, -0.1315, -0.0388], [-0.011, -0.1505, -0.0402]], r: [0.0089, 0.0079, 0.0069, 0.0059], pad: [-1, 0, 0] },
+};
+/** From the drawn left hand to a wizard's own: e is 1 for the left and -1 for the right. */
+export const handFit = (b: Body, e: number) => mat([0, 0, 0], [0, 0, 0], [e * b.hand * b.palm, b.hand, b.hand * b.palm]);
+/** Digit bones lie along the digit and bend about their own Z: minus closes the left hand, plus the right. */
+function digits(b: Body, e: number, out: Partial<Record<BoneName, Joint>>) {
+  const fit = handFit(b, e), side = e > 0 ? "L" : "R", X = new Vector3(), Y = new Vector3(), Z = new Vector3(), turn = new Euler();
+  for (const d of DIGITS) {
+    const at = HAND[d].at.map((p) => new Vector3(...p).applyMatrix4(fit)), pad = new Vector3(...HAND[d].pad); pad.x *= e;
+    let up = new Matrix4();
+    for (const i of [0, 1, 2] as const) {
+      Y.copy(at[i]).sub(at[i + 1]).normalize(); X.copy(pad).multiplyScalar(-e).addScaledVector(Y, pad.dot(Y) * e).normalize(); Z.crossVectors(X, Y);
+      const here = new Matrix4().makeBasis(X, Y, Z).setPosition(at[i]), own = up.clone().invert().multiply(here);
+      turn.setFromRotationMatrix(own);
+      out[`${d}${i}${side}`] = { p: [own.elements[12], own.elements[13], own.elements[14]], r: [turn.x, turn.y, turn.z] };
+      up = here;
     }
   }
-  return out;
+}
+/**
+ * Local rest pose of every bone: standing straight, arms hanging, palms to the thighs. `features` places the eyes, brows, jaw and lips:
+ * headJoints() in head.ts. Without them they wait in the middle of the head. hatPath gives the bends of a floppy hat, in hat space.
+ */
+export function restPose(b: Body, features: Partial<Record<BoneName, Joint>> = {}, hatPath: [P3, P3, P3] = [[0, 0.2, 0], [0, 0.3, 0], [0, 0.4, 0]]): Record<BoneName, Joint> {
+  const v = new Vector3(), L = b.neckY - b.forkY, o: P3 = [0, 0, 0];
+  const spine: P3 = [0, b.forkY + L * 0.24, -0.008], chest: P3 = [0, lerp(b.neckY, b.hemY, 0.3), -0.015], neck: P3 = [0, b.neckY - 0.045, -0.04], head: P3 = [0, headY(b), 0.024], clav: P3 = [0.025, b.neckY - 0.075, 0.01];
+  const at = (p: P3): Joint => ({ p });
+  const out: Partial<Record<BoneName, Joint>> = {
+    root: at(o), hips: at([0, b.hipY, 0]), spine: at(minus(spine, [0, b.hipY, 0])), chest: at(minus(chest, spine)), neck: at(minus(neck, chest)), head: at(minus(head, neck)),
+    eyeL: at(o), eyeR: at(o), irisL: at(o), irisR: at(o), lidL: at(o), lidR: at(o), lidLowL: at(o), lidLowR: at(o), browL: at(o), browR: at(o), mouth: at(o), jaw: at(o), lipUp: at(o), cornerL: at(o), cornerR: at(o), hair: at(o),
+    hat: { p: [0, b.head.h * HAT.y, -0.012], r: HAT.tilt }, hatMid: at(hatPath[0]), hatTip: at(minus(hatPath[1], hatPath[0])), lamp: at(minus(hatPath[2], hatPath[1])), ...features,
+  };
+  for (const s of SKIRT) { const r = b.robe.w(0.7); out[s.name] = at([0, waistY(b) - b.hipY, 0]); out[s.low] = at([Math.sin(s.a) * r, b.kneeY + 0.1 - waistY(b), Math.cos(s.a) * r]); }
+  for (const e of [1, -1]) {
+    const s = e > 0 ? "L" : "R", c: P3 = [e * clav[0], clav[1], clav[2]];
+    out[`clav${s}`] = at(minus(c, chest)); out[`cap${s}`] = out[`arm${s}`] = at(minus([e * b.armX, armTop(b), SHOULDER_Z], c));
+    out[`fore${s}`] = at([0, -b.arm * ELBOW, 0]); out[`sleeve${s}`] = at([0, -b.arm * 0.1, 0]); out[`hand${s}`] = at([0, -b.arm * (1 - ELBOW), 0]);
+    out[`thigh${s}`] = at([e * b.footX, 0, 0]); out[`shin${s}`] = at([0, b.kneeY - b.hipY, 0]); out[`foot${s}`] = at([0, b.ankleY - b.kneeY, 0]); out[`toe${s}`] = at([0, 0.03 * b.boot - b.ankleY, 0.125 * b.boot]);
+    digits(b, e, out);
+  }
+  for (const end of ["f", "b"] as const) {
+    let last = chest;
+    for (let i = 0; i < 5; i++) {
+      tailPoint(b, end, i / 5, v);
+      const p: P3 = [v.x, v.y, v.z];
+      out[`${end}${i}` as BoneName] = at(minus(p, last));
+      last = p;
+    }
+  }
+  return out as Record<BoneName, Joint>;
 }
 export function restWorld(pose: Record<BoneName, Joint>): Matrix4[] {
   const out: Matrix4[] = [];

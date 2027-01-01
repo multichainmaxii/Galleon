@@ -4,28 +4,33 @@
  * Writes assets/card/lane.webp and assets/card/layers.bin with its list, layers.json. The server reads these; the browser never does.
  * The layers are those of bake-wizards.mjs, larger, lit by the street and cut from one fixed camera, so every piece knows its place from the middle of the head.
  *   body/R.B.P    robe R (six starters, three on sale) on build B in pose P: 1 holds a wand, 2 holds up a pet, 3 does both
- *   hand/S.B.P    skin S                 sash/G.B.P   guild colours      scarf/N.B.P
- *   face/S.C.F    skin, hair colour, face     hair/C.H     and tuck/C.H under a hat      hat/N
+ *   hand/S.B.P    hands and neck of skin S     belt/B.P   of a starter robe     sash/G.B.P   guild colours     trim/G.B.P   what they do to a starter robe     scarf/N.B.P
+ *   face/S.C.F    skin, hair colour, face     hair/C.H     and tuck/C.H under a hat; style 7 is long hair as a beard ties it     hat/N.H
  *   wand/N.B      in the hand of build B      pet/N        on the hand, on a stone post, or in the air
  */
 /** Pixels to the metre on the card. */
-const M = 520, FULL = 1248, DROP = 0.3;
+const M = 800, FULL = 1248, DROP = 0.3;
 const range = (n) => Array.from({ length: n }, (_, i) => i), cross = (...n) => n.reduce((all, k) => all.flatMap((a) => range(k).map((i) => [...a, i])), [[]]);
 const ROBES = ["robe-plum", "robe-tidesilk", "robe-aurum"], HATS = ["hat-crumple", "hat-lantern", "hat-comet"], SCARVES = ["scarf-candy", "scarf-aurora"], GUILDS = ["guild-cinderfox", "guild-mossbear", "guild-moonhare", "guild-stormwhale"];
 const WANDS = ["wand-bramble", "wand-toffee", "wand-tidebell", "wand-stormfork", "wand-emberheart", "wand-firstlight"], PETS = ["pet-owl", "pet-cat", "pet-toad", "pet-clinkling", "pet-dragon", "pet-moonmoth"];
 const look = (o = {}) => ({ body: 0, skin: 1, hair: 1, hairColor: 1, face: 0, robe: 5, ...o }), robed = (i) => (i < 6 ? [{ robe: i }, {}] : [{}, { robe: ROBES[i - 6] }]), pose = (p) => ({ ...(p & 1 ? { wand: WANDS[1] } : {}), ...(p & 2 ? { pet: PETS[0] } : {}) });
 /** Windows on the picture in pixels from the middle of the head: left, top, width, height. */
-const BODY_BOX = [-440, -190, 880, 720], HEAD_BOX = [-190, -190, 380, 420], HAT_BOX = [-270, -330, 540, 520], WAND_BOX = [-560, -460, 620, 800];
+const BODY_BOX = [-440, -60, 880, 560], HEAD_BOX = [-170, -190, 340, 460], HAT_BOX = [-270, -400, 540, 480], WAND_BOX = [-620, -460, 640, 900];
+/** Where full hands are held up, [out, up, forward] from the shoulder in arm lengths: the wand beside the face, clear of the words, and the pet where the lantern finds it. */
+const HOLD = { wand: [0.02, -0.08, 0.56], pet: [0.3, -0.28, 0.6] };
+const COMBED = [...range(7).map((hair) => ({ hair, face: 3 })), { hair: 5, face: 4 }];
 /** `over` is a layer that also carries its own shade; `under` hides what is behind it; `cast` only throws a shadow. */
 const CELLS = {
-  ...Object.fromEntries(cross(9, 4, 4).map(([r, body, p]) => { const [l, o] = robed(r); return [`body/${r}.${body}.${p}`, { box: BODY_BOX, who: [look({ ...l, body }), { ...o, ...pose(p) }], show: ["robe"], under: ["hand"], cast: ["head", "hair"] }]; })),
-  ...Object.fromEntries(cross(6, 4, 4).map(([skin, body, p]) => [`hand/${skin}.${body}.${p}`, { box: BODY_BOX, who: [look({ skin, body }), pose(p)], show: ["hand"], under: ["robe"] }])),
-  ...Object.fromEntries(cross(4, 4, 4).map(([g, body, p]) => [`sash/${g}.${body}.${p}`, { box: BODY_BOX, who: [look({ body }), { guild: GUILDS[g], ...pose(p) }], over: ["sash"], under: ["robe", "hand"] }])),
-  ...Object.fromEntries(cross(2, 4, 4).map(([n, body, p]) => [`scarf/${n}.${body}.${p}`, { box: BODY_BOX, who: [look({ body }), { scarf: SCARVES[n], ...pose(p) }], over: ["top"], under: ["head", "robe", "hand"] }])),
-  ...Object.fromEntries(cross(6, 8, 6).map(([skin, hairColor, face]) => [`face/${skin}.${hairColor}.${face}`, { box: HEAD_BOX, who: [look({ skin, hairColor, face }), {}], show: ["head"], under: ["robe"], cast: ["hair"] }])),
-  ...Object.fromEntries(cross(8, 7).map(([hairColor, hair]) => [`hair/${hairColor}.${hair}`, { box: HEAD_BOX, who: [look({ hairColor, hair }), {}], over: ["hair"], under: ["head", "robe"] }])),
-  ...Object.fromEntries(cross(8, 7).map(([hairColor, hair]) => [`tuck/${hairColor}.${hair}`, { box: HEAD_BOX, who: [look({ hairColor, hair }), { hat: HATS[0] }], over: ["hair"], under: ["head", "robe"] }])),
-  ...Object.fromEntries(HATS.map((hat, n) => [`hat/${n}`, { box: HAT_BOX, who: [look(), { hat }], over: ["top"], under: ["head", "robe"], extra: "hat" }])),
+  ...Object.fromEntries(cross(9, 4, 4).map(([r, body, p]) => { const [l, o] = robed(r); return [`body/${r}.${body}.${p}`, { box: BODY_BOX, who: [look({ ...l, body }), { ...o, ...pose(p) }], show: ["robe"], under: ["hand", "neck"], cast: ["head", "hair"] }]; })),
+  ...Object.fromEntries(cross(6, 4, 4).map(([skin, body, p]) => [`hand/${skin}.${body}.${p}`, { box: BODY_BOX, who: [look({ skin, body }), pose(p)], show: ["hand", "neck"], under: ["robe"], cast: ["head", "hair"] }])),
+  ...Object.fromEntries(cross(4, 4).map(([body, p]) => [`belt/${body}.${p}`, { box: BODY_BOX, who: [look({ body }), pose(p)], over: ["belt"], under: ["robe", "hand"] }])),
+  ...Object.fromEntries(cross(4, 4, 4).map(([g, body, p]) => [`sash/${g}.${body}.${p}`, { box: BODY_BOX, who: [look({ body }), { guild: GUILDS[g], ...pose(p) }], over: ["sash"], under: ["robe", "trim", "hand"] }])),
+  ...Object.fromEntries(cross(4, 4, 4).map(([g, body, p]) => [`trim/${g}.${body}.${p}`, { box: BODY_BOX, who: [look({ body }), { guild: GUILDS[g], ...pose(p) }], over: ["trim"], under: ["robe", "hand", "neck"] }])),
+  ...Object.fromEntries(cross(2, 4, 4).map(([n, body, p]) => [`scarf/${n}.${body}.${p}`, { box: BODY_BOX, who: [look({ body }), { scarf: SCARVES[n], ...pose(p) }], most: 0.4, over: ["top"], under: ["head", "neck", "robe", "hand"] }])),
+  ...Object.fromEntries(cross(6, 8, 6).map(([skin, hairColor, face]) => [`face/${skin}.${hairColor}.${face}`, { box: HEAD_BOX, who: [look({ skin, hairColor, face, hair: 0 }), {}], show: ["head"], under: ["robe"] }])),
+  ...Object.fromEntries(cross(8, 8).map(([hairColor, style]) => [`hair/${hairColor}.${style}`, { box: HEAD_BOX, who: [look({ hairColor, ...COMBED[style] }), {}], over: ["hair"], under: ["head", "neck", "robe"] }])),
+  ...Object.fromEntries(cross(8, 8).map(([hairColor, style]) => [`tuck/${hairColor}.${style}`, { box: HEAD_BOX, who: [look({ hairColor, ...COMBED[style] }), { hat: HATS[0] }], over: ["hair"], under: ["head", "neck", "robe"] }])),
+  ...Object.fromEntries(cross(3, 8).map(([n, style]) => [`hat/${n}.${style}`, { box: HAT_BOX, who: [look(COMBED[style]), { hat: HATS[n] }], over: ["top"], under: ["head", "neck", "hair", "robe"], extra: "hat", most: 0.42 }])),
   ...Object.fromEntries(cross(6, 4).map(([n, body]) => [`wand/${n}.${body}`, { box: WAND_BOX, who: [look({ body }), { wand: WANDS[n] }], show: [], under: ["robe", "hand"], extra: "wand" }])),
   ...Object.fromEntries(PETS.map((pet, n) => [`pet/${n}`, { pet }])),
 };
@@ -48,8 +53,8 @@ async function bake() {
 
   /** Half a minute at a time, giving the machine back in between. */
   async function session() {
-    const lock = path.join(os.tmpdir(), "galleon-browser.lock"); let browser;
-    for (;;) { try { fs.mkdirSync(lock); break; } catch { try { if (Date.now() - fs.statSync(lock).mtimeMs > 90000) fs.rmdirSync(lock); } catch {} await new Promise((r) => setTimeout(r, 400)); } }
+    const own = path.join(os.tmpdir(), "galleon-browser.lock"), lock = process.env.BROWSER_LOCK ?? own; let browser;
+    for (;;) { try { fs.mkdirSync(lock); break; } catch { try { if (lock === own && Date.now() - fs.statSync(lock).mtimeMs > 90000) fs.rmdirSync(lock); } catch {} await new Promise((r) => setTimeout(r, 400)); } }
     try {
       browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
       const page = await browser.newPage(); page.on("console", (m) => { if (["error", "warning", "info"].includes(m.type())) console.log(m.text().slice(0, 900)); }); page.on("pageerror", (e) => console.log(String(e)));
@@ -57,32 +62,22 @@ async function bake() {
       for (const start = Date.now(); todo.length && Date.now() - start < 24000; ) {
         const id = todo[0];
         if (id === "lane") { await sharp(Buffer.from((await page.evaluate(async () => (await window.__studio).lane())).split(",")[1], "base64")).resize(1200, 675).webp({ quality: 92, effort: 6, smartSubsample: true }).toFile(dir + "lane.webp"); todo.shift(); break; }
-        const got = await page.evaluate(async ([id, rays]) => (await window.__studio).cell(id, rays), [id, draft ? 6 : 20]), px = Buffer.from(got.px, "base64"), [x, y, w, h] = got.box;
+        const got = await page.evaluate(async ([id, rays]) => (await window.__studio).cell(id, rays), [id, draft ? 6 : 28]), px = Buffer.from(got.px, "base64"), [x, y, w, h] = got.box;
         // Only what is there is kept, with its place.
         let l = w, t = h, r = -1, b = -1; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (px[(j * w + i) * 4 + 3] > 2) { if (i < l) l = i; if (i > r) r = i; if (j < t) t = j; if (j > b) b = j; }
         if (r < 0) { l = t = 0; r = b = 0; }
-        const W = r - l + 1, H = b - t + 1, image = await sharp(px, { raw: { width: w, height: h, channels: 4 } }).extract({ left: l, top: t, width: W, height: H }).webp({ quality: 84, alphaQuality: 90, effort: 5, smartSubsample: true }).toBuffer();
+        const W = r - l + 1, H = b - t + 1, image = await sharp(px, { raw: { width: w, height: h, channels: 4 } }).extract({ left: l, top: t, width: W, height: H }).webp({ quality: id.startsWith("face") || id.startsWith("body") ? 82 : 74, alphaQuality: 80, effort: 5, smartSubsample: true }).toBuffer();
         have.set(id, [image, [x + l, y + t, W, H]]); if (got.crown) lists.crowns[id.split(".")[1]] = got.crown; if (got.perch) lists.perch[id.split(".")[1]] = got.perch; todo.shift();
       }
-    } finally { await browser?.close(); try { fs.rmdirSync(lock); } catch {} }
+    } finally { await browser?.close(); try { fs.rmdirSync(lock); } catch {} } // Time for anybody who waits for the lock to take it.
+    await new Promise((r) => setTimeout(r, 4000));
   }
 }
 
 async function studio() {
-  const T = await import("three"), { forge, wet, lamps, trimLamps, bakeLamps } = await import("@/three/surface"), { makeAvatar } = await import("@/three/avatar"), { Batch } = await import("@/three/avatar/sculpt"), { HEAD: SKULL } = await import("@/three/avatar/face");
-  const { B, BODY, EYE_YAW, FACE, headY } = await import("@/three/avatar/rig"), { BODIES, FACES } = await import("@/lib/look"), { makePet } = await import("@/three/props");
-  const V3 = (...a) => new T.Vector3(...a), SS = 2, YAW = 0.3, HANDS = new Set(["handL", "curlL", "tipL", "handR", "curlR", "tipR"].map((n) => B[n]));
-
-  // A wizard is baked into one mesh. Note which part of the body every vertex was added for, so parts can be hidden.
-  const add = Batch.prototype.add, build = Batch.prototype.build; let phase = "robe";
-  Batch.prototype.add = function (g, paint, bind, o = {}) {
-    const from = this.pos.length / 3; add.call(this, g, paint, bind, o);
-    if (phase === "robe" && bind === B.head) phase = "head"; // Beards are combed nine strands to the clump, and belong to the face.
-    else if (phase === "head" && o.at === SKULL.at && o.mat === "fur" && o.strands !== 9) phase = "hair";
-    else if (phase === "hair" && !(bind === B.head || (o.at === SKULL.at && o.mat === "fur"))) phase = "top";
-    (this.tags ??= []).push([from, this.pos.length / 3, phase === "robe" && HANDS.has(this.si[from * 4]) ? "hand" : phase === "robe" && /\bguild\d* \(/.test(new Error().stack) ? "sash" : phase]);
-  };
-  Batch.prototype.build = function () { const g = build.call(this); if (g) g.userData.tags = this.tags; return g; };
+  const T = await import("three"), { forge, wet, lamps, trimLamps, bakeLamps } = await import("@/three/surface"), { person, shade } = await import("./wizard.mjs");
+  const { BODY } = await import("@/three/avatar/rig"), { makePet } = await import("@/three/props");
+  const V3 = (...a) => new T.Vector3(...a), SS = 2, YAW = 0.3;
 
   const gl = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.setSize(8, 8); gl.toneMapping = T.NoToneMapping; gl.shadowMap.type = T.PCFShadowMap;
 
@@ -104,14 +99,14 @@ async function studio() {
   const open = async () => { gl.shadowMap.enabled = true; gl.shadowMap.autoUpdate = false; await forge(gl, 2); wet.value = 0; lamps.length = 0; trimLamps(0, 0, 1); scene.environment = new T.PMREMGenerator(gl).fromScene(room, 0).texture; };
   // The street lamp stands to the right and a little in front, the moon is behind on the left, and the lamp's wall glows at the wizard's back.
   const LANTERN = V3(0.72, 0.52, 0.55).normalize(), MOON = V3(-0.85, 0.4, -0.5).normalize(), WALL = V3(0.8, 0.2, -0.6).normalize(), LANE = V3(-0.5, 0.1, 0.85).normalize();
-  const sky = (d, c) => { const k = (a, p) => Math.exp(-(1 - d.dot(a)) * p), l = k(LANTERN, 7), u = k(MOON, 7), b = k(WALL, 8), n = k(LANE, 3); return c.setRGB(0.07 + 1.9 * l + 0.25 * u + 0.8 * b + 0.16 * n, 0.08 + 1.3 * l + 0.45 * u + 0.45 * b + 0.18 * n, 0.11 + 0.75 * l + 0.9 * u + 0.2 * b + 0.24 * n); };
+  const sky = (d, c) => { const k = (a, p) => Math.exp(-(1 - d.dot(a)) * p), l = k(LANTERN, 7), u = k(MOON, 7), b = k(WALL, 8), n = k(LANE, 3); return c.setRGB(0.07 + 1.9 * l + 0.25 * u + 0.8 * b + 0.16 * n, 0.08 + 1.3 * l + 0.45 * u + 0.45 * b + 0.18 * n, 0.11 + 0.75 * l + 0.5 * u + 0.2 * b + 0.24 * n); };
   const vec = (v) => `vec3(${v.toArray().map((x) => x.toFixed(4))})`;
   const room = new T.Scene(); room.add(new T.Mesh(new T.SphereGeometry(10, 64, 40), new T.ShaderMaterial({ side: T.BackSide, vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: `varying vec3 d; float k(vec3 a, float p){ return exp(-(1. - dot(normalize(d), a)) * p); } float box(vec3 a, float w){ return smoothstep(w, w + .03, dot(normalize(d), a)); }
-void main(){ vec3 c = vec3(.035, .04, .055) + vec3(9., 5.6, 2.8) * box(${vec(LANTERN)}, .955) + vec3(.9, .5, .24) * k(${vec(LANTERN)}, 7.) + vec3(1.5, 2.6, 4.6) * box(${vec(MOON)}, .95) + vec3(1.1, .6, .28) * k(${vec(WALL)}, 6.) + vec3(.07, .09, .13) * k(${vec(LANE)}, 2.); gl_FragColor = vec4(c, 1.); }` })));
+void main(){ vec3 c = vec3(.035, .04, .055) + vec3(9., 5.6, 2.8) * box(${vec(LANTERN)}, .955) + vec3(.9, .5, .24) * k(${vec(LANTERN)}, 7.) + vec3(1., 1.5, 2.3) * box(${vec(MOON)}, .95) + vec3(1.1, .6, .28) * k(${vec(WALL)}, 6.) + vec3(.07, .09, .13) * k(${vec(LANE)}, 2.); gl_FragColor = vec4(c, 1.); }` })));
   const scene = new T.Scene(); scene.environmentIntensity = 0.5;
   const lamp = (size, soft) => { const l = new T.DirectionalLight("#fff", 1); l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.radius = soft; scene.add(l, l.target); return l; };
-  const key = lamp(1536, 1), rim = lamp(1024, 1), fill = lamp(768, 2), cam = new T.PerspectiveCamera(16, 1, 0.1, 60), warm = new T.Color("#ffc78a"), cool = new T.Color("#7ea6e0"), black = new T.Color(0, 0, 0), white = new T.Color(1, 1, 1), c0 = new T.Color(), v0 = V3();
+  const key = lamp(1536, 1), rim = lamp(1024, 1), fill = lamp(768, 2), cam = new T.PerspectiveCamera(16, 1, 0.1, 60), warm = new T.Color("#ffcf9c"), cool = new T.Color("#7ea6e0"), black = new T.Color(0, 0, 0), white = new T.Color(1, 1, 1), c0 = new T.Color(), v0 = V3();
 
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2)), flat = new T.Scene(), eye = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
   const pass = (body, uniforms, more = {}) => new T.ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: `varying vec2 vUv; ${body}`, uniforms, depthTest: false, depthWrite: false, blending: T.NoBlending, toneMapped: false, ...more });
@@ -138,7 +133,7 @@ void main(){ vec4 s = vec4(0.); for (int y = 0; y < ${SS}; y++) for (int x = 0; 
     const spin = V3(), side = V3(); sum.uniforms.k.value = 1 / rays; sum.uniforms.a.value = one.texture;
     for (let i = 0; i < rays; i++) {
       const jog = (d, r, a, b) => { const t = Math.sqrt(halton(i + 1, a)) * r, p = halton(i + 1, b) * 6.2832; side.crossVectors(d, V3(0, 1, 0)).normalize(); return spin.crossVectors(side, d).multiplyScalar(Math.sin(p) * t).addScaledVector(side, Math.cos(p) * t).add(d).normalize(); };
-      set(key, jog(LANTERN, 0.2, 2, 3), 5.4, warm); set(rim, jog(MOON, 0.2, 3, 2), 4.6, cool);
+      set(key, jog(LANTERN, 0.2, 2, 3), 5.4, warm); set(rim, jog(MOON, 0.2, 3, 2), 1.7, cool);
       const b = halton(i + 1, 5) * 1.5 - 0.5, a = halton(i + 1, 7) * 6.2832, r = Math.sqrt(Math.max(0, 1 - b * b)), d = V3(Math.cos(a) * r, b, Math.sin(a) * r); set(fill, d, 2.1, sky(d, c0));
       gl.shadowMap.needsUpdate = true; cam.setViewOffset(FULL * SS, FULL * SS, (FULL / 2 + x) * SS + halton(i + 1, 2) - 0.5, (FULL / 2 - DROP * M + y) * SS + halton(i + 1, 3) - 0.5, w * SS, h * SS);
       for (const [bg, to] of [[black, on], [white, off]]) { scene.background = bg; gl.setRenderTarget(one); gl.render(scene, cam); draw(sum, to); }
@@ -154,38 +149,6 @@ void main(){ vec4 s = vec4(0.); for (int y = 0; y < ${SS}; y++) for (int x = 0; 
   /** Where a point falls, in pixels from the middle of the head. */
   const spot = (p) => { const q = p.clone().project(cam); return [Math.round(q.x * FULL / 2), Math.round(-q.y * FULL / 2 + DROP * M)]; };
 
-  const hide = new T.MeshBasicMaterial({ colorWrite: false }), ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), back = new T.MeshBasicMaterial({ colorWrite: false });
-  // A sash lies over the cape in the picture: the robe only hides what goes round behind.
-  back.onBeforeCompile = (m) => { m.vertexShader = m.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvec4 deep = projectionMatrix * (mvPosition - vec4(0., 0., .16, 0.)); gl_Position.z = deep.z / deep.w * gl_Position.w;"); };
-  /** Stands the wizard still and calm, and cuts it into parts. */
-  function person([look, outfit]) {
-    phase = "robe"; const who = makeAvatar(look, outfit, 2), o = who.object, bone = (n) => o.getObjectByName(n), body = BODY[BODIES[look.body]], face = FACE[FACES[look.face]];
-    // Between two blinks.
-    let lid = 9, calm = 0; for (let t = 1; t < 5; t += 0.1) { who.update(0, t); if (bone("lidL").rotation.x < lid) { lid = bone("lidL").rotation.x; calm = t; } } who.update(0, calm);
-    for (const n of ["hips", "head", "hair", "hatMid", "hatTip"]) bone(n).rotation.set(0, 0, 0); bone("hips").position.x = 0; bone("chest").scale.set(1, 1, 1);
-    for (const [n, e] of [["irisL", 1], ["irisR", -1]]) bone(n).rotation.set(-face.gaze[1], face.gaze[0] * 0.6 + 0.16 - e * EYE_YAW * 0.92, 0);
-    bone("head").position.y -= 0.004 * Math.sin(calm * 1.9);
-    const wand = outfit.wand ? bone("handR").children.find((c) => c.isGroup && !c.isBone) : null, perch = bone("handL").children.find((c) => c.isGroup && !c.isBone);
-    // The wand is held upright beside the face, clear of the words.
-    if (wand) { const [a, b, g] = [[-0.15, 0, -0.34], [-2.0, 0, -0.12], 2.5]; bone("armR").rotation.set(...a); bone("foreR").rotation.set(...b); wand.rotation.x = g; }
-    // The comet is caught passing behind, high enough to show its whole tail.
-    const comet = bone("hat").children.find((c) => c.isGroup && !c.isBone); if (comet) comet.rotation.set(0.62, 4.45, 0);
-    // A pet is carried close, where the lantern finds it.
-    if (outfit.pet) { bone("armL").rotation.set(-0.35, 0, 0.45); bone("foreL").rotation.set(-1.3, 0, 0.85); }
-    scene.add(o);
-    const meshes = []; o.traverse((m) => { if (m.isSkinnedMesh && m.geometry.userData.tags) meshes.push(m); });
-    const parts = {}; for (const m of meshes) {
-      const tags = m.geometry.userData.tags, ix = m.geometry.index.array, lists = {}, of = new Array(m.geometry.attributes.position.count); for (const [a, b, t] of tags) of.fill(t, a, b);
-      for (let i = 0; i < ix.length; i += 3) (lists[of[ix[i]]] ??= []).push(ix[i], ix[i + 1], ix[i + 2]);
-      for (const [t, list] of Object.entries(lists)) { const g = m.geometry.clone(); g.setIndex(list); const p = new T.SkinnedMesh(g, m.material); p.userData.paint = m.material; p.castShadow = p.receiveShadow = true; p.frustumCulled = false; p.bind(m.skeleton, new T.Matrix4()); m.parent.add(p); (parts[t] ??= []).push(p); }
-      m.visible = false;
-    }
-    o.updateMatrixWorld(true);
-    const mine = new Set(Object.values(parts).flat()), extras = []; o.traverse((m) => { if ((m.isMesh || m.isPoints) && !mine.has(m) && !meshes.includes(m)) { let kind = "hat"; for (let p = m; p; p = p.parent) { if (p === wand) kind = "wand"; if (p === perch) kind = "pet"; } extras.push([m, kind, m.visible]); } });
-    return { parts, body, hy: headY(body) * body.scale, perch: outfit.pet ? perch.getWorldPosition(V3()) : null,
-      pose(show, under = [], cast = [], extra = "") { for (const [t, list] of Object.entries(parts)) for (const p of list) { const s = show.includes(t), u = under.includes(t), c = cast.includes(t); p.visible = s || u || c; p.material = s ? p.userData.paint : u ? (show[0] === "sash" && t === "robe" ? back : hide) : ghost; p.renderOrder = s ? 0 : -9; } for (const [m, kind, was] of extras) m.visible = was && kind === extra; },
-      done() { o.removeFromParent(); for (const list of Object.values(parts)) for (const p of list) p.geometry.dispose(); who.dispose(); } };
-  }
   const PET = {
     "pet-owl": { yaw: 0.25, t: 1 }, "pet-clinkling": { yaw: 0.25, t: 1 }, "pet-cat": { yaw: -0.1, t: 1, post: 1.15 }, "pet-toad": { yaw: 0.05, t: 1, post: 1.5 }, "pet-dragon": { yaw: -0.2, t: 3.48, post: 1.4 }, "pet-moonmoth": { yaw: 0.2, t: 0.5 },
   };
@@ -200,14 +163,17 @@ void main(){ vec4 s = vec4(0.); for (int y = 0; y < ${SS}; y++) for (int x = 0; 
       if (stone) { stone.rotation.y = -0.1; stone.castShadow = stone.receiveShadow = true; scene.add(stone); } scene.updateMatrixWorld(true);
       px = await expose(box, V3(0, 0, 0), YAW, rays, 1); it.object.removeFromParent(); stone?.removeFromParent(); it.dispose();
     } else {
-      const it = person(c.who), mid = V3(0, it.hy, 0), take = () => expose(box, mid, YAW, rays);
+      const it = person(scene, c.who, HOLD), mid = V3(0, it.hy, 0), take = () => expose(box, mid, YAW, rays);
       if (c.show) {
-        it.pose(c.show, c.under, c.cast, c.extra); px = await take(); aim(mid, YAW); if (id.startsWith("body/0")) { crown = [it.body.head.h * it.body.scale / (BODY.round.head.h * BODY.round.scale), Math.round((it.hy * M))]; if (it.perch) perch = spot(it.perch); }
+        it.pose(c.show, c.under, c.cast, c.extra); px = await take(); aim(mid, YAW); if (id.startsWith("body/0")) { const { w, h } = it.body.head, r = BODY.round.head; crown = [w / r.w, h / r.h, Math.round(it.hy * M)]; if (it.perch) perch = spot(it.perch); }
       } else {
         it.pose(c.over, c.under, [], c.extra); px = await take();
         // The same with and without it: whatever got darker and is not covered is its shade. A brim's is lifted, or small faces are lost under it.
-        it.pose([...c.over, ...c.under, "hand"], [], [], c.extra); const full = await take(); it.pose([...c.under, "hand"]); const bare = await take();
-        for (let j = 0; j < px.length; j += 4) { const a = px[j + 3], y = (p) => p[j] * 0.3 + p[j + 1] * 0.6 + p[j + 2] * 0.1, was = y(bare) * (1 - a); if (was < 0.012 || a > 0.98) continue; const s = Math.min(c.extra ? 0.42 : 0.75, Math.max(0, 1 - Math.max(0, y(full) - y(px)) / was)); px[j + 3] = 1 - (1 - a) * (1 - (s < 0.05 ? 0 : s)); }
+        it.pose([...c.over, ...c.under, "hand"], [], [], c.extra); const full = await take();
+        // Faces are photographed bald, so the roots at the edge of the hair count as its shade.
+        const bald = /^(hair|tuck)/.test(id) ? person(scene, [{ ...c.who[0], hair: 0 }, c.who[1]], HOLD) : null; if (bald) it.pose([]);
+        (bald ?? it).pose([...c.under, "hand"]); const bare = await take(); bald?.done();
+        shade(px, full, bare, box[2], c.most ?? 0.75, 7);
       }
       it.done();
     }

@@ -80,7 +80,7 @@ function Hint() {
   if (visited) return null;
   if (!ready) return <div className="hint" role="status"><p>{late ? "The lamps are slow to light tonight." : "Lighting the lamps\u2026"}</p>{late && <button type="button" className="btn btn-small btn-oak" onClick={() => setView("plain")}>Use plain panels</button>}</div>;
   if (hover) return <div className="hint hint-place"><p><strong>{SHOP[hover].name}</strong> {SHOP[hover].tag}</p></div>;
-  return learned ? null : <div className="hint"><p>Drag to stroll. Tap a shop, or a shopkeeper.</p></div>;
+  return learned ? null : <div className="hint"><p>Drag up to walk, sideways to look. Tap a shop.</p></div>;
 }
 
 function Panels() {

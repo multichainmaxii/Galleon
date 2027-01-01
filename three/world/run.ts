@@ -3,21 +3,25 @@ import {
   Box3, DirectionalLight, Frustum, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D, type Material,
 } from "three";
 import { ITEM_BY_ID } from "@/lib/items";
+import type { Look, Outfit } from "@/lib/look";
 import { STREET } from "@/lib/site";
 import { getState, onStreet, setState, subscribe } from "@/lib/store";
 import type { Actor, Building, Fx, Quality } from "../contracts";
 import { makeRig, type Rig, type Spot } from "../controls";
-import { makeCrowd, makeMe, type MakeAvatar } from "../crowd";
+import { dressed as attire, glanceAt, makeCrowd, makeMe, stature, type MakeAvatar, type Ready } from "../crowd";
 import { makeResidents } from "../residents";
 import { makeOwlflight } from "../owlflight";
 import { doorstep, PLACES, PLACE_BY_ID, streetAt, type PlaceId } from "../path";
 import { makeFilm } from "../film";
 import { audition, CAP, ladder, makePace } from "../pace";
+import { sitting } from "../avatar/cloth";
+import { settleTags } from "../tags";
 import { bakeLamps, BODY_COUNT, bodies, dropForge, forge, lamps, moonward, trimLamps, type Lamp } from "../surface";
 import { burnAt, burnLight } from "../fx";
 import type { VaultBuilding } from "../halls/vault";
 import { disposeToys } from "../toy";
 import { haste, makeAfar, type Afar } from "./afar";
+import { makeDressing } from "./dressing";
 import { makeFlock } from "./flock";
 import { makeGate } from "./gate";
 import { makeGround } from "./ground";
@@ -29,7 +33,7 @@ import { makeSmoke } from "./smoke";
 
 export type StreetInfo = { calls: number; triangles: number; fps: number; quality: Quality; /** Pixels drawn per page pixel, and which chain of lens effects is on (0 plainest, 2 full). */ ratio: number; plan: Quality; /** Milliseconds a frame took in the opening benchmark. */ bench: number };
 export type StreetHandle = { dispose(): void; step(dt: number, frames?: number): void; info(): StreetInfo; /** Jump to a point along the alley, in metres. */ go(s: number): void; /** Where my wizard is along the alley. */ at(): number; /** For measuring: holds one rung of the quality ladder. */ pin(rung: number): void };
-export type Makers = { building(id: PlaceId, q: Quality): Building; avatar: MakeAvatar; fx(q: Quality): Fx };
+export type Makers = { building(id: PlaceId, q: Quality): Building; avatar: MakeAvatar; /** Gets the parts of wizards ready while loading. */ rehearse?(look: Look, outfit: Outfit, q: Quality, rest: () => Promise<void>, everyBuild?: boolean): Promise<void>; fx(q: Quality): Fx };
 type Later = { at: number; run(): void };
 
 /** Soft pools of shade that keep everybody's feet on the ground. */
@@ -37,7 +41,7 @@ function footing(count: number) {
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position.x, 0., -position.y, 1.); }`,
-    fragmentShader: `varying vec2 vP; void main(){ float a = max(0., 1. - length(vP)); gl_FragColor = vec4(.004, .005, .007, a * a * (3. - 2. * a) * .8); }`,
+    fragmentShader: `varying vec2 vP; void main(){ float a = max(0., 1. - length(vP)); gl_FragColor = vec4(.004, .005, .007, a * a * (3. - 2. * a) * .92); }`,
   });
   const mesh = new InstancedMesh(new PlaneGeometry(2, 2), m, count), at = new Matrix4();
   mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.count = 0;
@@ -60,8 +64,8 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const pause = () => new Promise<void>((done) => setTimeout(done, 0));
   const scene = new Scene(), film = makeFilm(renderer, q);
   lamps.length = 0; scene.environment = await forge(renderer, q, pause); scene.environmentIntensity = 0.9;
-  const key = new DirectionalLight("#9db4d6", 0.75), rim = new DirectionalLight("#5f7fae", 0.35);
-  scene.add(new HemisphereLight("#6f86ac", "#2a211b", 0.52), key, key.target, rim, rim.target);
+  const key = new DirectionalLight("#a3bbe0", 0.9), rim = new DirectionalLight("#86a2cc", 0.9);
+  scene.add(new HemisphereLight("#7a93bd", "#3d3027", 0.72), key, key.target, rim, rim.target);
   // Phones keep the painted shade under each wizard; a real shadow pass draws everybody twice.
   if (q === 2) { key.castShadow = true; key.shadow.mapSize.setScalar(1536); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: 1, far: 46 }); }
 
@@ -70,8 +74,9 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   // Build in slices so the page stays responsive underneath.
   const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
   const sky = add(makeSky(q)); await breathe();
-  const ground = add(makeGround(q)); await breathe();
+  const ground = add(makeGround(q, roomy)); await breathe();
   const houses = add(makeHouses(q)); await breathe();
+  const dressing = add(makeDressing(q)); await breathe();
   const posts = add(makeLamps(q, houses.glows)); add(makeSmoke(houses.pots, q)); await breathe();
   houses.object.traverse((n) => { if (n instanceof Mesh && n.renderOrder === 0 && ![n.material].flat().some((m: Material) => m.transparent)) n.renderOrder = -1; });
   const gate = add(makeGate(q)), arch = q < 2 ? makeAfar(gate.object, 0.025) : null; arch?.set(true); add(makeFlock(q)); await breathe();
@@ -91,12 +96,19 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   }
   // The lantern somebody is holding just out of frame: it finds the face at a shop door or in the builder.
   const face: Lamp = { x: 0, y: 2.2, z: 0, color: "#ffe2c4", power: 0, bare: true, live: true }; lamps.push(face);
-  bakeLamps(renderer); await breathe();
+  { // The market's lights are only for the bake: fog, puddles and mist go on choosing from the street lanterns.
+    const n = lamps.length; lamps.push(...dressing.lamps); bakeLamps(renderer); lamps.length = n;
+  }
+  await breathe();
   const vault = spots.find((s) => s.id === "vault")?.building as VaultBuilding | undefined;
-  const fx = add(make.fx(q)), me = makeMe(make.avatar, q), crowd = makeCrowd(make.avatar, q), folk = await makeResidents(make.avatar, q, breathe), feet = footing(22);
+  const mine = attire(); await make.rehearse?.(mine.look, mine.outfit, q, breathe, true); await breathe();
+  // Once the street is open, whoever turns up is modelled over several frames.
+  let started = false;
+  const ready: Ready = async (look, outfit, n) => make.rehearse?.(look, outfit, n, () => (started ? new Promise<void>((done) => setTimeout(done, 50)) : breathe()));
+  const fx = add(make.fx(q)), me = makeMe(make.avatar, q, async (look, outfit, n) => make.rehearse?.(look, outfit, n, breathe)), crowd = makeCrowd(make.avatar, q, ready), folk = await makeResidents(make.avatar, q, ready, breathe), feet = footing(22);
   scene.add(me.object, crowd.object, folk.object, feet.mesh);
 
-  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, started = false, bodyCount = 0, visited: PlaceId | null = null;
+  let raf = 0, lost = false, gone = false, last = 0, t = reduced ? 3 : 0, idle = 0, bodyCount = 0, visited: PlaceId | null = null;
   const rungs = ladder(q, roomy ? sharp : dpr, roomy), spark = new Vector3(), tmp = new Vector3(), look = new Vector3(); let pace = makePace(rungs.length, 0), bench = 0, pinned = false;
   /** The canvas never changes size to save time, since that stalls the whole page: only what is drawn behind it does. */
   let on = 0;
@@ -126,9 +138,9 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     if (!reduced) t += dt;
     time.value = t;
     for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= t) later.splice(i, 1)[0].run();
-    rig.update(dt, t); me.place(rig); me.update(dt, t); crowd.step(dt, t, rig); folk.step(dt, t, rig);
-    feet.clear(); feet.put(rig.stance.x, rig.stance.z, 0.72); crowd.each(feet.put); folk.each(feet.put);
-    bodies.value[0].set(rig.stance.x, 1.72, rig.stance.z); bodyCount = 1; folk.each(shadow); crowd.each(shadow); for (let i = bodyCount; i < 4; i++) bodies.value[i].y = 0;
+    rig.update(dt, t); me.place(rig); me.update(dt, t); crowd.step(dt, t, rig); folk.step(dt, t, rig); settleTags(reduced ? 1 : dt, rig.camera);
+    feet.clear(); feet.put(rig.stance.x, rig.stance.z, 0.66); crowd.each(feet.put); folk.each(feet.put);
+    bodies.value[0].set(rig.stance.x, stature(), rig.stance.z); bodyCount = 1; folk.each(shadow); crowd.each(shadow); for (let i = bodyCount; i < 4; i++) bodies.value[i].y = 0;
     sight.setFromProjectionMatrix(view.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse));
     const eye = rig.camera.position, near = [16, 30, 60][q], place = getState().place;
     if (place) visited = place; else if (rig.closeness() < 0.12) visited = null;
@@ -141,14 +153,16 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
     }
     {
       const k = rig.closeness(), dx = eye.x - rig.stance.x, dz = eye.z - rig.stance.z, n = Math.hypot(dx, dz) || 1;
-      face.power = 5.4 * k; face.x = rig.stance.x + (dx / n) * 1.9 + (dz / n) * 1.5; face.z = rig.stance.z + (dz / n) * 1.9 - (dx / n) * 1.5; face.y = 2.15;
+      // As in a painter's studio: one warm lamp, half way round to the side and well above the eyes, and the lane's own light let down.
+      face.power = 4 * k; face.x = rig.stance.x + (dx * 0.95 + dz * 1.3) / n; face.z = rig.stance.z + (dz * 0.95 - dx * 1.3) / n; face.y = stature() + 1; sitting.value.set(rig.stance.x, rig.stance.z, Math.min(1, k * 1.15));
+      me.object.userData.watch = k > 0.3 ? glanceAt(me.object, rig.stance.yaw, eye) : 0;
     }
     film.flare.value = burnLight.value; film.flareAt.copy(burnAt); film.focus(rig.lens.distance, rig.lens.depth);
     { // the lanterns worth burning are the ones ahead of the lens
       const c = streetAt(rig.s), k = (1 - rig.closeness()) * 5.5; trimLamps(rig.stance.x + c.tx * k, rig.stance.z + c.tz * k - 1.5, t);
     }
     gate.object.visible = eye.z > -1.0;
-    sky.follow(eye.x, eye.z); ground.near(eye.z); houses.near(-eye.z); posts.near(-eye.z);
+    sky.follow(eye.x, eye.z); ground.near(eye.z); houses.near(-eye.z); dressing.near(-eye.z); posts.near(-eye.z);
     for (const a of world) a.update(dt, t);
     // the lantern light walks with you, over your shoulder
     const c = streetAt(rig.s), yaw = place ? doorstep(PLACE_BY_ID[place]).yaw : Math.atan2(-c.tx, -c.tz);
@@ -194,7 +208,7 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const follow = () => {
     const st = getState(), lit = st.hover ?? st.place;
     if (lit !== hover) { for (const s of spots) if (s.id === hover || s.id === lit) s.building.hover(s.id === lit); hover = lit; wake(); }
-    if (st.me !== dressed.me || st.trying !== dressed.trying) { if (me.sync()) wake(); }
+    if (st.me !== dressed.me || st.trying !== dressed.trying) { me.sync(wake); }
     if (st.crowd !== dressed.crowd) wake();
     dressed = st; rig.sync();
   };
@@ -206,9 +220,9 @@ export async function runStreet(canvas: HTMLCanvasElement, opts: { quality: Qual
   const watcher = new ResizeObserver(fit); watcher.observe(canvas);
   fit(); me.sync(); follow(); advance(1 / 60);
   // Everybody already waiting in the lane is modelled now, not in the middle of a walk.
-  for (let i = 0; i < 12 && crowd.pending(); i++) { crowd.step(0, t, rig); await breathe(); }
+  for (let i = 0; i < 400 && crowd.pending(); i++) { crowd.step(0, t, rig); await breathe(); }
   scene.traverse((o) => { if (o instanceof Mesh) for (const m of [o.material].flat() as Material[]) m.forceSinglePass = true; });
-  for (const o of [houses.object, ground.object]) { o.updateMatrixWorld(true); o.traverse((n) => { n.matrixAutoUpdate = n.matrixWorldAutoUpdate = false; }); }
+  for (const o of [houses.object, ground.object, dressing.object]) { o.updateMatrixWorld(true); o.traverse((n) => { n.matrixAutoUpdate = n.matrixWorldAutoUpdate = false; }); }
   // Shaders depend on what they draw into, so they are prepared for the film, and then every corner of the street is drawn once out of sight.
   renderer.setRenderTarget(film.target); await renderer.compileAsync(scene, rig.camera).catch(() => undefined); renderer.setRenderTarget(null);
   const rehearse = (root: Object3D) => {

@@ -42,7 +42,7 @@ export function makeFilm(renderer: WebGLRenderer, q: Quality): Film {
   const main = new WebGLRenderTarget(4, 4, { ...slim, minFilter: LinearFilter, magFilter: LinearFilter, samples: [0, 4, 4][q], depthTexture: new DepthTexture(4, 4, UnsignedIntType) });
   const soft = () => new WebGLRenderTarget(4, 4, { ...(q === 2 ? { type: HalfFloatType } : slim), minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   const haze = rt(), lit = rt(), down = Array.from({ length: LEVELS }, soft), up = Array.from({ length: LEVELS - 1 }, soft);
-  const mood = { fog: new Color("#18232e"), far: new Color("#1f2e40"), density: { value: 0.0165 }, exposure: { value: 1.5 } }, flare = { value: 0 }, flareAt = new Vector3(0, -99, 0), eye = new Vector3(), unproject = new Matrix4(), clock = { value: 0 }, lens = { value: new Vector2(8, 0) }, texel = { value: new Vector2() };
+  const mood = { fog: new Color("#18232e"), far: new Color("#1f2e40"), density: { value: 0.009 }, exposure: { value: 1.95 } }, flare = { value: 0 }, flareAt = new Vector3(0, -99, 0), eye = new Vector3(), unproject = new Matrix4(), clock = { value: 0 }, lens = { value: new Vector2(8, 0) }, texel = { value: new Vector2() };
 
   const fog = pass(`varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInv; uniform vec3 uEye, uFog, uFar, uFlareAt; uniform float uDensity, uTime, uFlare; uniform vec3 uLamp[9]; uniform vec3 uLampC[9]; ${HASH}
 float vn(vec3 p){ vec2 i = floor(p.xz), f = fract(p.xz); f = f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y); }
@@ -67,14 +67,14 @@ void main(){ ${TAPS} gl_FragColor = all; }`.replace("uniform vec4 uH;", n ? "vec
   const grow = pass(`varying vec2 vUv; uniform sampler2D tSrc, tUp; uniform vec2 uPx; void main(){ vec3 c = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(tUp, vUv + vec2(x, y) * uPx).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(tSrc, vUv).rgb * .55 + c / 16. * .75, 1.); }`, { tSrc: { value: null }, tUp: { value: null }, uPx: texel });
   const ACES = `vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }`;
   const GRADE = `vec3 b = texture2D(tBloom, vUv).rgb; c = c * .92 + b * vec3(.115, .10, .092);
-  c *= uExposure * (1. - smoothstep(.12, .62, r2) * .62);
+  c *= uExposure * (1. - smoothstep(.14, .7, r2) * .4);
   // blue dusk and amber lamps meet in mauve; the film stock here will not hold it
-  float lo = min(c.r, c.b); c.g += max(0., lo + (max(c.r, c.b) - lo) * .2 - c.g) * .85;
+  float lo = min(c.r, c.b); c.g += max(0., lo + (max(c.r, c.b) - lo) * .26 - c.g) * .85;
   c = aces(c * .82); float l = dot(c, vec3(.2126, .7152, .0722));
   float live = smoothstep(.05, .3, c.g - max(c.r, c.b));
   c = mix(vec3(l), c, .86 + live * .3);
   c += mix(vec3(-.008, .001, .008), vec3(.020, .007, -.016), smoothstep(.06, .55, l)) * (1. - live);
-  c = mix(c, c * c * (3. - 2. * c), .4);
+  c = mix(c, c * c * (3. - 2. * c), .42);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));`;
   const lab = pass(`varying vec2 vUv; uniform sampler2D tLit, tB0, tB1, tBloom; uniform vec2 uPx; uniform float uTime, uExposure; ${HASH} ${ACES}
 void main(){ vec2 e = vUv - .5; float r2 = dot(e, e);

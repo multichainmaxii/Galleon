@@ -120,6 +120,16 @@ export type P4 = [number, number, number, number];
 export type AddOptions = { at?: Matrix4; crisp?: boolean; mat?: Mat; fx?: Fx; strands?: number };
 /** A light that is part of the material: glows with its own colour. */
 export const lit = (power: number): P4 => [0, 9, power, 0];
+/** A finished piece, already on its bones. */
+export type Clay = Readonly<Record<"pos" | "nor" | "col" | "mats" | "fx" | "si" | "sw" | "idx", ArrayLike<number>>>;
+/** The same piece in a third of the memory, for keeping. */
+export const fired = (c: Clay): Clay => ({ pos: new Float32Array(c.pos), nor: new Float32Array(c.nor), col: new Float32Array(c.col), mats: new Uint8Array(c.mats), fx: new Float32Array(c.fx), si: new Uint8Array(c.si), sw: new Float32Array(c.sw), idx: new Uint16Array(c.idx) });
+/** Finds something made before, or makes it. Only the `most` used latest are kept. */
+export function keep<T>(shelf: Map<string, T>, key: string, most: number, make: () => T): T {
+  const had = shelf.get(key), it = had ?? make(); shelf.delete(key); shelf.set(key, it);
+  if (shelf.size > most) shelf.delete(shelf.keys().next().value as string);
+  return it;
+}
 const NO_FX: P4 = [0, 9, 0, 0];
 let clump = 0;
 
@@ -170,6 +180,17 @@ export class Batch {
       if (flip) this.idx.push(base + a, base + e, base + d); else this.idx.push(base + a, base + d, base + e);
     }
     g.dispose();
+  }
+  /** Keeps what has been modelled so far, to be stamped onto any number of wizards. Colours are kept as the painter left them, as amounts or as paint. */
+  clay(): Clay {
+    return { pos: this.pos, nor: this.nor, col: this.col, mats: this.mats, fx: this.fx, si: this.si, sw: this.sw, idx: this.idx };
+  }
+  /** Adds finished clay. tint turns the three amounts in each corner's colour into paint. */
+  stamp(clay: Clay, tint: (amounts: Color) => void): void {
+    const base = this.pos.length / 3, c = new Color(), { pos, nor, col, mats, fx, si, sw, idx } = clay;
+    for (const [to, from] of [[this.pos, pos], [this.nor, nor], [this.mats, mats], [this.fx, fx], [this.si, si], [this.sw, sw]] as const) for (let i = 0; i < from.length; i++) to.push(from[i]);
+    for (let i = 0; i < col.length; i += 3) { c.r = col[i]; c.g = col[i + 1]; c.b = col[i + 2]; tint(c); this.col.push(c.r, c.g, c.b); }
+    for (let i = 0; i < idx.length; i++) this.idx.push(base + idx[i]);
   }
   build(): BufferGeometry | null {
     if (!this.idx.length) return null;

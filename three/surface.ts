@@ -39,7 +39,7 @@ const atlas: { value: Texture | null } = { value: null };
 const glowC: { value: Texture | null } = { value: null }, glowD: { value: Texture | null } = { value: null }, clock = { value: 0 };
 const AIR = { x: -15, y: -0.5, z: -104, w: 30, h: 12, d: 116, nx: 64, ny: 24, nz: 232 } as const;
 /** The few lights that move or burn up: xyz, and colour already multiplied by strength. */
-const LIVE = 2, liveAt = { value: Array.from({ length: LIVE }, () => new Vector3()) }, liveC = { value: Array.from({ length: LIVE }, () => new Color()) }, lives = { value: 0 };
+const LIVE = 3, liveAt = { value: Array.from({ length: LIVE }, () => new Vector3()) }, liveC = { value: Array.from({ length: LIVE }, () => new Color()) }, lives = { value: 0 };
 let baked: WebGL3DRenderTarget[] = [];
 let level: Quality = 2;
 let target: WebGLArrayRenderTarget | null = null, dusk: Texture | null = null;
@@ -111,7 +111,7 @@ export function bakeLamps(renderer: WebGLRenderer) {
   const at = Array.from({ length: BATCH }, () => new Vector3()), c = Array.from({ length: BATCH }, () => new Vector3());
   const m = new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: VERT, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, uniforms: { uAt: { value: at }, uC: { value: c }, uN: { value: 0 }, uY: { value: 0 }, uWay: { value: 0 } },
     fragmentShader: `precision highp float; in vec2 vUv; out vec4 o; uniform vec3 uAt[${BATCH}]; uniform vec3 uC[${BATCH}]; uniform int uN, uWay; uniform float uY;
-void main(){ vec3 p = vec3(${AIR.x}. + vUv.x * ${AIR.w}., uY, ${AIR.z}. + vUv.y * ${AIR.d}.); o = vec4(0.); for (int i = 0; i < uN; i++) { vec3 l = uAt[i] - p; float d2 = dot(l, l), f = clamp(1. - d2 / 196., 0., 1.), a = f * f / (d2 + .7), k = dot(uC[i], vec3(.4, .5, .1)) * a; o += uWay == 0 ? vec4(uC[i] * a, 0.) : vec4(l * inversesqrt(d2 + .02) * k, k); } }` });
+void main(){ vec3 p = vec3(${AIR.x}. + vUv.x * ${AIR.w}., uY, ${AIR.z}. + vUv.y * ${AIR.d}.); o = vec4(0.); for (int i = 0; i < uN; i++) { vec3 l = uAt[i] - p; float d2 = dot(l, l), f = clamp(1. - d2 / 169., 0., 1.), a = f * f / (d2 + 1.4), k = dot(uC[i], vec3(.4, .5, .1)) * a; o += uWay == 0 ? vec4(uC[i] * a, 0.) : vec4(l * inversesqrt(d2 + .02) * k, k); } }` });
   quad.material = m; quad.frustumCulled = false; scene.add(quad); for (const b of baked) b.dispose(); renderer.autoClear = false;
   baked = [0, 1].map((way) => {
     const t = new WebGL3DRenderTarget(AIR.nx, AIR.nz, AIR.ny, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false }); m.uniforms.uWay.value = way;
@@ -193,7 +193,7 @@ vec3 gp = (vSw - vec3(${AIR.x}., ${AIR.y}, ${AIR.z}.)) / vec3(${AIR.w}., ${AIR.h
 for (int i = 0; i <= uLives; i++) { vec3 l, C; float at = 1., one = 1.;
   if (i == 0) { C = texture(uGlowC, gp.xzy).rgb * vBeat; one = gk; if (gd.w > .01) at = mix(1., sfShade(vSw, vSw + gw * 5.), gk); l = mat3(viewMatrix) * gw; }
   else { C = uLiveC[i - 1]; l = (viewMatrix * vec4(uLive[i - 1], 1.)).xyz - vp; float d2 = dot(l, l); l *= inversesqrt(d2 + 1e-4); float fade = saturate(1. - d2 / 196.); at = fade * fade / (d2 + .7); if (at > .01) at *= sfShade(vSw, uLive[i - 1]); }
-  float nl = mix(.5, saturate((dot(normal, l) + .12) / 1.12), one); vec3 hv = normalize(l + vd); float sp = pow(saturate(dot(normal, hv)), gl) * (gl + 8.) * .04 * one; vec3 e = C * at * nl;
+  float nl = mix(.5, saturate((dot(normal, l) + .12) / 1.12), one); vec3 hv = normalize(l + vd); float sp = pow(saturate(dot(normal, hv)), gl) * (gl + 8.) * .04 * one; vec3 e = C * at * nl; if (i == 0) e *= 1. + .55 * smoothstep(.5, 1., sfFace);
   reflectedLight.directDiffuse += e * material.diffuseContribution * .318; reflectedLight.directSpecular += e * sp * (material.specularColorBlended + (1. - material.specularColorBlended) * pow(1. - saturate(dot(hv, vd)), 5.)); } }`)
       .replace("#include <opaque_fragment>", `// above the lamps only the sky is left: moonlight down one side of the lane, cold and thin
 { float high = smoothstep(2.4, 6.5, vSw.y); vec3 md = normalize(mat3(viewMatrix) * vec3(.70, .56, .44)); outgoingLight += diffuseColor.rgb * (vec3(.115, .165, .250) * saturate(dot(normal, md)) + vec3(.020, .029, .044)) * high * 1.25; }
@@ -211,7 +211,7 @@ export const lamps: Lamp[] = [];
 /** How strong each lantern burns, and how much of it hangs in the fog. More of them burn at once on bigger machines, so each does less. */
 const GAIN = [1.7, 1.7, 0.95] as const, HAZE = [0.62, 0.62, 0.42] as const;
 /** Every lantern counts in the baked air, not only the nearest few. */
-const BAKED = [1.35, 1.35, 0.95] as const;
+const BAKED = [3.9, 3.9, 3.3] as const;
 const tint = new Color(), nearest: (Lamp | null)[] = Array.from({ length: MAX + 1 }, () => null), howFar = new Float64Array(MAX + 1);
 /** Picks the lanterns nearest a point, fading each in and out by rank so none ever pops. */
 export function trimLamps(x: number, z: number, t: number) {

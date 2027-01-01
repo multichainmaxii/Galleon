@@ -26,7 +26,7 @@ export function paving(s: number, off: number): number {
   let h = 0.092 + 0.012 * Math.min(1, Math.abs(off - c) / 4) + (vnoise(s * 0.9, off * 0.9) - 0.5) * 0.022;
   for (const w of [-1.55, 1.55]) h -= bell(off - c - w - 0.12 * Math.sin(s * 0.5), 0.24) * (0.02 + 0.05 * vnoise(s * 0.33 + w * 9, 3.7));
   // hollows, broken up by a finer unevenness so water stands in several small pools and not in one sheet
-  h -= 0.3 * Math.max(0, vnoise(s * 0.27 + 5, off * 0.42 + 31) - 0.655 - 0.5 * Math.max(0, vnoise(s * 1.15 + 9, off * 1.5 + 3) - 0.3));
+  h -= 0.3 * Math.max(0, vnoise(s * 0.27 + 5, off * 0.42 + 31) - 0.62 - 0.5 * Math.max(0, vnoise(s * 1.15 + 9, off * 1.5 + 3) - 0.3));
   h -= bell(off - c, 0.27) * 0.085;
   return h - out;
 }
@@ -99,7 +99,7 @@ function edges(q: Quality, from: number, to: number) {
   for (let s = Math.ceil(from / 9) * 9 + 3; s < to; s += 9) for (const side of [-1, 1]) { // gratings by the kerb
     b.at = frame(s, side * (EDGE - 0.25), 0.115); b.bar([0, -0.035, 0], [0.42, 0.02, 0.62], "#060606", "plain"); for (const x of [-0.2, 0.2]) b.bar([x, -0.012, 0], [0.05, 0.04, 0.66], "#2c2f32", "iron", { bev: 0.008 }); for (const z of [-0.31, 0.31]) b.bar([0, -0.012, z], [0.45, 0.04, 0.05], "#2c2f32", "iron", { bev: 0.008 }); for (let i = 0; i < 5; i++) b.bar([-0.13 + i * 0.065, -0.012, 0], [0.026, 0.035, 0.6], "#2c2f32", "iron");
   }
-  b.mode = 1; const heaps = Math.round((to - from) * [0.4, 0.8, 1.3][q]);
+  b.mode = 1; const heaps = Math.round((to - from) * [0.6, 1.3, 2.2][q]);
   for (let h = 0; h < heaps; h++) {
     const s = from + r() * (to - from), side = r() < 0.5 ? -1 : 1, home = r() < 0.75 ? EDGE - 0.1 : 1.2 + r() * 3, straw = r() < 0.3;
     for (let i = 0; i < [5, 9, 15][q]; i++) {
@@ -138,24 +138,24 @@ void main(){ vec3 v = normalize(vW - cameraPosition); vec2 dir = normalize(vD); 
   float wall = (sign(cross_) * 5.4 - vL.x) / (abs(cross_) < .02 ? sign(cross_ + 1e-5) * .02 : cross_); float hy = r.y * wall, hs = vL.y + along * wall; vec3 col = sky;
   // Rough water keeps only the broad masses of the fronts and a breath of warmth from their windows: anything sharper reads as planks.
   float roof = 9.5 + 1.2 * sin(hs * .9 + sign(cross_)); if (wall > 0.) { float soft = smoothstep(2., 16., wall); vec2 w = vec2(hs / 1.9, hy / 2.7), wi = floor(w), wf = fract(w) - .5; float on = step(.60, h21(wi + sign(cross_) * 7.)); float pane = exp(-dot(wf, wf) * 11.) * smoothstep(.5, .3, max(abs(wf.x), abs(wf.y))) * on; vec3 front = vec3(.046, .045, .046) * mix(.6, 1.1, smoothstep(0., 7., hy)) + vec3(1., .46, .15) * pane * mix(.05, .012, soft); front = mix(front, vec3(.035, .043, .056), smoothstep(8., 50., wall)); col = mix(col, front, smoothstep(roof + 1.6, roof - 1.6, hy)); }
-  for (int i = 0; i < ${LAMP_COUNT[q]}; i++) { vec3 l = uLamp[i] - vW; float dl = length(l); l /= dl; vec2 e = vec2(dot(l, normalize(vec3(r.z, 0., -r.x))), l.y - r.y); float a = exp(-e.x * e.x * 900. - e.y * e.y * 22.) * 1.25 + exp(-e.x * e.x * 110. - e.y * e.y * 6.) * .17; vec3 add = uLampC[i] * step(1e-5, uAir[i].r + uAir[i].g) * a * smoothstep(0., .3, dot(l.xz, r.xz)) * .085; add.g = min(add.g, max(add.r, add.b) * 1.05 + .03); add *= mix(1., .06, smoothstep(0., .5, (add.g - add.r) / (add.g + 1e-3))); col += add / (1. + max(add.r, max(add.g, add.b)) * 2.6); }
+  for (int i = 0; i < ${LAMP_COUNT[q]}; i++) { vec3 l = uLamp[i] - vW; float dl = length(l); l /= dl; vec2 e = vec2(dot(l, normalize(vec3(r.z, 0., -r.x))), l.y - r.y); float a = exp(-e.x * e.x * 900. - e.y * e.y * 22.) * 1.25 + exp(-e.x * e.x * 110. - e.y * e.y * 14.) * .09; vec3 add = uLampC[i] * step(1e-5, uAir[i].r + uAir[i].g) * a * smoothstep(0., .3, dot(l.xz, r.xz)) * .085; add.g = min(add.g, max(add.r, add.b) * 1.05 + .03); add *= mix(1., .06, smoothstep(0., .5, (add.g - add.r) / (add.g + 1e-3))); col += add / (1. + max(add.r, max(add.g, add.b)) * 2.6); }
   float fr = .06 + .94 * pow(1. - max(0., dot(-v, nn)), 4.); col = col * min(1., fr * 1.25 + .12) * mix(1., .55, ch) + vec3(.006, .007, .007);
   // embers carried down from the furnace, only near the top of the lane
   float em = smoothstep(68., 88., vL.y) * ch; float fleck = smoothstep(.80, .95, vnoise(vec2(vL.x * 16., vL.y * 4. - uTime * 1.1)) * .6 + vnoise(vec2(vL.x * 34., vL.y * 9. - uTime * 1.7)) * .5); col += vec3(.03, .34, .13) * em * ch * (.04 + fleck * .26);
-  float wet = smoothstep(-.018, .058, vDeep + (vnoise(vL * 6.) - .5) * .010); gl_FragColor = vec4(col, .93 * wet); ${OUT} }`,
+  float wet = smoothstep(-.004, .03, vDeep + (vnoise(vL * 6.) - .5) * .010); gl_FragColor = vec4(col, .93 * wet); ${OUT} }`,
   });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; return mesh;
 }
 
-/** The modelled setts dissolve into the patterned copy over several metres, grain by grain and differently every frame, so there is no line where they stop. */
+/** The modelled setts give way to the patterned copy one whole stone at a time over a couple of metres. The copy lies under all of them by then, so nothing dark ever shows through. */
 function dissolving(m: MeshStandardMaterial, near: boolean, a: number, b: number, key: string) {
   const dress = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
-    dress.call(m, s, r); s.uniforms.uTick = time;
+    dress.call(m, s, r);
     // the pattern is laid along the lane, course for course, and bends with it
     if (!near) s.vertexShader = s.vertexShader.replace("attribute float aMat;", "attribute float aMat; attribute vec2 aLane;").replace("vSp = position;", "vSp = vec3(aLane.x, position.y, aLane.y);");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTick;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-{ float go = smoothstep(${a.toFixed(1)}, ${b.toFixed(1)}, length(vViewPosition)), grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * mod(floor(uTick * 60.), 64.), vec2(.06711056, .00583715)))); if (${near ? "go > grain" : "go <= grain"}) discard; }`)
+    s.fragmentShader = s.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+if (${near ? `smoothstep(${a.toFixed(1)}, ${b.toFixed(1)}, length(vViewPosition)) > .02 + .96 * vColor.a` : `length(vViewPosition) < ${a.toFixed(1)}`}) discard;`)
       // every stone holds the wet its own way
       .replace("#include <lights_physical_fragment>", near ? "roughnessFactor = clamp(roughnessFactor + (.55 - vColor.a) * .42, .14, 1.);\n#include <lights_physical_fragment>" : "#include <lights_physical_fragment>");
     // Courses finer than a pixel turn to corduroy, so the pattern flattens out with distance and leaves patches of tone and a wet sheen.
@@ -167,8 +167,8 @@ diffuseColor`);
   return m;
 }
 
-export function makeGround(q: Quality): Actor & { near(z: number): void } {
-  const object = new Group(), stone = toy("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), fadeA = [4, 5, 6][q], fadeB = [7.8, 14, 14.5][q], sett = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), true, fadeA, fadeB, "sett"), far = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1.15 }), false, fadeA, fadeB, "far");
+export function makeGround(q: Quality, /** A laptop, where more of the floor is in the picture. */ wide = false): Actor & { near(z: number): void } {
+  const object = new Group(), stone = toy("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), fadeA = [4.5, wide ? 9 : 6, 9][q], fadeB = fadeA + [2.5, wide ? 2.5 : 3, 2.5][q], sett = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1 }), true, fadeA, fadeB, "sett"), far = dissolving(toyOwn("#ffffff", { vertex: true, rim: 0.1, relief: 1.15 }), false, fadeA, fadeB, "far");
   const close: { m: Mesh[]; far: Mesh | null; from: number; to: number }[] = [], beds: { deep: Mesh; flat: Mesh; from: number; to: number }[] = [], laid: { mesh: Mesh; full: BufferGeometry; light: BufferGeometry | null; from: number; to: number }[] = [];
   const add = (g: BufferGeometry, k: MeshStandardMaterial) => { const m = new Mesh(g, k); m.receiveShadow = true; m.renderOrder = k === sett ? 0 : k === stone ? 1 : 2; object.add(m); return m; };
   const span = q === 1 ? 8 : 11, piece = [11, 4, 5.5][q];

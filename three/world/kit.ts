@@ -1,8 +1,8 @@
 /** Small modelling tools shared by the street's scenery. */
 import {
-  AdditiveBlending, BufferAttribute, CatmullRomCurve3, Color, Euler, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Matrix4,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, Euler, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Matrix4,
   Mesh, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, TubeGeometry, Vector2, Vector3,
-  type BufferGeometry, type ColorRepresentation, type MeshStandardMaterial, type Object3D,
+  type ColorRepresentation, type MeshStandardMaterial, type Object3D,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -34,6 +34,17 @@ export function tube(pts: V3[], r: number, steps = 10, radial = 6, taper?: (u: n
     }
   }
   return g;
+}
+/** A piece of cloth seen from both sides: `at(u, v)` gives its points, and only the part of it from u0 to u1 is made, so stripes can be laid side by side. */
+export function sheet(at: (u: number, v: number) => V3, nu: number, nv: number, u0 = 0, u1 = 1): BufferGeometry {
+  const n = (nu + 1) * (nv + 1), pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), idx: number[] = [], a = new Vector3(), b = new Vector3(), e = 0.004;
+  for (let j = 0, i = 0; j <= nv; j++) for (let k = 0; k <= nu; k++, i++) {
+    const u = u0 + ((u1 - u0) * k) / nu, v = j / nv, p = at(u, v), q = at(u - e, v), r = at(u, v - e);
+    a.set(...at(u + e, v)).sub(b.set(...q)); b.set(...at(u, v + e)); b.x -= r[0]; b.y -= r[1]; b.z -= r[2]; a.cross(b).normalize();
+    for (const s of [0, 1]) { pos.set(p, (i + s * n) * 3); nor.set(s ? [-a.x, -a.y, -a.z] : [a.x, a.y, a.z], (i + s * n) * 3); }
+    if (j < nv && k < nu) { const c = i + nu + 1; idx.push(i, i + 1, c, i + 1, c + 1, c, i + n, c + n, i + 1 + n, i + 1 + n, c + n, c + 1 + n); }
+  }
+  const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(pos, 3)); g.setAttribute("normal", new BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
 /** Moves every vertex. Pass smooth for shapes whose shading must follow the new surface. */
 export function deform(geo: BufferGeometry, fn: (v: Vector3) => void, smooth = false): BufferGeometry {

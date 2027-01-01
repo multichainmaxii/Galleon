@@ -176,10 +176,10 @@ a { color: inherit; } img, svg { display: block; max-width: 100%; }
 /* ---------- Celebrations, messages, voices ---------- */
 .pop-stage, .toast-stage { position: absolute; z-index: 50; left: 0; right: 0; display: grid; justify-items: center; pointer-events: none; } .toast-stage { top: calc(var(--head) + 6px); }
 /* The prize in its own lamplight, with its name under it, in the clear part of the scene above the sheet. It comes up, stays, and goes; the green fire is the street's own. */
-.pop-stage { top: calc(var(--top) + 156px); } /* On a phone the clear part is what the sheet leaves, so the prize is cut to it. */
+.pop-stage { top: calc(44dvh + 4px); } /* On a phone the prize is laid on the head of the sheet, so the wizard and the fire stay in view above it. */
 .pop { --prize: clamp(64px, calc(44dvh - 236px), 168px); position: relative; isolation: isolate; display: grid; justify-items: center; text-align: center; animation: pop 3.4s both; } .pop[data-slot=wand] { --prize: clamp(140px, calc((44dvh - 232px) * 2.4), 300px); }
 .pop .item-art { width: var(--prize); height: auto; } .pop[data-slot=wand] .item-art { margin: 6px 0 -4px; }
-.pop::before { content: ""; position: absolute; z-index: -1; inset: -44px -130px -22px; background: url(/ui/pool.webp) center 24% / 400px 240px no-repeat, radial-gradient(closest-side, rgb(14 13 12 / .95), rgb(14 13 12 / .9) 55%, rgb(14 13 12 / 0)); }
+.pop::before { content: ""; position: absolute; z-index: -1; inset: -10px -130px -30px; background: url(/ui/pool.webp) center 24% / 400px 240px no-repeat, radial-gradient(closest-side, rgb(14 13 12 / .95), rgb(14 13 12 / .9) 55%, rgb(14 13 12 / 0)); }
 /* The plain view has no scene to stand in, only the shelves, so there the ground is solid. */
 .row[data-view=plain] .pop::before { inset: -20px -24px -8px; background: url(/ui/pool.webp) center 24% / 400px 240px no-repeat, var(--lampblack); box-shadow: 0 0 22px 24px var(--lampblack); }
 .pop strong { font: 500 38px/1.05 var(--display); } .pop > span:last-child { margin-top: 5px; color: var(--green); font-size: 16.5px; font-weight: 700; }
@@ -215,7 +215,11 @@ a { color: inherit; } img, svg { display: block; max-width: 100%; }
   .dialog::before { width: 140px; height: auto; margin: 0 0 0 -140px; background: url(/ui/edge-side.webp) 0 0 / 140px 256px, var(--deepen); } .dialog-card { flex: 1; margin: 0; padding: calc(var(--top) + 28px) calc(var(--right) + var(--m)) calc(var(--bottom) + 28px) var(--m); }
   .row[data-open=true] :is(.pop-stage, .toast-stage) { right: min(var(--pane), 50vw); }
   /* On a wide screen the prize is set low, under the painted sign and over the dock. */
-  .pop-stage { top: auto; bottom: calc(var(--bottom) + 128px); } .pop { --prize: 168px; } .pop[data-slot=wand] { --prize: 300px; } .pop::before { bottom: -46px; }
+  .pop-stage { top: auto; bottom: calc(var(--bottom) + 128px); } .pop { --prize: 168px; } .pop[data-slot=wand] { --prize: 300px; } .pop::before { top: -44px; bottom: -46px; }
+}
+/* Upright phones: the sheet's own words must not show through behind the prize. */
+@media (max-width: 899px) and (min-height: 561px) {
+  .row:not([data-view=plain]) .pop::before { inset: 0 auto -44px 50%; width: 100vw; translate: -50% 0; background: url(/ui/pool.webp) center 24% / 400px 240px no-repeat, #0e0d0c; mask: linear-gradient(transparent, #000 22px, #000 calc(100% - 30px), transparent); }
 }
 /* Phones on their side. */
 @media (max-height: 560px) {

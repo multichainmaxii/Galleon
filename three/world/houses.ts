@@ -10,25 +10,29 @@ import {
 import { rng } from "@/lib/look";
 import type { Actor, Quality } from "../contracts";
 import { beside, streetAt } from "../path";
-import { lamps, matIndex, type Mat } from "../surface";
+import { lamps, matIndex, type Lamp, type Mat } from "../surface";
 import { plainer } from "./afar";
 import { toy } from "../toy";
-import { M, NOISE, OUT, sweep, time, tube, type Glow, type V3 } from "./kit";
+import { M, NOISE, OUT, sheet, sweep, time, tube, type Glow, type V3 } from "./kit";
 
 export type Chimney = { x: number; y: number; z: number; hue: number };
-type Rand = () => number;
+/** What the terraces tell three/world/dressing.ts: doors and windows to keep clear, where a sign can hang or a weathervane stand, and the light that spills from shop windows. */
+export type Mark = { x: number; z: number; door: boolean };
+export type Hook = { kind: "sign" | "ridge"; /** +z leaves the wall. */ at: Matrix4 };
+export const fronts: { marks: Mark[]; hooks: Hook[]; spill: Lamp[] } = { marks: [], hooks: [], spill: [] };
+export type Rand = () => number;
 type Grain = "x" | "y" | "z";
 /** What stands behind a pane: a room, a shop's bright back wall, a naked flame, or the far end of an alley. */
 const ROOM = 0, SHOP = 1, FLAME = 2, ALLEY = 3;
 type Pane = { p: Vector3[]; w: number; h: number; seed: number; lit: number; kind: number };
 
-const pick = <T,>(r: Rand, a: readonly T[]) => a[Math.floor(r() * a.length) % a.length];
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const pick = <T,>(r: Rand, a: readonly T[]) => a[Math.floor(r() * a.length) % a.length];
+export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Turned shapes; a profile may be listed from either end. */
-const lathe = (pts: [number, number][], seg: number) => new LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new Vector2(x, y)), seg);
+export const lathe = (pts: [number, number][], seg: number) => new LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new Vector2(x, y)), seg);
 
 /** A growing pile of vertices: 28 bytes each, indexed. */
-class Sink {
+export class Sink {
   n = 0; ni = 0;
   pos = new Float32Array(3 * 1024); nor = new Int8Array(4 * 1024); col = new Uint16Array(4 * 1024); mat = new Uint8Array(4 * 1024); idx = new Uint32Array(3 * 1024);
   constructor(readonly grain: Grain = "y") {}
@@ -41,12 +45,12 @@ class Sink {
     if (this.ni + i > this.idx.length) { const next = new Uint32Array(Math.max(this.ni * 2, this.ni + i + 1024)); next.set(this.idx); this.idx = next; }
   }
   /** World space in; stored so that timber grain (local y) runs along this pile's axis. */
-  vert(p: Vector3, n: Vector3, c: Color, k: number, mat: number) {
+  vert(p: Vector3, n: Vector3, c: Color, k: number, mat: number, glow = 0) {
     const i = this.n++, g = this.grain;
     const [px, py, pz, nx, ny, nz] = g === "y" ? [p.x, p.y, p.z, n.x, n.y, n.z] : g === "z" ? [p.x, p.z, -p.y, n.x, n.z, -n.y] : [-p.y, p.x, p.z, -n.y, n.x, n.z];
     this.pos[i * 3] = px; this.pos[i * 3 + 1] = py; this.pos[i * 3 + 2] = pz;
     this.nor[i * 4] = nx * 127; this.nor[i * 4 + 1] = ny * 127; this.nor[i * 4 + 2] = nz * 127;
-    const q = 65535; this.col[i * 4] = Math.min(1, c.r * k) * q; this.col[i * 4 + 1] = Math.min(1, c.g * k) * q; this.col[i * 4 + 2] = Math.min(1, c.b * (k * 0.9 + 0.1 * Math.min(k, 1))) * q; this.col[i * 4 + 3] = q;
+    const q = 65535; this.col[i * 4] = Math.min(1, c.r * k) * q; this.col[i * 4 + 1] = Math.min(1, c.g * k) * q; this.col[i * 4 + 2] = Math.min(1, c.b * (k * 0.9 + 0.1 * Math.min(k, 1))) * q; this.col[i * 4 + 3] = (1 - glow) * q;
     this.mat[i * 4] = mat;
     return i;
   }
@@ -62,15 +66,15 @@ class Sink {
     return g;
   }
 }
-type Pile = { x: Sink; y: Sink; z: Sink; far: Sink };
-const pile = (): Pile => ({ x: new Sink("x"), y: new Sink("y"), z: new Sink("z"), far: new Sink("y") });
+export type Pile = { x: Sink; y: Sink; z: Sink; far: Sink };
+export const pile = (): Pile => ({ x: new Sink("x"), y: new Sink("y"), z: new Sink("z"), far: new Sink("y") });
 
 type BarOpts = { /** size of the worn edge */ bev?: number; /** pieces along the length, so it can sag */ seg?: number; k?: number };
 const va = Array.from({ length: 40 }, () => new Vector3()), nn = new Vector3(), e1 = new Vector3(), e2 = new Vector3(), inn = new Vector3(), mm = new Matrix4(), tint = new Color(), axis = new Vector3(), rot = new Quaternion();
 
 /** Cuts and lays every piece. Positions are local to `at`; `warp` settles the building before that. */
 export class Mason {
-  at = new Matrix4(); out: Pile = pile(); panes: Pane[] = []; glows: Glow[] = []; /** Doors and shop windows, to keep clear. */ marks: { x: number; z: number; door: boolean }[] = [];
+  at = new Matrix4(); out: Pile = pile(); panes: Pane[] = []; glows: Glow[] = []; /** Doors and shop windows, to keep clear. */ marks: Mark[] = [];
   mark(x: number, door: boolean) { const v = this.place(new Vector3(x, 0, 0)); this.marks.push({ x: v.x, z: v.z, door }); }
   warp: (v: Vector3) => void = () => {};
   /** Baked darkness at a point, before settling. */
@@ -79,7 +83,19 @@ export class Mason {
   mode: 0 | 1 | 2 = 0;
   /** Pieces stand against a wall, so nobody sees their backs. */
   backed = false;
-  constructor(readonly q: Quality, readonly r: Rand) {}
+  /** Light given off by what is laid next, 0 to 1. Only the dressing's own material shows it. */
+  glow = 0;
+  /** Everything near goes into one pile, and the byte that names the material also says which way the grain runs (times 16). Needs a shader that reads it. */
+  single = false; private way = 0;
+  /** Bars thinner than this are left out of the far copy. */
+  least: number;
+  private into(grain: Grain) { this.way = this.single ? { y: 0, z: 16, x: 32 }[grain] : 0; return this.single ? this.out.y : this.out[grain]; }
+  private away() { this.way = 0; return this.out.far; }
+  /** Chance for the trimmings, kept apart so they never change the houses. */
+  t: Rand;
+  constructor(readonly q: Quality, readonly r: Rand) { this.t = r; this.least = [0.15, 0.125, 0.08][q]; }
+  /** Where something can be fixed to the front. */
+  hook(kind: Hook["kind"], p: V3) { fronts.hooks.push({ kind, at: this.at.clone().setPosition(this.place(new Vector3(...p))) }); }
   fine(fn: () => void) { const was = this.mode; if (was === 2) return; this.mode = 1; fn(); this.mode = was; }
   place(v: Vector3) { this.warp(v); return v.applyMatrix4(this.at); }
 
@@ -90,7 +106,7 @@ export class Mason {
     nn.normalize(); const flip = nn.dot(e1.copy(pts[0]).sub(inside)) < 0; if (flip) nn.negate();
     const rain = nn.y > 0.55 ? 1 - 0.42 * Math.min(1, (nn.y - 0.55) * 3) : 1;
     to.room(n, (n - 2) * 3); const base = to.n;
-    for (let i = 0; i < n; i++) to.vert(pts[i], nn, tint, ks[i] * rain, mat);
+    for (let i = 0; i < n; i++) to.vert(pts[i], nn, tint, ks[i] * rain, mat + this.way, this.glow);
     for (let i = 1; i < n - 1; i++) if (flip) to.tri(base, base + i + 1, base + i); else to.tri(base, base + i, base + i + 1);
   }
   /** A flat convex piece. `from` is any point behind it. */
@@ -98,8 +114,8 @@ export class Mason {
     tint.set(color); const n = pts.length, ks: number[] = [], id = matIndex(mat);
     for (let i = 0; i < n; i++) { va[i].set(...pts[i]); ks.push(this.shade(va[i]) * k); this.place(va[i]); }
     const inside = this.place(new Vector3(...from));
-    if (this.mode !== 2) this.face(this.out[grain], va, n, ks, inside, id);
-    if (this.mode !== 1) this.face(this.out.far, va, n, ks, inside, id);
+    if (this.mode !== 2) this.face(this.into(grain), va, n, ks, inside, id);
+    if (this.mode !== 1) this.face(this.away(), va, n, ks, inside, id);
   }
   /** A squared length of timber, stone or iron, with worn edges near the eye. */
   bar(m: Matrix4 | V3, size: V3, color: ColorRepresentation, mat: Mat, o: BarOpts = {}) {
@@ -121,9 +137,9 @@ export class Mason {
         if (caps && s === n - 1) this.face(to, va.slice(c, c * 2), c, ks.slice(c, c * 2), inside, id);
       }
     };
-    if (this.mode !== 2) run(this.out[grain], this.q === 2 || (this.q === 1 && mid > 0.115) ? (o.bev ?? 0) : 0, seg, true);
+    if (this.mode !== 2) run(this.into(grain), this.q === 2 || (this.q === 1 && mid > 0.115) ? (o.bev ?? 0) : 0, seg, true);
     // What is too thin to see from far off is left out of the far copy.
-    if (this.mode !== 1 && mid > [0.15, 0.125, 0.08][this.q]) run(this.out.far, 0, Math.min(seg, 2), size[a] < mid * 3);
+    if (this.mode !== 1 && mid > this.least) run(this.away(), 0, Math.min(seg, 2), size[a] < mid * 3);
   }
   /** A bar from one point to another. */
   strut(a: V3, b: V3, w: number, d: number, color: ColorRepresentation, mat: Mat, o: BarOpts = {}) {
@@ -137,11 +153,11 @@ export class Mason {
     tint.set(color);
     const run = (to: Sink) => {
       const n = pos.count, ix = g.index, ni = ix ? ix.count : n; to.room(n, ni); const base = to.n;
-      for (let i = 0; i < n; i++) { const v = va[0].fromBufferAttribute(pos, i).applyMatrix4(m), s = this.shade(v) * tone; this.place(v); nn.fromBufferAttribute(nor, i).transformDirection(full); to.vert(v, nn, tint, s, id); }
+      for (let i = 0; i < n; i++) { const v = va[0].fromBufferAttribute(pos, i).applyMatrix4(m), s = this.shade(v) * tone; this.place(v); nn.fromBufferAttribute(nor, i).transformDirection(full); to.vert(v, nn, tint, s, id + this.way, this.glow); }
       for (let i = 0; i < ni; i++) to.idx[to.ni++] = base + (ix ? ix.getX(i) : i);
     };
-    if (this.mode !== 2) run(this.out[grain]);
-    g.computeBoundingSphere(); if (this.mode !== 1 && (g.boundingSphere?.radius ?? 1) * Math.hypot(m.elements[0], m.elements[1], m.elements[2]) > (this.q === 2 ? 0.1 : 0.2)) run(this.out.far);
+    if (this.mode !== 2) run(this.into(grain));
+    g.computeBoundingSphere(); if (this.mode !== 1 && (g.boundingSphere?.radius ?? 1) * Math.hypot(m.elements[0], m.elements[1], m.elements[2]) > (this.q === 2 ? 0.1 : 0.2)) run(this.away());
     g.dispose();
   }
   /** Glass, centred on x, y and facing +z in the frame `m`. */
@@ -150,7 +166,7 @@ export class Mason {
   }
 }
 
-const OAK = ["#483528", "#3b2d23", "#2e251e", "#4e3b2c"], WASH = ["#a59a82", "#93876f", "#8b8069", "#9c8a6c", "#7f7a6b"], STONE = ["#6f6a60", "#8a8271", "#78715f", "#646260"], LEAD = "#3a4048", IRON = "#26282b", BRASS = "#a87b3c", BRICK = ["#5e443a", "#523d35", "#65493d"], SLATE = ["#3a4048", "#434850", "#33383f", "#474a4c", "#3d4644"];
+export const OAK = ["#483528", "#3b2d23", "#2e251e", "#4e3b2c"], WASH = ["#a59a82", "#93876f", "#8b8069", "#9c8a6c", "#7f7a6b"], STONE = ["#6f6a60", "#8a8271", "#78715f", "#646260"], LEAD = "#3a4048", IRON = "#26282b", BRASS = "#a87b3c", BRICK = ["#5e443a", "#523d35", "#65493d"], SLATE = ["#3a4048", "#434850", "#33383f", "#474a4c", "#3d4644"];
 
 type Hole = { x: number; y: number; w: number; h: number; /** rise of an arched head */ arch?: number };
 /** A wall facing +z with openings that have depth. */
@@ -210,12 +226,13 @@ function door(b: Mason, x: number, y: number, z: number, w: number, h: number, c
   if (lit) { b.pane(M(x, y + h * 0.7, zz + 0.036), 0.26, 0.3, lit); b.fine(() => { for (const s of [-1, 0, 1]) b.bar([x + s * 0.075, y + h * 0.7, zz + 0.05], [0.016, 0.34, 0.016], IRON, "iron"); for (const s of [-1, 1]) b.bar([x, y + h * 0.7 + s * 0.17, zz + 0.045], [0.34, 0.05, 0.03], color, "timber"); }); }
   b.fine(() => {
     for (const yy of [0.18, h * 0.5, h * 0.83]) { b.bar([x - w * 0.08, y + yy, zz + 0.04], [w * 0.8, 0.055, 0.014], IRON, "iron", { bev: 0.004 }); b.bar(M(x + w * 0.34, y + yy, zz + 0.04, 0, 0, Math.PI / 4), [0.09, 0.09, 0.014], IRON, "iron"); for (let i = 0; i < 5; i++) b.bar([x - w * 0.42 + i * w * 0.17, y + yy, zz + 0.052], [0.026, 0.026, 0.018], "#33363a", "iron"); }
+    b.geo(new SphereGeometry(0.034, 7, 5), BRASS, "brass", M(x, y + h * 0.56, zz + 0.05)); b.geo(new TorusGeometry(0.062, 0.012, 5, 12), BRASS, "brass", M(x, y + h * 0.56 - 0.055, zz + 0.07, -0.2)); b.bar([x, y + h * 0.56 - 0.13, zz + 0.05], [0.05, 0.03, 0.03], BRASS, "brass");
     b.bar([x + w * 0.36, y + h * 0.42, zz + 0.045], [0.07, 0.2, 0.02], IRON, "iron"); b.geo(new TorusGeometry(0.055, 0.011, 5, 12), BRASS, "brass", M(x + w * 0.36, y + h * 0.42 - 0.03, zz + 0.075, 0.25));
   });
   b.bar([x, y - 0.08, z + 0.02], [w + 0.5, 0.17, 0.62], stone, "rock", { bev: 0.035 }); if (y > 0.35) b.bar([x + 0.03, y - 0.26, z + 0.22], [w + 0.75, 0.2, 0.75], stone, "rock", { bev: 0.035 });
 }
 /** Curved oak bracket in the plane that leaves the wall. */
-function bracket(b: Mason, x: number, top: number, z: number, out: number, drop: number, oak: string) {
+export function bracket(b: Mason, x: number, top: number, z: number, out: number, drop: number, oak: string) {
   const t = 0.075, n = 5, arc: [number, number][] = Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 0.5; return [z + out * (1 - Math.cos(a) ) , top - drop + drop * Math.sin(a) * 0.96]; });
   b.bar([x, top - drop * 0.55, z + 0.04], [t * 2.1, drop * 1.12, 0.1], oak, "timber", { bev: 0.02 });
   for (const s of [-1, 1]) for (let i = 0; i < n; i++) b.poly([[x + s * t, top, z], [x + s * t, arc[i][1], arc[i][0]], [x + s * t, arc[i + 1][1], arc[i + 1][0]]], oak, "timber", [x, top, z], 0.9);
@@ -238,7 +255,7 @@ function wallLight(b: Mason, x: number, y: number, z: number, burn = 0) {
 }
 
 /** A roof slope of overlapping courses. (x, u) runs along the eave and up to the ridge. */
-function slope(b: Mason, w: number, foot: V3, head: V3, color: string, near: boolean, across: "x" | "z" = "x") {
+export function slope(b: Mason, w: number, foot: V3, head: V3, color: string, near: boolean, across: "x" | "z" = "x") {
   const f = new Vector3(...foot), h = new Vector3(...head), up = h.clone().sub(f), len = up.length(); up.normalize();
   const side = across === "x" ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1), n = side.clone().cross(up).normalize(); if (n.y < 0) n.negate();
   const rows = Math.max(3, Math.round(len / 0.34)), at = (x: number, u: number, k: number): V3 => { const p = f.clone().addScaledVector(side, x).addScaledVector(up, u).addScaledVector(n, k); return [p.x, p.y, p.z]; };
@@ -260,7 +277,7 @@ function slope(b: Mason, w: number, foot: V3, head: V3, color: string, near: boo
   }
   b.mode = was;
 }
-function stack(b: Mason, x: number, y: number, z: number, h: number, w: number, brick: boolean, pots: V3[]) {
+export function stack(b: Mason, x: number, y: number, z: number, h: number, w: number, brick: boolean, pots: V3[]) {
   const c = brick ? pick(b.r, BRICK) : pick(b.r, STONE), mat: Mat = brick ? "brick" : "rock", lean = (b.r() - 0.5) * 0.09, at = M(x, y, z, 0, 0, lean), p = (dx: number, dy: number, dz: number, ry = 0) => at.clone().multiply(M(dx, dy, dz, 0, ry));
   b.bar(p(0, h / 2, 0), [w, h, 0.62], c, mat, { bev: 0.02 }); b.bar(p(0, h * 0.42, 0), [w + 0.1, 0.1, 0.72], c, mat, { bev: 0.02 });
   for (const [k, s] of [[0.02, 0.1], [0.12, 0.2], [0.22, 0.12]]) b.bar(p(0, h + k, 0), [w + s, 0.1, 0.62 + s], c, mat, { bev: 0.02 });
@@ -304,34 +321,88 @@ function bay(b: Mason, x: number, y: number, z: number, w: number, h: number, oa
     if (theme > 1 && b.q) for (let i = 0; i < 3; i++) { const px = x + (i - 1) * w * 0.28, l = 0.12 + b.r() * 0.16; b.bar([px, y + h - l / 2, z + 0.12], [0.006, l, 0.006], IRON, "iron"); b.geo(theme === 3 ? lathe([[0, 0.12], [0.03, 0.11], [0.05, 0.04], [0.07, 0], [0, 0.06]], 8) : new SphereGeometry(0.05, 7, 5), theme === 5 ? "#5a3a2a" : BRASS, "brass", M(px, y + h - l - 0.1, z + 0.12), 1.4); }
   });
   slope(b, w + 0.3, [x, y + h + 0.13, zf + 0.12], [x, y + h + 0.5, z - 0.02], LEAD, false);
+  if (b.t() < 0.6) awning(b, x, y + h + 0.54, z, w + 0.3);
+  const v = b.place(new Vector3(x, y + 0.95, z + 1.15)); fronts.spill.push({ x: v.x, y: v.y, z: v.z, color: "#ffa052", power: 3.2 });
 }
 
-/** A trade sign: a thing, not a word. */
-function sign(b: Mason, x: number, y: number, z: number, oak: string) {
-  const r = b.r, kind = Math.floor(r() * 6), out = 0.95, sw = (r() - 0.5) * 0.12, at = M(x, y - 0.62, z + 0.62, sw), p = (dx: number, dy: number, dz: number, rx = 0, ry = 0, rz = 0, s = 1) => at.clone().multiply(M(dx, dy, dz, rx, ry, rz, s));
-  b.strut([x, y, z], [x, y, z + out], 0.035, 0.035, IRON, "iron", { bev: 0.008 }); b.bar([x, y - 0.1, z + 0.02], [0.08, 0.5, 0.025], IRON, "iron");
-  b.fine(() => { b.geo(tube([[0, -0.33, 0.02], [0, -0.22, 0.25], [0, -0.08, 0.42], [0, 0, 0.62]], 0.014, 8, 4), IRON, "iron", M(x, y, z)); b.geo(new TorusGeometry(0.075, 0.011, 4, 12).rotateY(Math.PI / 2), IRON, "iron", M(x, y - 0.1, z + 0.14)); });
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.fine(() => b.geo(new TorusGeometry(0.022, 0.006, 4, 7), IRON, "iron", p(0, 0.33 + i * 0.075 + 0.05, s * 0.22, 0, i % 2 ? Math.PI / 2 : 0, 0)));
-  if (kind < 4) {
-    b.bar(p(0, 0, 0), [0.05, 0.62, 0.56], oak, "timber", { bev: 0.012 }); for (const s of [-1, 1]) { b.bar(p(0, s * 0.31, 0), [0.075, 0.05, 0.62], IRON, "iron"); }
-    for (const s of [-1, 1]) {
-      const m = p(s * 0.034, 0, 0, 0, (s * Math.PI) / 2, 0);
-      if (kind === 0) b.geo(lathe([[0, 0.2], [0.03, 0.2], [0.07, 0.16], [0.1, 0.02], [0.17, -0.12], [0.16, -0.14], [0, -0.14]], 12).scale(1, 1, 0.22), BRASS, "brass", m, 1.2);
-      else if (kind === 1) { b.geo(new TorusGeometry(0.08, 0.02, 5, 14), BRASS, "brass", m.clone().multiply(M(0, 0.12, 0)), 1.2); b.bar(m.clone().multiply(M(0, -0.07, 0)), [0.035, 0.24, 0.025], BRASS, "brass"); for (const d of [-0.1, -0.16]) b.bar(m.clone().multiply(M(0.045, d, 0)), [0.08, 0.03, 0.025], BRASS, "brass"); }
-      else if (kind === 2) { b.geo(new TorusGeometry(0.18, 0.014, 5, 18), BRASS, "brass", m, 1.2); b.bar(m.clone().multiply(M(0, 0.06, 0)), [0.014, 0.13, 0.02], BRASS, "brass"); b.bar(m.clone().multiply(M(0.05, 0, 0)), [0.1, 0.014, 0.02], BRASS, "brass"); for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; b.bar(m.clone().multiply(M(Math.sin(a) * 0.145, Math.cos(a) * 0.145, 0, 0, 0, -a)), [0.012, 0.03, 0.02], BRASS, "brass"); } }
-      else { b.bar(m.clone().multiply(M(0, -0.06, 0)), [0.07, 0.22, 0.03], "#cdbb95", "paper"); b.geo(new SphereGeometry(0.035, 7, 6).scale(1, 1.9, 0.5), BRASS, "brass", m.clone().multiply(M(0, 0.12, 0)), 1.4); b.bar(m.clone().multiply(M(0, -0.18, 0)), [0.2, 0.03, 0.03], BRASS, "brass"); }
-    }
-  } else if (kind === 4) b.geo(lathe([[0, 0.34], [0.05, 0.33], [0.1, 0.26], [0.13, 0.06], [0.2, -0.08], [0.24, -0.14], [0.22, -0.15], [0.1, 0.05], [0, 0.1]], 14), "#5d6a58", "brass", p(0, 0, 0));
-  else { b.geo(new TorusGeometry(0.24, 0.03, 6, 20).rotateY(Math.PI / 2), IRON, "iron", p(0, 0, 0)); for (let i = 0; i < 6; i++) b.bar(p(0, 0, 0, (i * Math.PI) / 6), [0.022, 0.46, 0.022], IRON, "iron"); b.geo(new SphereGeometry(0.055, 8, 6), IRON, "iron", p(0, 0, 0)); }
+/* ---- trimmings ---- */
+/** Two dyes for an awning or a stall, all long out in the weather. */
+export const DYES: [string, string][] = [["#6b2f29", "#ab9a76"], ["#3c4a3a", "#a8986f"], ["#8a6330", "#40301f"], ["#35424f", "#a39676"], ["#5b3a46", "#a08f6c"]];
+/** Cloth in stripes. `at` is as for sheet(). */
+export function striped(b: Mason, at: (u: number, v: number) => V3, stripes: number, nv: number, dyes: readonly string[], each = 1, k = 1) {
+  for (let i = 0; i < stripes; i++) b.geo(sheet(at, each, nv, i / stripes, (i + 1) / stripes), dyes[i % dyes.length], "cloth", undefined, k);
+}
+/** A striped blind on two iron arms, with a scalloped edge. */
+function awning(b: Mason, x: number, y: number, z: number, w: number) {
+  const dyes = DYES[Math.floor(b.t() * DYES.length)], n = Math.round(w / 0.3), out = 1.15, drop = 0.6, X = (u: number) => x + (u - 0.5) * w, hang = (u: number) => 0.03 * Math.sin(Math.PI * u * 3) ** 2;
+  striped(b, (u, v) => [X(u), y - v * drop - 0.07 * Math.sin(Math.PI * v) - hang(u) * v, z + 0.02 + v * out], n, 4, dyes, 2);
+  striped(b, (u, v) => [X(u), y - drop - hang(u) - v * 0.23 * (0.62 + 0.38 * Math.abs(Math.sin(Math.PI * u * n))), z + 0.025 + out + 0.02 * v], n, 1, dyes, b.q ? 4 : 2, 0.9);
+  for (const s of [-1, 1]) { b.strut([x + s * w * 0.48, y - drop - 0.22, z], [x + s * w * 0.48, y - drop - 0.02, z + out], 0.024, 0.024, IRON, "iron"); } b.bar([x, y + 0.01, z + 0.03], [w + 0.06, 0.07, 0.07], "#3b2d23", "timber");
+}
+/** Leaves, and a few flowers, filling a box of air. */
+export function foliage(b: Mason, c: V3, size: V3, n: number, greens: readonly string[] = ["#55663a", "#465a38", "#6a7340", "#3a4a30"], blooms: readonly string[] = []) {
+  const r = b.t, total = Math.round(n * [0.45, 0.7, 1][b.q]), at: V3 = [0, 0, 0];
+  const was = b.mode;
+  for (let i = 0; i < total; i++) {
+    // from far off one leaf in three will do
+    if (was === 0) b.mode = i % 3 ? 1 : 0;
+    const bloom = blooms.length > 0 && i % 4 === 0, a = r() * 6.28, h = r(), e = (bloom ? 0.9 : 0.5 + 0.45 * r()) * Math.sqrt(1 - (h - 0.35) ** 2 * 1.3), l = bloom ? 0.035 : 0.045 + r() * 0.04, tip = r() * 0.9 - 0.2;
+    const p: V3 = [c[0] + Math.cos(a) * e * size[0] / 2, c[1] + h * size[1], c[2] + Math.sin(a) * e * size[2] / 2], ox = Math.cos(a), oz = Math.sin(a); at[0] = p[0] - ox; at[1] = c[1] - 0.5; at[2] = p[2] - oz;
+    b.poly([[p[0] - oz * l * 0.5, p[1], p[2] + ox * l * 0.5], [p[0] - ox * l * 0.2, p[1] - l * 0.5, p[2] - oz * l * 0.2], [p[0] + oz * l * 0.5, p[1], p[2] - ox * l * 0.5], [p[0] + ox * l * 0.5, p[1] + l * (0.5 + tip), p[2] + oz * l * 0.5]], pick(r, bloom ? blooms : greens), "plain", at, 0.7 + 0.5 * h);
+  }
+  b.mode = was;
+}
+const BLOOMS = [["#8a3a30", "#a04a38"], ["#b59a55", "#c9b27a"], ["#8d7f96", "#a79db0"], ["#b9ad92"]];
+function windowBox(b: Mason, x: number, y: number, z: number, w: number) {
+  b.bar([x, y, z], [w, 0.17, 0.2], "#4a3526", "timber", { bev: 0.012 }); b.fine(() => { for (const s of [-1, 1]) b.bar([x + s * w * 0.34, y - 0.13, z - 0.03], [0.04, 0.12, 0.14], IRON, "iron"); });
+  foliage(b, [x, y + 0.05, z + 0.02], [w * 1.02, 0.3, 0.34], w * 90, undefined, pick(b.t, BLOOMS)); foliage(b, [x + w * 0.2, y - 0.2, z + 0.08], [w * 0.5, 0.3, 0.16], w * 30);
+}
+/** A small gallery on brackets, with turned rails, pots, and a rug put out to air. */
+function balcony(b: Mason, x: number, y: number, z: number, w: number, oak: string) {
+  const d = 0.82, zf = z + d; for (let i = 0; i < 5; i++) b.bar([x, y, z + 0.09 + i * 0.165], [w, 0.05, 0.155], oak, "timber", { bev: 0.008 });
+  for (const s of [-1, 1]) { bracket(b, x + s * (w / 2 - 0.16), y - 0.03, z, d, 0.7, oak); b.bar([x + s * (w / 2 - 0.05), y + 0.5, zf - 0.05], [0.1, 1.06, 0.1], oak, "timber", { bev: 0.015 }); b.bar([x + s * (w / 2 - 0.05), y + 0.94, z + d / 2], [0.07, 0.07, d], oak, "timber"); for (let i = 1; i < 5; i++) b.fine(() => b.bar([x + s * (w / 2 - 0.05), y + 0.5, z + (d * i) / 5], [0.035, 0.84, 0.035], oak, "timber")); }
+  b.bar([x, y - 0.03, zf - 0.02], [w + 0.06, 0.15, 0.07], oak, "timber", { bev: 0.02 }); b.bar([x, y + 0.95, zf - 0.05], [w + 0.08, 0.075, 0.11], oak, "timber", { bev: 0.02 });
+  const n = Math.round(w / 0.19); for (let i = 1; i < n; i++) { const px = x - w / 2 + (w * i) / n; if (b.q === 2) b.fine(() => b.geo(lathe([[0.018, 0.06], [0.034, 0.2], [0.016, 0.34], [0.03, 0.5], [0.016, 0.7], [0.024, 0.92]], 5), oak, "timber", M(px, y, zf - 0.05))); else b.bar([px, y + 0.5, zf - 0.05], [0.045, 0.84, 0.045], oak, "timber"); }
+  const dye = DYES[Math.floor(b.t() * DYES.length)], rx = x + (b.t() - 0.5) * w * 0.35; striped(b, (u, v) => { const k = v * 1.5 - 0.35, over = k < 0 ? k : 0; return [rx + (u - 0.5) * 0.62, y + 1.0 - Math.max(0, k) * 0.62 + over * 0.9, zf + 0.02 + (k < 0 ? k * 0.35 : 0.01) + 0.018 * Math.sin(u * 15) * v]; }, 7, 7, [dye[0], dye[0], dye[1]], 2);
+  for (const s of [-0.36, 0.38]) { const at = M(x + s * w, y + 0.02, z + 0.5); b.geo(lathe([[0, 0], [0.1, 0], [0.15, 0.22], [0.17, 0.24], [0.13, 0.24], [0, 0.2]], 9), "#7a4f3a", "rock", at); foliage(b, [x + s * w, y + 0.22, z + 0.5], [0.42, 0.55, 0.42], 90, undefined, s > 0 ? BLOOMS[0] : []); }
+}
+/** One pinned sheet, curling at the foot. The marks on it are only strokes. */
+export function notice(b: Mason, at: Matrix4, w: number, h: number) {
+  const r = b.t, old = b.at, col = pick(r, ["#cdbb95", "#bfab82", "#d2c4a2", "#b5a27c"]), curl = 0.02 + r() * 0.05; b.at = old.clone().multiply(at);
+  b.poly([[-w / 2, h / 2, 0], [w / 2, h / 2, 0], [w / 2, -h * 0.25, 0.006], [-w / 2, -h * 0.25, 0.006]], col, "paper", [0, 0, -1]); b.poly([[-w / 2, -h * 0.25, 0.006], [w / 2, -h * 0.25, 0.006], [w / 2, -h / 2, curl], [-w / 2, -h / 2, curl]], col, "paper", [0, 0, -1], 0.85);
+  b.fine(() => { b.bar([0, h / 2 - 0.02, 0.006], [0.018, 0.018, 0.012], IRON, "iron"); const l = 4 + Math.floor(r() * 3), pic = r() < 0.4; if (pic) b.geo(new SphereGeometry(w * 0.2, 7, 5).scale(1, 1.1, 0.02), pick(r, ["#5a3a2a", "#3f4a44", "#4a3a4a"]), "plain", M(0, h * 0.16, 0.006)); for (let j = pic ? 3 : 0; j < l; j++) b.bar([-w * 0.06 * r(), h * (0.3 - (j * 0.5) / l), 0.006], [w * (0.5 + r() * 0.25), j ? 0.006 : 0.018, 0.002], "#3a2f26", "plain"); }); b.at = old;
+}
+/** A little landscape or still life behind a moulding. */
+function print(b: Mason, x: number, y: number, z: number, w: number, h: number) {
+  const r = b.t, gilt = r() < 0.5, c = gilt ? BRASS : "#3b2d23", mt: Mat = gilt ? "brass" : "timber"; b.bar([x, y, z], [w, h, 0.03], "#3f4a44", "paper"); const sky = pick(r, ["#8b7a5c", "#5c6a72", "#7a5d48"]); b.bar([x, y + h * 0.16, z + 0.012], [w * 0.92, h * 0.5, 0.012], sky, "paper");
+  b.fine(() => { b.geo(new SphereGeometry(w * 0.3, 8, 5).scale(1, 0.6, 0.03), "#2e3a30", "paper", M(x - w * 0.14, y - h * 0.1, z + 0.02)); b.geo(new SphereGeometry(w * 0.36, 8, 5).scale(1, 0.5, 0.03), "#3c3a2a", "paper", M(x + w * 0.16, y - h * 0.18, z + 0.021)); b.geo(new SphereGeometry(w * 0.07, 8, 6).scale(1, 1, 0.1), "#c9b27a", "paper", M(x + w * 0.2, y + h * 0.25, z + 0.02)); });
+  for (const s of [-1, 1]) { b.bar([x + s * w * 0.5, y, z + 0.015], [0.05, h + 0.05, 0.05], c, mt, { bev: 0.012 }); b.bar([x, y + s * h * 0.5, z + 0.015], [w + 0.05, 0.05, 0.05], c, mt, { bev: 0.012 }); }
+}
+/** Ivy: a stem or two and leaves lying on the wall. */
+function ivy(b: Mason, x: number, y0: number, y1: number, z: number, w: number) {
+  const r = b.t, n = Math.round((y1 - y0) * w * [60, 110, 190][b.q]);
+  for (let i = 0; i < n; i++) { b.mode = i % 3 ? 1 : 0; const v = r(), y = y0 + (y1 - y0) * v, px = x + (r() + r() - 1) * w * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.15))), l = 0.05 + r() * 0.055, a = (r() - 0.5) * 1.6, ca = Math.cos(a) * l, sa = Math.sin(a) * l, pz = z + 0.02 + r() * 0.05; b.poly([[px - ca * 0.6, y - sa * 0.6, pz], [px + sa, y - ca, pz + 0.035], [px + ca * 0.6, y + sa * 0.6, pz], [px - sa * 0.5, y + ca * 0.5, pz + 0.01]], pick(r, ["#43542f", "#4f5f36", "#38472a", "#5f5f32", "#6a4428"]), "plain", [px, y, z - 1], 0.75 + r() * 0.4); }
+  b.mode = 0;
+}
+/** Whatever has been hung, pasted or grown on the bare stretches of a ground-floor wall. */
+function garnish(b: Mason, hw: number, holes: Hole[], top: number) {
+  const r = b.t, cuts = [...holes].sort((p, q) => p.x - q.x), edges = [-hw + 0.3, ...cuts.flatMap((o) => [o.x - o.w / 2 - 0.2, o.x + o.w / 2 + 0.2]), hw - 0.3];
+  for (let i = 0; i < edges.length; i += 2) {
+    const a = edges[i], c = edges[i + 1], w = c - a, x = (a + c) / 2, k = r(); if (w < 0.34) { if (w > -0.1 && k < 0.5) ivy(b, x, 0.4, 1.4 + r() * 1.6, 0.06, 0.3); continue; }
+    if (k < 0.34) { const n = w > 0.7 ? 6 : 4; for (let j = 0; j < n; j++) { const pw = 0.17 + r() * 0.13; notice(b, M(x + ((j % 2) - 0.5) * Math.min(0.42, w * 0.6) + (r() - 0.5) * 0.1, 1.95 - Math.floor(j / 2) * 0.33 + (r() - 0.5) * 0.1, 0.035 + j * 0.004, 0, 0, (r() - 0.5) * 0.25), pw, pw * (1.2 + r() * 0.4)); } }
+    else if (k < 0.6) { const pw = Math.min(0.5, w * 0.8); print(b, x, 1.72, 0.05, pw, pw * 1.25); if (w > 0.95) print(b, x + pw * 0.95, 1.5, 0.05, 0.28, 0.24); }
+    else if (k < 0.82) ivy(b, x, 0.3, Math.min(top - 0.3, 2.2 + r() * 1.1), 0.05, Math.min(0.8, w));
+    else { b.bar([x, 1.8, 0.05], [Math.min(0.8, w), 0.09, 0.05], "#3b2d23", "timber"); for (let j = 0; j < 3; j++) { const px = x + (j - 1) * 0.2; b.fine(() => b.bar([px, 1.77, 0.1], [0.02, 0.02, 0.1], IRON, "iron")); if (j === 1) b.geo(lathe([[0, 0], [0.09, 0.01], [0.12, 0.1], [0.115, 0.16], [0.1, 0.16], [0, 0.05]], 10).rotateX(Math.PI / 2), "#6a5a3a", "brass", M(px, 1.6, 0.06)); else { b.bar([px, 1.45, 0.1], [0.03, 0.6, 0.03], "#6a5036", "timber"); foliage(b, [px, 1.05, 0.1], [0.16, 0.24, 0.12], 12, ["#76643c", "#8a7648"]); } } }
+  }
 }
 
-type Spec = { /** flank left open to view */ end?: -1 | 1; w: number; floors: number; base: "stone" | "rock" | "brick"; upper: "timber" | "stone" | "brick" | "close"; roof: "eaves" | "gable" | "steps"; ground: "bay" | "passage" | "barn" | "door"; turret?: -1 | 1; theme?: number; dormers?: number };
+type Spec = { /** flank left open to view */ end?: -1 | 1; w: number; floors: number; base: "stone" | "rock" | "brick"; upper: "timber" | "stone" | "brick" | "close"; roof: "eaves" | "gable" | "steps"; ground: "bay" | "passage" | "barn" | "door" | "stair"; /** A gallery on the first floor. */ balcony?: boolean; turret?: -1 | 1; theme?: number; dormers?: number };
 
 /** One house, front at z = 0 facing +z. */
 function house(b: Mason, s: Spec, pots: V3[]) {
   const r = b.r, { w } = s, d = 5.4, oak = pick(r, OAK), wash = pick(r, WASH), stone = pick(r, STONE), slate = pick(r, SLATE), baseMat: Mat = s.base === "brick" ? "brick" : "ashlar", baseCol = s.base === "brick" ? pick(r, BRICK) : stone, dark = r() < 0.5 ? "#2e231c" : "#35271d";
   const fl: { y: number; h: number; z: number; timber: boolean }[] = []; let y = 0, z = 0;
-  for (let f = 0; f < s.floors; f++) { const timber = f > 0 && (s.upper === "timber" || s.upper === "close"); if (timber) z += 0.3 + r() * 0.14; const h = f === 0 ? (s.ground === "barn" ? 4.4 : 3.05 + r() * 0.3) : f === s.floors - 1 ? 2.35 : 2.55 + r() * 0.2; fl.push({ y, h, z, timber }); y += h; }
+  for (let f = 0; f < s.floors; f++) { const timber = f > 0 && (s.upper === "timber" || s.upper === "close"); if (timber) z += 0.3 + r() * 0.14; const h = f === 0 ? (s.ground === "barn" || s.ground === "stair" ? 4.4 : 3.05 + r() * 0.3) : f === s.floors - 1 ? 2.35 : 2.55 + r() * 0.2; fl.push({ y, h, z, timber }); y += h; }
   const top = y, zf = z, lean = (r() - 0.5) * 0.5, tilt = (r() - 0.5) * 0.045, soft = s.upper === "timber" || s.upper === "close", sag = soft ? 0.05 + r() * 0.08 : 0.015 + r() * 0.02, ph = r() * 2;
   b.warp = (v) => { const k = Math.max(0, v.y / 9), rise = smooth(0, 3, v.y); v.x += lean * k * k; v.z += k * k * 0.12; v.y += rise * (v.x * tilt - sag * Math.sin(Math.PI * Math.min(1, Math.max(0, v.x / w + 0.5))) - (soft ? 0.022 : 0.008) * Math.sin(v.x * 2.1 + ph + v.y)); };
   b.shade = (v) => { let k = 0.5 + 0.5 * smooth(0, 1.3, v.y); for (const f of fl) if (f.y && v.z < f.z + 0.02 && v.y < f.y) k *= 1 - 0.5 * smooth(0.75, 0, f.y - v.y); if (v.z < zf + 0.1 && v.y < top + 0.1) k *= 1 - 0.42 * smooth(0.7, 0, top - v.y); return k; };
@@ -355,6 +426,7 @@ function house(b: Mason, s: Spec, pots: V3[]) {
     if (s.base === "rock" && !f.timber && i) b.fine(() => { const holes0 = Math.round(w * f.h * (b.q === 0 ? 0.6 : 1.5)); for (let k = 0; k < holes0; k++) { const sd = r() < 0.5 ? -1 : 1, x = sd * (hw - 0.4 - r() * 0.1), yy = y0 + 0.5 + r() * (f.h - 0.8); b.bar(M(x, yy, zz - 0.02, 0, 0, (r() - 0.5) * 0.08), [0.18 + r() * 0.14, 0.13 + r() * 0.13, 0.09 + r() * 0.05], pick(r, STONE), "rock", { bev: 0.03 }); } });
     if (i === 0) { ground(b, s, { y1, stone, baseCol, baseMat, oak, dark, slate }); return; }
     const n = w > 5 ? 3 : 2, ww = Math.min(1.15, (w - 0.9) / n - 0.35), wh = f.h > 2.5 ? 1.25 : 1.1, sill = y0 + 0.82, holes: Hole[] = [];
+    const out = s.balcony && i === 1;
     for (let k = 0; k < n; k++) { if (s.turret && Math.sign((k + 0.5) / n - 0.5) === s.turret && n === 2) continue; holes.push({ x: ((k + 0.5) / n - 0.5) * (w - 0.5) + (r() - 0.5) * 0.16, y: sill + (f.timber ? 0 : (r() - 0.5) * 0.12), w: f.timber ? ww : ww * 0.8, h: wh, arch: !f.timber && s.base === "stone" ? 0.16 : undefined }); }
     if (f.timber) {
       const zp = zz - 0.06; wall(b, -hw, hw, y0, y1, zp, holes, wash, "plaster", 0.16);
@@ -368,7 +440,7 @@ function house(b: Mason, s: Spec, pots: V3[]) {
       b.bar([0, y1 - 0.11, zz - 0.01], [w, 0.21, 0.13], oak, "timber", { bev: 0.02, seg: 4 });
       const posts = [-hw + post / 2, hw - post / 2, ...holes.flatMap((o) => [o.x - o.w / 2 - 0.075, o.x + o.w / 2 + 0.075])].sort((p, q) => p - q);
       posts.forEach((x, k) => b.bar(M(x, (y0 + y1) / 2, zz - 0.02, 0, 0, (r() - 0.5) * 0.015), [k === 0 || k === posts.length - 1 ? post : 0.15, f.h - 0.3, 0.13], oak, "timber", bv));
-      for (const o of holes) { b.bar([o.x, o.y - 0.06, zz + 0.02], [o.w + 0.34, 0.1, 0.22], oak, "timber", bv); b.bar([o.x, o.y + o.h + 0.07, zz], [o.w + 0.2, 0.13, 0.15], oak, "timber", bv); casement(b, o, zz, oak, lit(), o.w > 1 ? 3 : 2); }
+      for (const o of holes) { b.bar([o.x, o.y - 0.06, zz + 0.02], [o.w + 0.34, 0.1, 0.22], oak, "timber", bv); b.bar([o.x, o.y + o.h + 0.07, zz], [o.w + 0.2, 0.13, 0.15], oak, "timber", bv); casement(b, o, zz, oak, lit(), o.w > 1 ? 3 : 2); if (i === 1 && !out && b.t() < 0.5) windowBox(b, o.x, o.y + 0.02, zz + 0.22, o.w); }
       // the panels between
       for (let k = 0; k < posts.length - 1; k++) {
         const a = posts[k] + 0.07, c = posts[k + 1] - 0.07, gap = c - a, win = holes.find((o) => o.x > a && o.x < c);
@@ -383,10 +455,12 @@ function house(b: Mason, s: Spec, pots: V3[]) {
       for (const o of holes) {
         casement(b, o, zz - 0.06, dark, lit(), 2); b.bar([o.x, o.y - 0.07, zz + 0.04], [o.w + 0.3, 0.12, 0.26], stone, "rock", { bev: 0.025 });
         if (o.arch) voussoirs(b, o, zz + 0.03, stone, 0.2); else b.bar([o.x, o.y + o.h + 0.1, zz + 0.01], [o.w + 0.36, 0.2, 0.14], stone, "rock", { bev: 0.025 });
+        if (i < 3 && !out && b.t() < 0.35) windowBox(b, o.x, o.y + 0.04, zz + 0.25, o.w + 0.1);
         if (r() < 0.4) shutters(b, o, zz + 0.02, pick(r, ["#3c4436", "#35403f", "#5a2a26", "#3d2b20"]));
       }
       quoins(b, w, y0, y1, zz, stone);
     }
+    if (out) balcony(b, 0, y0 + 0.16, zz, Math.min(w - 0.6, 3.2), oak);
   });
 
   // roof
@@ -423,7 +497,8 @@ function house(b: Mason, s: Spec, pots: V3[]) {
   // rain goods
   const px = -side * (w / 2 - 0.1); let last = 0;
   for (const f of fl) { b.bar([px, f.y + f.h / 2, f.z + 0.12], [0.085, f.h - 0.16, 0.085], IRON, "iron", { bev: 0.025 }); if (f.z > last) b.strut([px, f.y - 0.12, last + 0.12], [px, f.y + 0.1, f.z + 0.12], 0.085, 0.085, IRON, "iron", { bev: 0.025 }); last = f.z; b.fine(() => { for (const u of [0.25, 0.8]) b.bar([px, f.y + f.h * u, f.z + 0.1], [0.15, 0.05, 0.13], IRON, "iron"); }); }
-  if (s.ground !== "barn") { const spot = b.place(new Vector3(-px * 0.72, 3, 1)), crowded = spot.z < -17 && spot.z > -24 && spot.x > streetAt(-spot.z).x; /* leave the Menagerie its hanging sign */ if (r() < 0.75 && !crowded) sign(b, -px * 0.72, fl[0].h - 0.05 + (fl[1]?.timber ? 0.5 : 0.3), fl[1]?.z ?? 0, oak); }
+  if (!s.balcony) b.hook("sign", [-px * 0.72, Math.max(3.45, fl[0].h + 0.2), fl[1]?.z ?? 0]);
+  if (s.roof === "eaves") b.hook("ridge", [side * -w * 0.22, top + ridge + 0.1, -d / 2 + zf * 0.5]);
   b.warp = () => {}; b.shade = () => 1; b.backed = false;
 }
 function quoins(b: Mason, w: number, y0: number, y1: number, z: number, stone: string) {
@@ -483,8 +558,9 @@ function ground(b: Mason, s: Spec, c: { y1: number; stone: string; baseCol: stri
     lantern(b, M(o.x, 2.02, -1.5)); b.bar([o.x, 2.45, -1.5], [0.02, 0.4, 0.02], IRON, "iron"); const v = b.place(new Vector3(o.x, 1.95, -1.4)); lamps.push({ x: v.x, y: v.y, z: v.z, color: "#ffa152", power: 3.5 });
     plinth(sd > 0 ? -hw : rr + 0.02, sd > 0 ? dx - 0.75 : dx - 0.75); plinth(dx + 0.75, sd > 0 ? l - 0.02 : hw); quoins(b, w, 0.4, c.y1, 0, c.stone);
     b.bar([l - 0.12, 0.45, 0.16], [0.3, 0.9, 0.34], c.stone, "rock", { bev: 0.07 }); b.bar([rr + 0.12, 0.45, 0.16], [0.3, 0.9, 0.34], c.stone, "rock", { bev: 0.07 });
-    if (r() < 0.8) wallLight(b, dx + sd * 0.85, 2.35, 0.02); return;
+    if (r() < 0.8) wallLight(b, dx + sd * 0.85, 2.35, 0.02); garnish(b, hw, holes, c.y1); return;
   }
+  if (s.ground === "stair") { stair(b, s, c, sd, leaf); return; }
   const dx = sd * (hw - 0.92), dh: Hole = { x: dx, y: floor, w: 1.02, h: 2.12, arch: s.base === "stone" ? 0.24 : undefined }; holes.push(dh);
   const bw = w - 2.35, bx = -sd * (hw - 0.3 - bw / 2);
   if (s.ground === "bay") holes.push({ x: bx, y: 0.86, w: bw, h: 1.52 });
@@ -495,6 +571,19 @@ function ground(b: Mason, s: Spec, c: { y1: number; stone: string; baseCol: stri
   else for (const o of holes.slice(1)) { casement(b, o, -0.06, c.dark, 0.7 + r() * 0.4, 2); b.bar([o.x, o.y - 0.07, 0.05], [o.w + 0.32, 0.13, 0.28], c.stone, "rock", { bev: 0.03 }); if (o.arch) voussoirs(b, o, 0.03, c.stone, 0.2); else b.bar([o.x, o.y + o.h + 0.1, 0.02], [o.w + 0.4, 0.2, 0.16], c.stone, "rock", { bev: 0.025 }); if (r() < 0.6) shutters(b, o, 0.03, leaf); }
   plinth(sd > 0 ? -hw : dx + 0.78, sd > 0 ? dx - 0.78 : hw); quoins(b, w, 0.4, c.y1, 0, c.stone);
   if (r() < 0.45) { for (const k of [-1, 1]) bracket(b, dx + k * 0.62, floor + 2.55, 0.02, 0.5, 0.42, c.oak); slope(b, 1.65, [dx, floor + 2.52, 0.72], [dx, floor + 2.95, 0.02], c.slate, true); } else wallLight(b, dx - sd * 0.78, 2.3, 0.02);
+  garnish(b, hw, holes, c.y1);
+}
+/** Stone steps climbing the front to a door above a cellar. */
+function stair(b: Mason, s: Spec, c: { y1: number; stone: string; baseCol: string; baseMat: Mat; oak: string; dark: string }, sd: number, leaf: string) {
+  const hw = s.w / 2, n = 9, up = 0.2, high = n * up, dx = sd * (hw - 0.78), from = dx - sd * 0.66, run = Math.min(0.29, (s.w - 1.55) / n), dh: Hole = { x: dx, y: high, w: 1.0, h: 2.1, arch: 0.22 }, win: Hole = { x: -sd * hw * 0.4, y: high + 0.55, w: 0.86, h: 1.25, arch: 0.16 }, low: Hole = { x: -sd * (hw - 0.62), y: 1.1, w: 0.5, h: 0.6 };
+  wall(b, -hw, hw, 0, c.y1, 0, [dh, win, low], c.baseCol, c.baseMat, 0.24); quoins(b, s.w, 0.2, c.y1, 0, c.stone); voussoirs(b, dh, 0.03, c.stone, 0.2); voussoirs(b, win, 0.03, c.stone, 0.18); door(b, dx, high, 0, 0.98, 2.06, leaf, c.stone, 0.22, 0.8); casement(b, win, -0.06, c.dark, 0.9, 2); casement(b, low, -0.06, c.dark, 0.7, 2);
+  b.bar([dx, high / 2, 0.42], [1.34, high, 0.84], c.stone, "ashlar", { bev: 0.02, k: 0.85 }); b.bar([dx, high - 0.03, 0.44], [1.42, 0.09, 0.92], c.stone, "rock", { bev: 0.025 });
+  for (let i = 1; i < n; i++) { const x = from - sd * run * (i - 0.5), h = high - i * up; b.bar([x, h / 2, 0.42], [run, h, 0.8], c.stone, "ashlar", { k: 0.82 }); b.bar([x - sd * 0.015, h - 0.025, 0.43], [run + 0.05, 0.055, 0.86], c.stone, "rock", { bev: 0.015 }); }
+  // the cellar hatch, and an iron rail with a lamp on the newel
+  for (let i = 0; i < 4; i++) b.bar([dx - 0.3 + i * 0.2, 0.68, 0.85], [0.19, 1.16, 0.04], c.dark, "timber", { bev: 0.008 }); b.bar([dx, 1.32, 0.86], [1.0, 0.14, 0.08], c.stone, "rock", { bev: 0.02 }); b.fine(() => { for (const y of [0.4, 0.95]) b.bar([dx, y, 0.88], [0.76, 0.05, 0.014], IRON, "iron"); });
+  const foot = from - sd * run * (n - 1); b.strut([from, high + 0.9, 0.8], [foot, 1.02, 0.8], 0.035, 0.035, IRON, "iron"); b.strut([dx + sd * 0.62, high + 0.9, 0.8], [from, high + 0.9, 0.8], 0.035, 0.035, IRON, "iron");
+  for (let i = 0; i <= n; i++) { const x = i ? from - sd * run * (i - 0.5) : dx + sd * 0.6, y = i ? high - i * up : high; b.bar([x, y + 0.48, 0.8], [0.022, 0.96, 0.022], IRON, "iron"); if (i < 4) b.bar([dx + sd * (0.4 - i * 0.24), high + 0.45, 0.8], [0.02, 0.9, 0.02], IRON, "iron"); }
+  wallLight(b, dx - sd * 0.8, high + 1.75, 0.02, 7); foliage(b, [dx + sd * 0.42, high, 0.62], [0.3, 0.5, 0.3], 30, undefined, BLOOMS[1]); b.mark(foot, true);
 }
 
 /** Plain bulk behind the front row, so the lane sits in a deep town. */
@@ -529,77 +618,18 @@ function overhead(b: Mason, s: number, y: number) {
   b.warp = () => {}; b.shade = () => 1;
 }
 
-/* ---- things left out in the lane ---- */
-function barrel(b: Mason, m: Matrix4, full = true) {
-  const seg = [9, 12, 16][b.q], w = pick(b.r, ["#5a4230", "#4a3626", "#64492f"]);
-  b.geo(lathe([[0.27, 0], [0.32, 0.18], [0.345, 0.42], [0.32, 0.66], [0.275, 0.85], [0.25, 0.85], [0.245, 0.8], [0, 0.8]], seg), w, "timber", m);
-  for (const [y, rr] of [[0.09, 0.3], [0.24, 0.334], [0.6, 0.334], [0.76, 0.302]]) b.geo(new CylinderGeometry(rr + 0.008, rr + 0.008, 0.045, seg, 1, true), IRON, "iron", m.clone().multiply(M(0, y, 0)));
-  if (!full) b.geo(new CylinderGeometry(0.244, 0.244, 0.02, seg), "#0f1518", "glaze", m.clone().multiply(M(0, 0.805, 0)));
-}
-function crate(b: Mason, m: Matrix4, s = 0.62) {
-  const c = pick(b.r, ["#6a5036", "#5a4430", "#735a3e"]), h = s * 0.82; b.bar(m.clone().multiply(M(0, h / 2, 0)), [s * 0.94, h * 0.96, s * 0.94], "#1d1712", "timber");
-  for (let i = 0; i < 4; i++) { const y = h * (0.13 + i * 0.247); for (let k = 0; k < 4; k++) b.bar(m.clone().multiply(M(0, y, 0, 0, (k * Math.PI) / 2)).multiply(M(0, 0, s / 2)), [s, h * 0.21, 0.022], c, "timber", { bev: 0.006 }); }
-  for (let k = 0; k < 4; k++) b.bar(m.clone().multiply(M(0, h / 2, 0, 0, (k * Math.PI) / 2)).multiply(M(s / 2 - 0.03, 0, s / 2 + 0.02)), [0.07, h, 0.025], c, "timber", { bev: 0.006 });
-  b.fine(() => { for (let i = 0; i < 4; i++) b.bar(m.clone().multiply(M(-s * 0.375 + i * s * 0.25, h + 0.012, 0)), [s * 0.235, 0.022, s], c, "timber"); });
-}
-function sack(b: Mason, m: Matrix4) { const c = pick(b.r, ["#7d6d4f", "#6e6048", "#857555"]), g = lathe([[0, 0], [0.24, 0.01], [0.3, 0.12], [0.27, 0.34], [0.16, 0.5], [0.07, 0.56], [0.12, 0.66], [0.05, 0.64], [0, 0.6]], [8, 11, 14][b.q]), p = g.attributes.position, h = b.r() * 9; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + h) * Math.min(1, y * 4) + 0.05 * Math.sin(y * 22 + h); p.setXYZ(i, x * k + y * 0.1, y, z * k); } g.computeVertexNormals(); b.geo(g, c, "cloth", m); b.fine(() => b.geo(new TorusGeometry(0.075, 0.014, 4, 9).rotateX(Math.PI / 2), "#8a7650", "cloth", m.clone().multiply(M(0.055, 0.56, 0)))); }
-function rope(b: Mason, m: Matrix4) { for (let i = 0; i < 4; i++) b.geo(new TorusGeometry(0.21 - (i % 2) * 0.02, 0.028, 5, 16).rotateX(Math.PI / 2), "#7a6748", "cloth", m.clone().multiply(M((b.r() - 0.5) * 0.03, 0.03 + i * 0.05, (b.r() - 0.5) * 0.03))); }
-function wheel(b: Mason, m: Matrix4, R: number) { const c = "#4d3827", n = 12; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; b.bar(m.clone().multiply(M(0, 0, 0, a)).multiply(M(0, R, 0)), [0.06, 0.07, (2 * Math.PI * R) / n + 0.02], c, "timber", { bev: 0.01 }); if (i % 2 === 0 || b.q) b.bar(m.clone().multiply(M(0, 0, 0, a)).multiply(M(0, R / 2, 0)), [0.032, R, 0.04], c, "timber", { bev: 0.008 }); } b.geo(new TorusGeometry(R + 0.042, 0.012, 4, 24).rotateY(Math.PI / 2), IRON, "iron", m); b.geo(new CylinderGeometry(0.07, 0.085, 0.2, 10).rotateZ(Math.PI / 2), c, "timber", m); }
-function cart(b: Mason, m: Matrix4) {
-  const p = (x: number, y: number, z: number, rx = 0) => m.clone().multiply(M(x, y, z, 0.13)).multiply(M(0, 0, 0, rx)), c = "#5b4431";
-  for (const s of [-1, 1]) { wheel(b, p(s * 0.62, 0.52, 0), 0.47); b.bar(p(s * 0.44, 0.62, 0.45), [0.07, 0.08, 2.7], c, "timber", { bev: 0.012 }); for (let i = 0; i < 3; i++) b.bar(p(s * 0.5, 0.74 + i * 0.13, -0.1), [0.025, 0.115, 1.45], c, "timber", { bev: 0.006 }); for (const z of [-0.75, -0.1, 0.55]) b.bar(p(s * 0.525, 0.83, z), [0.04, 0.46, 0.05], c, "timber"); }
-  b.bar(p(0, 0.52, 0), [1.3, 0.06, 0.06], IRON, "iron"); for (let i = 0; i < 6; i++) b.bar(p(-0.4 + i * 0.16, 0.67, -0.1), [0.15, 0.03, 1.5], c, "timber"); for (let i = 0; i < 3; i++) b.bar(p(0, 0.74 + i * 0.13, -0.83), [1.0, 0.115, 0.025], c, "timber");
-  sack(b, p(-0.2, 0.69, -0.4)); sack(b, p(0.22, 0.69, -0.35)); sack(b, p(0.02, 0.69, 0.12)); b.fine(() => crate(b, p(0.18, 0.69, 0.32), 0.36)); b.bar(p(0.42, 0.3, 1.2), [0.05, 0.66, 0.05], c, "timber");
-}
-function board(b: Mason, m: Matrix4) {
-  const p = (x: number, y: number, z: number, rz = 0, rx = 0) => m.clone().multiply(M(x, y, z, rx, 0, rz)), c = "#4a3728"; for (const s of [-1, 1]) b.bar(p(s * 0.62, 1.1, 0), [0.1, 2.2, 0.1], c, "timber", { bev: 0.015 });
-  for (let i = 0; i < 5; i++) b.bar(p(0, 0.98 + i * 0.2, 0.01), [1.18, 0.19, 0.04], c, "timber", { bev: 0.008 }); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.bar(p(0, 2.32 - i * 0.07, s * (0.05 + i * 0.1), 0, s * 0.62), [1.56, 0.025, 0.2], SLATE[i], "slate");
-  const n = b.q ? 9 : 5; for (let i = 0; i < n; i++) { const w = 0.17 + b.r() * 0.14, h = w * (1.2 + b.r() * 0.4), x = -0.42 + (i % 3) * 0.41 + (b.r() - 0.5) * 0.12, y = 1.82 - Math.floor(i / 3) * 0.33 + (b.r() - 0.5) * 0.1, a = p(x, y, 0.04, (b.r() - 0.5) * 0.24), old = b.at; b.at = old.clone().multiply(a); const col = pick(b.r, ["#cdbb95", "#bfab82", "#d2c4a2"]), curl = 0.02 + b.r() * 0.05; b.poly([[-w / 2, h / 2, 0], [w / 2, h / 2, 0], [w / 2, -h * 0.25, 0.006], [-w / 2, -h * 0.25, 0.006]], col, "paper", [0, 0, -1]); b.poly([[-w / 2, -h * 0.25, 0.006], [w / 2, -h * 0.25, 0.006], [w / 2, -h / 2, curl], [-w / 2, -h / 2, curl]], col, "paper", [0, 0, -1], 0.85); b.fine(() => { b.bar([0, h / 2 - 0.02, 0.006], [0.018, 0.018, 0.012], IRON, "iron"); const l = 4 + Math.floor(b.r() * 3); for (let j = 0; j < l; j++) b.bar([-w * 0.06 * b.r(), h * (0.3 - (j * 0.5) / l), 0.006], [w * (0.5 + b.r() * 0.25), j ? 0.006 : 0.018, 0.002], "#3a2f26", "plain"); }); b.at = old; }
-}
-function butt(b: Mason, m: Matrix4) { barrel(b, m.clone().multiply(M(0, 0.24, 0, 0, 0, 0, 1.25)), false); for (const s of [-1, 1]) b.bar(m.clone().multiply(M(s * 0.2, 0.12, 0)), [0.16, 0.24, 0.6], STONE[3], "rock", { bev: 0.03 }); b.fine(() => b.geo(new CylinderGeometry(0.018, 0.018, 0.12, 6).rotateX(Math.PI / 2), BRASS, "brass", m.clone().multiply(M(0, 0.42, 0.42)))); }
-/** Unfinished work from a bell-founder's yard. */
-function bell(b: Mason, m: Matrix4) { const p = (x: number, y: number, z: number, rz = 0) => m.clone().multiply(M(x, y, z, 0, 0, rz)), c = "#4a3728"; b.geo(lathe([[0, 0.78], [0.12, 0.77], [0.2, 0.7], [0.24, 0.52], [0.29, 0.28], [0.4, 0.08], [0.44, 0], [0.4, 0], [0.24, 0.24], [0, 0.6]], [12, 18, 26][b.q]), "#6b6a50", "brass", p(0, 0.3, 0, 0.05)); b.fine(() => { for (const [y, rr] of [[0.98, 0.215], [0.6, 0.287], [0.42, 0.37]]) b.geo(new TorusGeometry(rr, 0.012, 4, 20).rotateX(Math.PI / 2), "#6b6a50", "brass", p(0, y, 0)); }); for (const s of [-1, 1]) { b.bar(p(s * 0.3, 0.22, 0), [0.14, 0.14, 1.0], c, "timber", { bev: 0.02 }); b.bar(p(s * 0.3, 0.08, 0), [0.2, 0.16, 0.2], c, "timber", { bev: 0.02 }); } }
-function logs(b: Mason, m: Matrix4) { for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - (j % 2); i++) b.geo(new CylinderGeometry(0.075, 0.08, 0.42 + b.r() * 0.06, 7).rotateX(Math.PI / 2), pick(b.r, ["#4a3a2b", "#5a4632", "#3c3026"]), "bark", m.clone().multiply(M(-0.42 + i * 0.165 + (j % 2) * 0.08, 0.09 + j * 0.142, 0))); }
-function ladder(b: Mason, m: Matrix4) { const c = "#5d4a35"; for (const s of [-1, 1]) b.bar(m.clone().multiply(M(s * 0.2, 1.5, 0)), [0.05, 3.1, 0.07], c, "timber", { bev: 0.01 }); for (let i = 0; i < 9; i++) b.bar(m.clone().multiply(M(0, 0.25 + i * 0.32, 0)), [0.4, 0.035, 0.035], c, "timber"); }
-
 type Lot = { side: -1 | 1; from: number; list: Spec[] };
 const H = (w: number, floors: number, base: Spec["base"], upper: Spec["upper"], roof: Spec["roof"], groundKind: Spec["ground"], more: Partial<Spec> = {}): Spec => ({ w, floors, base, upper, roof, ground: groundKind, ...more });
 /** Every plot, front to back. Shops fill the gaps. */
 const LOTS: Lot[] = [
   { side: -1, from: 1.2, list: [H(4.2, 3, "stone", "timber", "gable", "bay", { theme: 3, end: -1 }), H(3.6, 4, "rock", "stone", "steps", "door", { end: 1 })] },
-  { side: -1, from: 19, list: [H(4.6, 3, "stone", "timber", "eaves", "bay", { turret: 1, theme: 0 }), H(3.8, 3, "brick", "brick", "gable", "bay", { theme: 1 }), H(4.7, 3, "rock", "close", "eaves", "passage", { dormers: 2 }), H(3.9, 4, "stone", "stone", "steps", "door")] },
-  { side: -1, from: 46, list: [H(6.2, 2, "rock", "timber", "gable", "barn"), H(3.5, 4, "stone", "stone", "steps", "bay", { theme: 2 }), H(4.6, 3, "rock", "timber", "eaves", "passage", { dormers: 1 }), H(3.7, 4, "stone", "close", "gable", "bay", { theme: 4 })] },
-  { side: -1, from: 74, list: [H(4.5, 3, "stone", "timber", "gable", "bay", { theme: 5 }), H(4.0, 3, "brick", "brick", "eaves", "door", { dormers: 1 }), H(4.5, 4, "rock", "close", "gable", "bay", { theme: 1 })] },
-  { side: 1, from: 1.2, list: [H(4.7, 3, "rock", "close", "eaves", "passage", { dormers: 2, end: 1 }), H(4.1, 4, "stone", "timber", "gable", "bay", { theme: 4 }), H(3.6, 4, "rock", "stone", "steps", "door"), H(4.4, 3, "brick", "brick", "eaves", "bay", { theme: 2, dormers: 1 }), H(4.0, 3, "stone", "timber", "gable", "bay", { theme: 1 })] },
-  { side: 1, from: 32, list: [H(4.0, 4, "stone", "stone", "steps", "door"), H(6.1, 2, "rock", "close", "gable", "barn"), H(4.1, 3, "stone", "timber", "eaves", "bay", { theme: 3, dormers: 2 }), H(3.8, 4, "brick", "timber", "gable", "bay", { theme: 0 })] },
-  { side: 1, from: 60, list: [H(4.2, 4, "rock", "stone", "steps", "door"), H(4.7, 3, "stone", "timber", "eaves", "bay", { turret: -1, theme: 2 }), H(4.3, 3, "brick", "brick", "gable", "bay", { theme: 5 }), H(4.8, 3, "rock", "timber", "eaves", "passage", { dormers: 1 }), H(4.2, 4, "stone", "close", "gable", "bay", { theme: 0 }), H(4.8, 3, "rock", "timber", "eaves", "door", { dormers: 2 })] },
+  { side: -1, from: 19, list: [H(4.6, 3, "stone", "timber", "eaves", "bay", { turret: 1, theme: 0 }), H(3.8, 3, "brick", "brick", "gable", "bay", { theme: 1 }), H(4.7, 3, "rock", "close", "eaves", "passage", { dormers: 2 }), H(3.9, 4, "stone", "stone", "steps", "door", { balcony: true })] },
+  { side: -1, from: 46, list: [H(6.2, 2, "rock", "timber", "gable", "barn"), H(3.5, 4, "stone", "stone", "steps", "bay", { theme: 2, balcony: true }), H(4.6, 3, "rock", "timber", "eaves", "passage", { dormers: 1 }), H(3.7, 4, "stone", "close", "gable", "bay", { theme: 4 })] },
+  { side: -1, from: 74, list: [H(4.5, 3, "stone", "timber", "gable", "bay", { theme: 5 }), H(4.0, 3, "brick", "brick", "eaves", "stair", { dormers: 1 }), H(4.5, 4, "rock", "close", "gable", "bay", { theme: 1 })] },
+  { side: 1, from: 1.2, list: [H(4.7, 3, "rock", "close", "eaves", "passage", { dormers: 2, end: 1 }), H(4.1, 4, "stone", "timber", "gable", "bay", { theme: 4 }), H(3.6, 4, "rock", "stone", "steps", "door", { balcony: true }), H(4.4, 3, "brick", "brick", "eaves", "bay", { theme: 2, dormers: 1 }), H(4.0, 3, "stone", "timber", "gable", "bay", { theme: 1 })] },
+  { side: 1, from: 32, list: [H(4.0, 4, "stone", "stone", "steps", "door", { balcony: true }), H(6.1, 2, "rock", "close", "gable", "barn"), H(4.1, 3, "stone", "timber", "eaves", "bay", { theme: 3, dormers: 2 }), H(3.8, 4, "brick", "timber", "gable", "bay", { theme: 0 })] },
+  { side: 1, from: 60, list: [H(4.2, 4, "rock", "stone", "steps", "stair"), H(4.7, 3, "stone", "timber", "eaves", "bay", { turret: -1, theme: 2 }), H(4.3, 3, "brick", "brick", "gable", "bay", { theme: 5 }), H(4.8, 3, "rock", "timber", "eaves", "passage", { dormers: 1 }), H(4.2, 4, "stone", "close", "gable", "bay", { theme: 0 }), H(4.8, 3, "rock", "timber", "eaves", "door", { dormers: 2 })] },
 ];
-const OPEN: { side: number; s: number }[] = [{ side: -1, s: 14 }, { side: -1, s: 41 }, { side: -1, s: 69 }, { side: 1, s: 27 }, { side: 1, s: 55 }];
-
-function clutter(b: Mason, a: number, z: number, go: (s: number, side: number) => void) {
-  const { r } = b; let was = -1;
-  for (const side of [-1, 1] as const) { go(a, side); let last = -99; for (let s = Math.max(-7, Math.ceil(a / 1.15) * 1.15); s < Math.min(z, 86); s += 1.15) {
-    if (OPEN.some((o) => o.side === side && Math.abs(o.s - s) < 5.2) || s - last < 2.1 || r() < 0.2) continue;
-    const p = beside(s, side * (4.92 + r() * 0.12)), c = streetAt(s), face = Math.atan2(c.x - p.x, c.z - p.z); b.at = M(p.x, s < 0 ? 0.03 : 0.17, p.z, 0, face); b.shade = (v) => 0.45 + 0.55 * smooth(0, 0.5, v.y);
-    const near = (door: boolean) => Math.min(9, ...b.marks.filter((m) => m.door === door).map((m) => Math.hypot(m.x - p.x, m.z - p.z))); if (near(true) < 1.25) continue;
-    let k = Math.floor(r() * 11); if (k === was) k = (k + 4) % 11; was = k; const turn = (r() - 0.5) * 0.8;
-    if (near(false) < 1.35) { if (r() < 0.5) sack(b, M(turn, 0, 0.18, 0, 1, 0, 0.8)); else { crate(b, M(turn, 0, 0.16, 0, turn), 0.42); if (r() < 0.5) rope(b, M(turn, 0.35, 0.16, 0, 0, 0, 0.8)); } }
-    else if (k === 0) { barrel(b, M(-0.35, 0, 0, 0, turn)); barrel(b, M(0.38, 0, 0.06, 0, 1)); if (r() < 0.6) barrel(b, M(0.02, 0.85, 0, 0, 2)); }
-    else if (k === 1) { crate(b, M(-0.3, 0, 0, 0, turn * 0.4)); crate(b, M(0.4, 0, 0.05, 0, turn), 0.5); crate(b, M(-0.24, 0.53, 0, 0, turn), 0.46); }
-    else if (k === 2) { sack(b, M(-0.28, 0, 0, 0, 1, 0.1)); sack(b, M(0.26, 0, 0.05, 0, 3, -0.08)); sack(b, M(0, 0.36, -0.06, 0, 5, 0.1, 0.9)); }
-    else if (k === 3) { butt(b, M(0, 0, -0.05)); rope(b, M(0.62, 0, 0.1)); }
-    else if (k === 4 && s > 3) cart(b, M(0.1, 0, 0.42, 0, Math.PI / 2 + turn * 0.3));
-    else if (k === 5) board(b, M(0, 0, 0.12, 0, turn * 0.3));
-    else if (k === 6) { bell(b, M(0, 0, 0, 0, turn)); rope(b, M(-0.72, 0, 0.12)); }
-    else if (k === 7) { logs(b, M(0, 0, -0.12)); barrel(b, M(0.85, 0, 0)); }
-    else if (k === 8) { barrel(b, M(-0.4, 0, 0)); crate(b, M(0.3, 0, 0, 0, turn), 0.56); rope(b, M(0.3, 0.48, 0)); }
-    else if (k === 9 && s > 2) { ladder(b, M(0.35, 0, 0.16, -0.17)); sack(b, M(-0.35, 0, 0)); }
-    else { rope(b, M(0.2, 0, 0.08)); crate(b, M(-0.35, 0, -0.03, 0, turn), 0.52); }
-    last = s;
-  } }
-  b.shade = () => 1;
-}
-
 /** The way in: rubble retaining walls cut into the hill, and winter trees. */
 function approach(b: Mason) {
   const { r } = b;
@@ -672,10 +702,10 @@ export function makeHouses(q: Quality): Actor & { /** Chooses detail for a camer
   const object = new Group(), r = rng("lane-3"), b = new Mason(q, r), pots: Chimney[] = [], span = 12, piles = new Map<number, Pile>();
   const go = (s: number, side = 1) => { const k = Math.floor(s / span) * 2 + (side > 0 ? 1 : 0); let p = piles.get(k); if (!p) piles.set(k, (p = pile())); b.out = p; };
   const settle = (s: number, off: number) => { go(s, off); const p = beside(s, off), c = streetAt(s); b.at = M(p.x, 0, p.z, 0, Math.atan2(c.x - p.x, c.z - p.z) + (r() - 0.5) * 0.05); };
+  fronts.marks = b.marks; fronts.hooks = []; fronts.spill = []; b.t = rng("trim");
   for (const lot of LOTS) { let s = lot.from; for (const spec of lot.list) { settle(s + spec.w / 2, lot.side * (5.3 + r() * 0.3)); const list: V3[] = []; house(b, spec, list); for (const p of list) pots.push({ x: p[0], y: p[1], z: p[2], hue: r() }); s += spec.w + 0.06; } }
   for (const side of [-1, 1]) for (let s = 3; s < 106; s += 5.6 + r() * 1.6) { settle(s, side * (s > 87 ? 9 + r() * 2 : 12 + r() * 1.6)); hind(b, 5 + r() * 1.6, 8.5 + r() * 5); }
   for (const [s, y] of [[34, 6.7], [62.2, 7.1]]) { go(s); overhead(b, s, y); }
-  for (let a = -12; a < 87; a += span) clutter(b, a, a + span, go);
   go(-6); approach(b);
 
   const blocks: { near: Mesh[]; mid: BufferGeometry[]; fine: BufferGeometry[]; far: Mesh | null; away: BufferGeometry | null; dim: BufferGeometry | null; from: number; to: number }[] = [], paint = toy("#ffffff", { vertex: true, rim: 0.08, wetness: 0.8 });

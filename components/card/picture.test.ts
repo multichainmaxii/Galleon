@@ -15,7 +15,8 @@ describe("the card's picture", () => {
   it("has a piece for everything in the catalogue, in any company", () => {
     for (const body of up(BODIES.length)) for (const robe of [...up(ROBE_COLORS.length), ...worn("robe").slice(1)]) for (const wand of worn("wand")) for (const pet of worn("pet")) for (const scarf of worn("scarf")) for (const guild of worn("guild")) {
       const o: Outfit = { wand, pet, scarf, guild, hat: "hat-comet", robe: typeof robe === "string" ? robe : undefined }, got = piecesOf({ body, skin: 0, hair: 0, hairColor: 0, face: 0, robe: typeof robe === "number" ? robe : 0 }, o);
-      if (got.length !== 5 + [wand, pet, scarf, guild].filter(Boolean).length || got.some((p) => !layers[p.name])) throw new Error(JSON.stringify(o));
+      // A starter robe brings a belt of its own, or the trim of the guild.
+      if (got.length !== (o.robe ? 5 : 6) + [wand, pet, scarf, guild].filter(Boolean).length || got.some((p) => !layers[p.name])) throw new Error(JSON.stringify(o));
     }
   });
   it("lays them together into one picture", async () => {
