@@ -1,6 +1,6 @@
 "use client";
 /** The page once the browser has it: street behind, bars and panels in front. */
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { localOwls } from "@/lib/client/owls";
 import { openPurse } from "@/lib/client/shop";
 import { LIVE } from "@/lib/site";
@@ -43,11 +43,19 @@ const canDraw = () => {
 const usedWallet = () => { try { return localStorage.getItem("walletName") !== null; } catch { return false; } };
 
 function useStart() {
-  const wallet = useUi((u) => u.wallet?.publicKey ?? null), owned = useStore((s) => s.owned);
+  const wallet = useUi((u) => u.wallet?.publicKey ?? null), owned = useStore((s) => s.owned), [glass, setGlass] = useState(false);
   useEffect(() => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, drawn = canDraw();
     setUi({ awake: true, walletWanted: usedWallet(), ...(!drawn ? { view: "plain", plainReason: "webgl" } : calm ? { view: "plain", plainReason: "calm" } : {}) });
     mergeOwls(localOwls());
+    // The 3D name tags are lettered in a face the page itself never uses, so ask for it before they are painted.
+    void document.fonts?.load('600 36px "Cormorant SC"').catch(() => {});
+    // Have the glass ready, so the first door does not open on a bare hole.
+    const tile = (name: string) => { const i = new Image(); i.src = `/ui/${name}.webp`; return i.decode(); }, side = matchMedia("(min-width: 900px), (orientation: landscape) and (max-height: 560px)").matches;
+    // The fading edges matter most: until both are here, plain fades stand in for them.
+    void Promise.all([tile("soot"), tile(side ? "edge-side" : "edge")]).then(() => setGlass(true)).catch(() => {});
+    const t = setTimeout(() => { for (const n of ["glass", "pool", "enamel-green", "enamel-dark", "enamel-bone"]) void tile(n).catch(() => {}); }, 400);
+    return () => clearTimeout(t);
   }, []);
   useEffect(() => { loadMe(wallet); void openPurse(wallet); }, [wallet]);
   useEffect(dressMe, [owned]);
@@ -57,6 +65,7 @@ function useStart() {
     return () => { gone = true; stop?.(); };
   }, []);
   useStreetData();
+  return glass;
 }
 
 /** What to do, what is under the pointer, or why nothing has appeared yet. */
@@ -86,20 +95,23 @@ function Panels() {
 }
 
 export function Row({ hero }: { hero: ReactNode }) {
-  useStart();
-  const awake = useUi((u) => u.awake), entered = useUi((u) => u.entered), view = useUi((u) => u.view), wallet = useUi((u) => u.walletWanted), ready = useStore((s) => s.ready), open = useStore((s) => s.place !== null || s.builder);
+  const glass = useStart(), awake = useUi((u) => u.awake), entered = useUi((u) => u.entered), view = useUi((u) => u.view), wallet = useUi((u) => u.walletWanted), ready = useStore((s) => s.ready), open = useStore((s) => s.place !== null || s.builder);
   // A tap on a shop sign in 3D counts as stepping in.
   useEffect(() => { if (open) setUi({ entered: true }); }, [open]);
   // Stepping in hides the button that was pressed, so the keyboard moves on to the street.
+  // Closing a room is not stepping in: Panel gives the keyboard back to the button that opened it.
+  const was = useRef(open);
   useEffect(() => {
-    const at = document.activeElement;
+    const closed = was.current && !open, at = document.activeElement;
+    was.current = open;
+    if (closed) return;
     if (!entered || open || (at && at !== document.body && !at.closest("[inert]"))) return;
     document.querySelector<HTMLElement>(view === "plain" ? "[data-plain] button" : ".street canvas")?.focus({ preventScroll: true });
   }, [entered, open, view, ready]);
   // Fetch the rooms early, so doors open at once.
   useEffect(() => { if (entered) for (const load of [() => import("./ShopPanel"), () => import("./Builder"), () => import("./OwlPanel"), () => import("./NewsPanel"), () => import("./VaultPanel")]) void load().catch(() => {}); }, [entered]);
   return (
-    <div className="row" data-entered={entered} data-ready={ready && view === "street"} data-open={open} data-view={view}>
+    <div className="row" data-entered={entered} data-ready={ready && view === "street"} data-open={open} data-view={view} data-glass={glass || undefined}>
       <div className="street" inert={!entered}>
         {awake && view === "street" && <Guard onFail={() => setUi({ view: "plain", plainReason: "webgl" })}><Suspense fallback={null}><StreetCanvas /></Suspense></Guard>}
       </div>

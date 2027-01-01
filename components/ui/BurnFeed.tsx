@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { ITEM_BY_ID } from "@/lib/items";
 import { LIVE } from "@/lib/site";
 import { ago, coins } from "./format";
-import { FlameIcon } from "./Icons";
 import { ItemArt } from "./ItemArt";
 import { useUi, type Burn } from "./ui";
 
@@ -21,13 +20,13 @@ export function BurnLine() {
   useEffect(() => setTurn(0), [burns[0]?.id]);
   useEffect(() => { if (some.length < 2) return; const t = setInterval(() => setTurn((n) => n + 1), 5_000); return () => clearInterval(t); }, [some.length]);
   if (!burn) return null;
-  return <p className="burn-line"><FlameIcon /><span key={burn.id} className="burn-line-words"><Words burn={burn} /> <small>{burn.time ? ago(burn.time, now) : ""}</small></span></p>;
+  return <p className="burn-line"><span key={burn.id} className="burn-line-words"><Words burn={burn} /> <small>{burn.time ? ago(burn.time, now) : ""}</small></span></p>;
 }
 export function BurnList() {
   const burns = useUi((u) => u.burns), now = useNow();
   return (
     <section className="burns" aria-labelledby="burns-title">
-      <h3 id="burns-title"><i className="live-dot" aria-hidden="true" />Latest burns</h3>
+      <h3 id="burns-title">Latest burns</h3>
       {burns.length ? <ul>{burns.slice(0, 8).map((b) => <li key={b.id} data-demo={b.demo}><ItemArt id={b.itemId} size={34} /><p><Words burn={b} /></p><small>{b.time ? ago(b.time, now) : ""}</small></li>)}</ul>
         : <p className="fine">{LIVE ? "No burns seen yet tonight. The next one shows up here." : "This is the demo. Anything you burn is pretend, and shows up here."}</p>}
     </section>

@@ -121,26 +121,6 @@ export function petArt(k: Ink, id: string): string {
   }
 }
 
-/** The brim sits on the origin; `r` is the head's half width there. */
-export function hatArt(k: Ink, id: string, r: number): string {
-  const s = r / 36;
-  if (id === "hat-comet") {
-    const c = GILT, spike = (x: number, h: number, w: number) => k.path(d`M${x - w} -10L${x - w * 0.36} ${-h * 0.62}L${x} ${-h}L${x + w * 0.36} ${-h * 0.62}L${x + w} -10Z`, c, 0.9, k.metal(mix(BRASS, DUSK, x < 0 ? 0.25 : 0))) + wire(d`M${x} -12V${-h * 0.8}`, "#ffe6b0", 0.8, 0.5) + k.egg(x, -h - 1.500, 2.500, 2.800, c, 0.7);
-    return move(0, 0, k.path("M-34 -8C-33 -32 -18 -42 1 -42C20 -42 33 -30 34 -8Z", "#2b3040", 1) + wire("M-20 -34Q-24 -20 -24 -8M-2 -42V-8M20 -34Q24 -20 24 -8", "#0f1219", 1.500) + wire("M8 -40Q12 -24 11 -8", "#6a7286", 1, 0.5) + spike(-30, 32, 6) + spike(30, 34, 6) + spike(-17, 38, 6.500) + spike(17, 40, 6.500) + spike(0, 54, 8)
-      + k.path("M-38 -14Q0 2 38 -14L37 0Q0 17 -37 0Z", c, 1.1, k.metal(c)) + wire("M-36 -11Q0 5 36 -11M-35 -2Q0 14 35 -2", "#4a3218", 0.9) + each(9, (i, t) => { const x = -30 + t * 60, y = 4.500 - (x / 36) ** 2 * 11; return dot(x, y, 1.700, "#4a3218") + dot(x + 0.500, y - 0.500, 1, "#ffe9b8"); }) + k.egg(0, 4.500, 5, 6, "#8a4a22", 0.9) + k.shine(1.500, 2.500, 1.500, 2)
-      + `<path d="M-52 -22C-30 18 34 14 58 -36" fill="none" stroke="${k.along([[0, "#e8a050", 0], [0.6, "#ffcf88", 0.5], [1, "#fff6dc", 1]], -52, 0, 58, -20)}" stroke-width="2.400" stroke-linecap="round"/>` + k.glow(58, -37, 26, "#ffcf88", 0.9) + dot(58, -37, 3.200, "#fff8e4") + twinkle(58, -37, 11, "#fff2cc", 0.9), s);
-  }
-  const lamp = id === "hat-lantern", c = lamp ? "#2f3f3d" : "#4a3a34", band = lamp ? "#6a4a2a" : "#2a1d18";
-  const cone = lamp ? "M-31 -2C-28 -34 -24 -62 -10 -84C2 -102 26 -108 46 -94C54 -88 57 -82 58 -76C48 -84 38 -84 30 -74C24 -62 28 -26 31 -2Q0 14 -31 -2Z" : "M-31 -2C-28 -26 -27 -42 -22 -52C-26 -58 -20 -66 -14 -70C-12 -88 0 -102 16 -108C30 -112 40 -104 44 -94C36 -98 28 -94 24 -84C30 -78 24 -70 20 -66C27 -46 29 -22 31 -2Q0 14 -31 -2Z";
-  const creases = lamp ? [[-20, -36, 14, -44, 3.500], [-14, -58, 18, -66, 3], [-4, -78, 24, -84, 3]] : [[-24, -50, 18, -56, 4], [-20, -62, 14, -68, 3.500], [-10, -82, 16, -92, 3], [-26, -26, 4, -34, 3]];
-  return move(0, 0, k.path(d`M-58 ${lamp ? 0 : -6}C-44 -14 40 -16 57 ${lamp ? -4 : -9}C62 4 34 17 0 17C-32 17 -64 10 -58 ${lamp ? 0 : -6}Z`, c, 1.2) + patch("M-56 2C-40 14 38 16 57 -2C60 6 34 17 0 17C-32 17 -60 11 -56 2Z", DUSK, 0.6) + wire(d`M-56 ${lamp ? -1 : -7}C-42 -14 40 -16 56 ${lamp ? -5 : -10}`, mix(c, LAMP, 0.4), 1, 0.7)
-    + k.path(cone, c, 1.2) + creases.map(([a, b, e, f, w]) => patch(leaf(a, b, e, f, w, 6), DUSK, 0.55) + patch(leaf(a + 4, b + 4, e + 2, f + 4, w * 0.5, 6), mix(c, LAMP, 0.5), 0.35)).join("") + pelt(id, 70, mix(c, LAMP, 0.1), (u, v) => [-22 + u * 44, -8 - v * 52], () => [0.5, 0.4], 3, 0.4)
-    + k.path("M-31.500 -4Q0 13 31.500 -4L30 -17Q0 0 -30 -17Z", band, 0.9) + wire("M-30 -14Q0 2 30 -14M-31 -7Q0 9 31 -7", mix(band, LAMP, 0.45), 0.7, 0.6) + d`<rect x="5" y="-10" width="13" height="13" rx="1.500" fill="none" stroke="${lineOf(BRASS)}" stroke-width="4.200" transform="rotate(-8 11 -4)"/><rect x="5" y="-10" width="13" height="13" rx="1.500" fill="none" stroke="${k.metal(GILT)}" stroke-width="2.600" transform="rotate(-8 11 -4)"/>`
-    + (lamp
-      ? wire("M57 -78V-66", BRASS, 1.500) + k.glow(57, -52, 46, "#f0a040", 0.85) + patch("M50 -62H64L62 -44H52Z", "#ffc066") + d`<ellipse cx="57" cy="-52" rx="3.200" ry="6" fill="#fff6d8"/>` + wire("M50 -62L52 -44H62L64 -62M57 -62V-44", "#1a1512", 1.500) + k.path("M48 -62L57 -70L66 -62Z", BRASS, 0.8, k.metal(BRASS)) + k.path("M51 -44H63L61 -40H53Z", BRASS, 0.8, k.metal(BRASS))
-      : k.path("M-21 -46L-8 -49L-5 -36L-18 -33Z", "#6a5240", 0.7) + wire("M-22 -43L-19 -44M-21 -38L-18 -39M-17 -50L-16 -46M-11 -51L-10 -47M-7 -45L-4 -46M-6 -40L-3 -41M-16 -36L-15 -31M-10 -37L-9 -33", "#c9b48c", 0.9) + k.path(leaf(16, -4, 52, -40, 6, -6), "#5a5238", 0.8) + wire("M18 -5Q38 -14 51 -39M28 -13L30 -22M34 -18L37 -28M32 -14L42 -17", "#b5a878", 0.7, 0.8)), s);
-}
-
 /** Guild colours as enamel and dyed ribbon. */
 export const heraldic = (one: string, two: string) => [dye(one, "herald"), dye(two, "herald")] as const;
 /** The four beasts, cut like heraldry on a seal. Centred, about 60 tall. */

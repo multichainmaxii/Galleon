@@ -14,8 +14,9 @@
   },
   "dependencies": {
     "@fontsource/cormorant-sc": "^6.0.2",
-    "@fontsource/dm-mono": "^6.0.1",
-    "@fontsource/nunito": "^6.0.2",
+    "@fontsource/libre-caslon-condensed": "^6.0.2",
+    "@fontsource/spline-sans-mono": "^6.0.2",
+    "@fontsource/ysabeau-office": "^6.0.2",
     "@noble/curves": "^2.5.2",
     "@solana/wallet-adapter-base": "^0.9.28",
     "@solana/wallet-adapter-phantom": "^0.9.30",
@@ -25,6 +26,7 @@
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
     "three": "^0.188.0"
   },
   "devDependencies": {

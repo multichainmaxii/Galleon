@@ -1,5 +1,5 @@
 "use client";
-/** What a resident says when tapped: a slip of parchment above their head. */
+/** What a resident says when tapped: a slab of dark glass above their head. */
 import { useLayoutEffect, useRef } from "react";
 import { bubble } from "@/lib/speech";
 import { useStore } from "@/lib/store";

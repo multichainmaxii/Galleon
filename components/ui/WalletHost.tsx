@@ -12,7 +12,7 @@ import { clusterApiUrl } from "@solana/web3.js";
 import { LIVE } from "@/lib/site";
 import { Dialog } from "./Dialog";
 import { copyText, short } from "./format";
-import { CloseIcon, CopyIcon, TickIcon } from "./Icons";
+import { CopyIcon, TickIcon } from "./Icons";
 import { setUi, toast, useUi } from "./ui";
 
 const inApp = (host: string, path: string) => () => {
@@ -51,23 +51,23 @@ function Modal() {
   return (
     <Dialog label="Your wallet" onClose={close}>
       <div className="wallets">
-        <header><h2>{key ? "Your wallet" : "Bring your wallet"}</h2><button type="button" className="btn btn-icon btn-cream" onClick={close} aria-label="Close"><CloseIcon /></button></header>
+        <header><h2>{key ? "Your wallet" : "Bring your wallet"}</h2><button type="button" className="btn panel-close" onClick={close} data-first>Close</button></header>
         {key ? <>
           <p className="wallet-key"><code>{key}</code></p>
           <div className="wallet-actions">
             <button type="button" className="btn btn-gold" onClick={() => void copyText(key).then(setCopied)}>{copied ? <TickIcon /> : <CopyIcon />}{copied ? "Copied" : "Copy address"}</button>
-            <button type="button" className="btn btn-cream" onClick={() => void disconnect().catch(() => {}).then(close)}>Disconnect</button>
+            <button type="button" className="btn" onClick={() => void disconnect().catch(() => {}).then(close)}>Disconnect</button>
           </div>
         </> : <>
           <p>{LIVE ? "Connecting only shows us your public address. Every burn asks you again, twice." : "Optional in demo mode. Connecting only shows us your public address, so your wizard gets its own name."}</p>
           <ul>{list.map((w) => (
             <li key={w.adapter.name}>
               {usable(w.readyState)
-                ? <button type="button" disabled={connecting} onClick={() => { setAsked(true); select(w.adapter.name); }}><img src={w.adapter.icon} alt="" width={36} height={36} /><strong>{w.adapter.name}</strong><span>{connecting && wallet?.adapter.name === w.adapter.name ? "Knocking\u2026" : w.readyState === WalletReadyState.Installed ? "Ready" : "Open"}</span></button>
+                ? <button type="button" disabled={connecting} aria-busy={connecting && wallet?.adapter.name === w.adapter.name} onClick={() => { setAsked(true); select(w.adapter.name); }}><img src={w.adapter.icon} alt="" width={36} height={36} /><strong>{w.adapter.name}</strong><span>{connecting && wallet?.adapter.name === w.adapter.name ? "Knocking\u2026" : w.readyState === WalletReadyState.Installed ? "Ready" : "Open"}</span></button>
                 : <a href={w.adapter.url} target="_blank" rel="noreferrer"><img src={w.adapter.icon} alt="" width={36} height={36} /><strong>{w.adapter.name}</strong><span>Get it</span></a>}
             </li>
           ))}</ul>
-          {phone && <div className="wallet-phone"><p><strong>On a phone?</strong> Open the Row inside your wallet&rsquo;s own browser:</p><div>{IN_APP.map((w) => <a key={w.name} className="btn btn-small btn-oak" href={w.href()}>{w.name}</a>)}</div></div>}
+          {phone && <div className="wallet-phone"><p><strong>On a phone?</strong> Open the Row inside your wallet&rsquo;s own browser:</p><div>{IN_APP.map((w) => <a key={w.name} className="btn btn-small" href={w.href()}>{w.name}</a>)}</div></div>}
           <button type="button" className="btn btn-gold btn-wide" onClick={close}>Carry on as a guest</button>
           <p className="fine">Nobody on the Row will ever ask for your recovery phrase.</p>
         </>}

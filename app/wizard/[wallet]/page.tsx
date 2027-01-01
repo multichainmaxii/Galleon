@@ -5,7 +5,6 @@ import { CARD_SIZE } from "@/components/card/CardFace";
 import { readRequest, type CardRequest } from "@/components/card/data";
 import { encodeLook, encodeOutfit } from "@/lib/look";
 import { STREET_NAME as STREET } from "@/components/ui/names";
-import { Sign } from "@/components/ui/Sign";
 import { LIVE, TOKEN, siteUrl } from "@/lib/site";
 import s from "./page.module.css";
 
@@ -46,8 +45,8 @@ export default async function WizardPage(props: Props) {
   const post = new URLSearchParams({ text: `Meet ${asked.name}, the toast of ${STREET}. $${TOKEN.symbol}`, url: siteUrl() + page });
   return (
     <main className={s.page}>
-      <p className={s.kicker}>{STREET} presents</p>
-      <h1 className={s.name}><Sign text={asked.name} size={58} /></h1>
+      {/* The card says the name, large. Here it is only for those who cannot see it. */}
+      <h1 className="sr">{asked.name} of {STREET}</h1>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size, and drawn on demand */}
       <img className={s.card} src={card} width={CARD_SIZE.width} height={CARD_SIZE.height} alt={`Trading card of ${asked.name}: their portrait, what they are wearing and how much they have burned`} />
       <p className={s.note}>{checked

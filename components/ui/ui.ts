@@ -56,6 +56,7 @@ export const setView = (view: View) => setUi({ view, plainReason: view === "plai
 let count = 0;
 export const toast = (text: string) => setUi({ toast: { id: ++count, text } });
 export const popItem = (itemId: string, amount: number) => setUi({
+  toast: null, // An older message, such as "Your wallet stayed shut", would contradict the prize.
   pop: { id: ++count, itemId, amount },
   burns: [{ id: `mine-${count}`, who: "You", itemId, amount, time: Date.now() / 1000, demo: !LIVE }, ...ui.burns],
 });

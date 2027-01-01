@@ -4,7 +4,7 @@
  * screen, the cards and the link preview.
  */
 import { rng } from "@/lib/look";
-import { EMBER, IRON, Ink, LAMP, d, dot, mix, move, patch, wire } from "./ink";
+import { EMBER, IRON, Ink, LAMP, d, mix, move, patch, wire } from "./ink";
 
 export type LaneOptions = {
   w: number; h: number; /** where the lane runs to, across the picture */ x: number; /** eye level, down the picture */ y: number;

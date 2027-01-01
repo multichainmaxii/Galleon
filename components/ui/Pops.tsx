@@ -23,9 +23,8 @@ export function Pops() {
     <>
       <div className="pop-stage" role="status">
         {pop && item && (
-          <div className="pop" key={pop.id}>
-            <span className="pop-ring" aria-hidden="true" /><span className="pop-sparks" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</span>
-            <ItemArt id={item.id} size={128} />
+          <div className="pop" key={pop.id} data-slot={item.slot}>
+            <ItemArt id={item.id} size={item.slot === "wand" ? 300 : 168} shape="wide" />
             <strong>+1 {item.name}</strong>
             <span>{coins(pop.amount)} {LIVE ? `${TICKER} burned for good` : "pretend coins burned"}</span>
           </div>

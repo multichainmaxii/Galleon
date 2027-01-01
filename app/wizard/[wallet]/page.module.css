@@ -1,12 +1,10 @@
+/* The card, and little else. The body does not scroll on this site, so the page does. */
 .page {
-  height: 100dvh; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
-  gap: 14px; padding: 28px 16px 40px; text-align: center; color: var(--text);
-  background: radial-gradient(70% 50% at 50% 46%, #3d2a1a 0%, transparent 72%), linear-gradient(#0b1016, #161b20 50%, #0a0807);
+  height: 100dvh; overflow: hidden auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; text-align: center;
+  padding: calc(var(--top) + 28px) calc(var(--right) + var(--m)) calc(var(--bottom) + 36px) calc(var(--left) + var(--m)); background: var(--lampblack);
 }
 .page > * { flex-shrink: 0; }
-.kicker { margin: 0; font: 600 18px/1.2 var(--display); letter-spacing: .05em; color: var(--soft); }
-.name { margin: 0; max-width: 100%; }
-.name svg { width: auto; max-height: 13vh; margin-inline: auto; }
-.card { width: min(100%, 940px, 112dvh); height: auto; aspect-ratio: 16 / 9; border-radius: 4px; background: #0a0908; box-shadow: 0 24px 70px #000, 0 0 90px rgb(200 140 72 / .16); }
-.note { margin: 4px 0 0; max-width: 52ch; line-height: 1.5; color: var(--soft); }
-.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+.card { width: min(100%, 1120px, 122dvh); height: auto; aspect-ratio: 16 / 9; }
+.note { max-width: 46ch; margin-top: 18px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+@media (max-height: 560px) { .page { padding-top: calc(var(--top) + 14px); gap: 4px; } }

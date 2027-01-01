@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { CARD_SIZE, CardFace } from "@/components/card/CardFace";
 import { readRequest, resolveCard } from "@/components/card/data";
 import { cardFonts } from "@/components/card/fonts";
+import { picture } from "@/components/card/picture";
 import { caller, inLane, tooMany } from "@/lib/rpc";
 import { LIVE } from "@/lib/site";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ wallet: 
   try {
     const card = await inLane("crowd", () => resolveCard(asked), caller(req));
     // Drawn in full before answering, so a failure is a proper error and not half a picture.
-    const png = await new ImageResponse(<CardFace card={card} />, { ...CARD_SIZE, fonts: await cardFonts() }).arrayBuffer();
+    const png = await new ImageResponse(<CardFace card={card} art={await picture(card.look, card.outfit)} />, { ...CARD_SIZE, fonts: await cardFonts() }).arrayBuffer();
     const settled = card.source !== "unread" && card.complete && !card.missing;
     return new Response(png, { headers: {
       "content-type": "image/png",

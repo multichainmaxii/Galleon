@@ -2,7 +2,7 @@
 
 [galleon.bond](https://galleon.bond) is a crooked, lantern-lit wizard street you can walk through in the browser. Visitors build a wizard, step into six shops and burn $GALLEON for wands, pets and clothes that show on the wizard in 3D.
 
-Everything you see and hear is made in code: the street, the shopkeepers, the wizards, the trading cards and the sounds. There are no image, model or audio files behind the site. The street, its shops, their names, the creatures and the guilds are our own designs.
+Everything you see and hear is made in code: the street, the shopkeepers, the wizards, the trading cards and the sounds. No art was downloaded: the pictures in `public/` and `assets/card` are photographs of our own 3D models and textures worked out in code, made by the scripts in `scripts/`. There are no model or audio files. The street, its shops, their names, the creatures and the guilds are our own designs.
 
 **It starts in demo mode.** The gold is pretend, nothing is signed and no wallet is needed.
 
@@ -166,8 +166,10 @@ Walking the Row, building a wizard (body, skin, hair, face and starter robe), tr
 | Path | What is in it |
 | --- | --- |
 | `app/` | Pages and API routes |
-| `app/wizard/`, `components/card/` | Share page and trading cards, drawn as SVG |
+| `app/wizard/`, `components/card/` | Share page and trading cards: `picture.ts` lays the wizard together in the lane, `CardFace.tsx` sets the words |
+| `assets/card/`, `scripts/bake-card.mjs` | The pieces of the card picture, photographed from our own 3D models, and the script that does it. Run it again after changing a model |
 | `components/ui/` | The panels, buttons and wizard builder over the street |
+| `public/`, `scripts/bake-*.mjs` | Glass, soot and enamel (`bake-ui`), the bank, owl and news pictures (`bake-rooms`), everything on sale (`bake-items`) and the wizard in layers (`bake-wizards`), and the scripts that bake them from our own code and models. Run the matching one again after changing a model |
 | `components/StreetCanvas.tsx`, `three/engine.ts` | Loads and runs the 3D street, after the page is ready |
 | `three/world`, `three/shops`, `three/halls` | The street, the three shops, and the owl post, newspaper and vault |
 | `three/avatar`, `three/props`, `three/fx` | Wizards, wands and pets, green fire |
@@ -183,4 +185,4 @@ Walking the Row, building a wizard (body, skin, hair, face and starter robe), tr
 
 The site calls no paid services. Prices come from DexScreener and GeckoTerminal, posts from X's public page and burns from Solana, all free to read within their limits. Hosting and a private RPC endpoint are the only things you may choose to pay for.
 
-The lettering is Cormorant SC, Nunito and DM Mono, all under the SIL Open Font License. The copies used to draw cards are in `assets/fonts`, converted to TrueType, with their licences. Large titles are capitals drawn in `components/card/capitals.ts`.
+The lettering is Libre Caslon Condensed, Ysabeau Office and Spline Sans Mono, with Cormorant SC on the 3D signs, all under the SIL Open Font License. The copies used to draw cards are in `assets/fonts`, converted to TrueType, with their licences.

@@ -1,6 +1,5 @@
 /** The first thing anybody sees. Server-rendered words over a view down the lane; no script needed to read it. */
 import { HeroActions } from "./HeroActions";
-import { Sign } from "./Sign";
 
 export function Hero() {
   return (
@@ -15,7 +14,7 @@ export function Hero() {
         <span className="motes">{Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</span>
       </div>
       <div className="hero-words">
-        <h1><Sign text="Emberwick" size={84} /><Sign text="Row" size={110} /></h1>
+        <h1><span>Emberwick </span><span>Row</span></h1>
         <p>Walk the wet cobbles by lantern light. Build your wizard, and burn $GALLEON for wands, companions and robes.</p>
         <HeroActions />
       </div>

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { LIVE } from "@/lib/site";
 import { useStore } from "@/lib/store";
 import { coins } from "./format";
-import { FlameIcon } from "./Icons";
 import { useUi } from "./ui";
 
 /** Rolls from the last number to the next one. */
@@ -33,11 +32,8 @@ export function BurnCounter() {
   const total = burned === null ? (lost ? "Not known yet" : "Counting\u2026") : coins(real);
   return (
     <div className="burn-counter" title="$GALLEON burned" key={pop?.id ?? 0} data-pop={pop !== null}>
-      <FlameIcon className="burn-flame" />
-      <p>
-        <span className="sr">$GALLEON: </span><strong>{total}</strong>
-        <span>{!LIVE && demo > 0 ? <em>+{coins(pretend)} pretend</em> : <>burned for good</>}</span>
-      </p>
+      <p className="sr">$GALLEON:</p><strong data-words={burned === null || undefined}>{total}</strong>
+      <span>{!LIVE && demo > 0 ? <em>+{coins(pretend)} pretend</em> : <>burned for good</>}</span>
     </div>
   );
 }

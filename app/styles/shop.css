@@ -1,0 +1,95 @@
+/* The six shelves as a lamplit window, the purse, the burn and the wallet dialogs. */
+/* ---------- The purse ---------- */
+.purse { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 2px; } .purse-coin { flex: none; width: 44px; height: 44px; }
+.purse p { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; line-height: 1.25; } .purse strong { font: 500 24px/1.05 var(--display); } .purse span { font-size: 15px; color: var(--soft); }
+.purse-ask strong { font-size: 21px; } .purse-ask span { line-height: 1.3; }
+.purse .btn { flex: none; margin-right: -14px; } .purse .btn-gold { margin-right: 0; }
+
+/* ---------- The window ----------
+   Every item lies in its own pool of light and the next pool always shows at the foot, so nobody takes the first shelf for the last.
+   Items out of sight are not laid out or painted until they are near. */
+.item { position: relative; margin: 0 calc(-1 * var(--m)); padding: 8px var(--m) 12px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.shelf-name { padding-top: 22px; font-size: 28px; color: var(--soft); } .purse + .shelf .shelf-name { padding-top: 10px; }
+/* The picture hangs from the middle of its light whatever their sizes, and --foot says how far down the picture the thing itself ends (ItemArt). */
+.item-lit { position: relative; isolation: isolate; height: clamp(104px, 13.6dvh, 146px); } .item-lit .item-art { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.item-lit::before { content: ""; position: absolute; z-index: -1; inset: -14px calc(-1 * var(--m)) -30px; background: var(--pool); opacity: .82; transition: opacity .3s; }
+.item[data-trying=true] .item-lit::before { opacity: 1; }
+.item-lit .item-art { max-width: none; transition: scale .35s var(--ease); } /* A wand always clears its own name. */
+.item[data-form=wide] .item-art { width: min(104%, 400px); height: auto; top: auto; bottom: 10px; translate: -50% calc((1 - var(--foot)) * 100%); }
+.item[data-trying=true] .item-art { scale: 1.05; } @media (hover: hover) { .item:hover .item-art { scale: 1.05; } }
+/* What walks in stands on a patch of light, brightest right under it, with a small shadow where it touches. What hangs does not. */
+[data-stands]::after { --deep: calc(var(--art) * .2); content: ""; position: absolute; z-index: -1; left: calc(50% + (var(--from) + var(--to) - 1) / 2 * var(--art)); top: calc(50% + (var(--foot) - .5) * var(--art) - var(--deep) * .56); width: calc((var(--to) - var(--from) + .34) * var(--art)); height: var(--deep); translate: -50% 0;
+  background: radial-gradient(closest-side, rgb(7 5 4 / .9), rgb(7 5 4 / .62) 52%, rgb(7 5 4 / 0)) center 44% / calc(100% - var(--art) * .3) 46% no-repeat, radial-gradient(closest-side, rgb(138 100 58 / .62), rgb(112 80 46 / .34) 46%, rgb(80 57 34 / .1) 78%, rgb(60 42 26 / 0)); }
+.item[data-gone=true] .item-lit { opacity: .45; }
+.item-words, .item-deal { position: relative; }
+.item h4 { font-size: 27px; line-height: 1.08; } .item-kind { font-size: 15px; line-height: 1.3; color: var(--soft); } .item-kind span { color: #a69b89; }
+.item-blurb { margin-top: 4px; color: var(--soft); line-height: 1.36; text-wrap: pretty; }
+.item[data-form=wide] .item-words { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px; } .item[data-form=wide] .item-blurb { grid-column: 1 / -1; }
+.item[data-rarity=rare] .item-kind span { color: #a9c1cc; }
+
+/* Upright things stand beside their words. */
+.item[data-form=beside] { --stand: 164px; --art: 174px; display: grid; grid-template-columns: var(--stand) minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.item[data-form=beside]:is([data-slot=robe], [data-slot=scarf], [data-slot=guild]) { --art: 204px; }
+.item[data-form=beside] .item-lit { height: 188px; } .item[data-form=beside] .item-lit::before { inset: -16px -38px; }
+.item:not([data-form=wide]) .item-art { width: var(--art); height: var(--art); } .item[data-form=beside] .item-kind { margin-top: 5px; } .item[data-form=beside] .item-blurb { margin-top: 8px; }
+.item[data-form=beside] .item-deal { grid-column: 1 / -1; }
+
+/* A legend has the whole window, a bigger name, and its rank set in the display face. */
+.item[data-rarity=legendary] h4 { font-size: 40px; line-height: 1; } .item[data-rarity=legendary] .item-words { display: block; }
+.item[data-rarity=legendary] .item-kind { margin-top: 5px; font: 500 21px/1.15 var(--display); } .item[data-rarity=legendary] .item-kind span { color: #e0b066; }
+.item[data-rarity=legendary] .item-blurb { margin-top: 7px; font-size: 17px; }
+.item[data-form=wide][data-rarity=legendary] .item-lit { height: clamp(146px, 45vw, 176px); } .item[data-form=wide][data-rarity=legendary] .item-lit::before { inset: -14px calc(-1 * var(--m) - 40px) -44px; opacity: 1; }
+.item[data-form=grand] { --art: 264px; } .item[data-form=grand] .item-lit { height: 268px; } .item[data-form=grand] .item-lit::before { inset: -14px calc(-1 * var(--m) - 30px) -34px; opacity: 1; }
+
+.item-deal { display: flex; align-items: center; margin-top: 8px; }
+.item-price { flex: 1; min-width: 0; font: 600 25px/1 var(--display); color: var(--green); } .item-price small { display: block; margin-top: 4px; font: 600 13px/1 var(--read); color: var(--soft); }
+.item-price strong { display: flex; align-items: center; gap: 7px; font-weight: 500; color: var(--text); } .item-price svg { flex: none; width: 18px; height: 18px; }
+.item-deal .btn:focus-visible { outline-offset: -3px; }
+/* What cannot be bought is said, not offered: no plate under it. */
+.item-deal .btn:last-child:not(.btn-ember, .btn-oak) { margin-right: -16px; } .item-deal .btn-ember:disabled { border-image-source: none; background: none; padding-right: 0; } .item-deal .btn-ember:disabled::after { content: none; }
+
+
+/* ---------- Burning ---------- */
+.confirm { --tall: clamp(120px, 25dvh, 236px); display: grid; align-content: center; gap: 10px; }
+.confirm-lit { position: relative; isolation: isolate; display: grid; place-items: center; height: var(--tall); } .confirm-lit::before { content: ""; position: absolute; z-index: -1; inset: -8px calc(-1 * var(--m)) -34px; background: var(--pool); }
+.confirm-lit { --art: var(--tall); } .confirm-lit .item-art { width: var(--tall); height: var(--tall); } .confirm[data-slot=wand] .item-art { width: min(100%, 420px); height: auto; }
+.confirm-title { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 6px 4px; } .confirm h2 { align-self: end; font-size: 42px; line-height: 1; }
+.confirm-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; color: var(--green); font: 600 32px/1 var(--display); } .confirm-sum small { font: 600 15.5px/1 var(--read); color: var(--soft); }
+.confirm-seal { grid-area: 1 / 2 / 3; align-self: center; width: 104px; max-width: none; justify-self: end; height: auto; transition: scale .3s var(--ease); } .confirm-title[data-working=true] .confirm-seal { scale: .93; }
+.confirm > p:not([class]) { margin-top: 8px; font-size: 17px; line-height: 1.42; text-wrap: pretty; } .confirm > p strong { white-space: nowrap; } .confirm-after { color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
+.confirm-buttons { display: grid; gap: 8px; margin-top: 12px; } .confirm-buttons .btn { min-height: 52px; font-size: 18px; } .confirm-buttons .btn:last-child { justify-self: center; min-width: 160px; }
+/* Working is not the same as refused, so the plate stays green. */
+.confirm-buttons .btn-ember[aria-busy=true] { --tile: url(/ui/enamel-green.webp); --under: #57c58e; color: var(--ink); cursor: progress; }
+
+/* ---------- The wallet ---------- */
+.wallets { display: grid; gap: 14px; } .wallets header { display: flex; align-items: flex-start; justify-content: space-between; } .wallets h2 { font-size: 38px; line-height: 1; } .wallets > p { line-height: 1.42; text-wrap: pretty; } .wallets .fine { margin-top: 0; }
+.wallets li > * { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 14px; text-align: left; text-decoration: none; } .wallets li strong { flex: 1; font: 500 24px/1 var(--display); } .wallets li span { color: var(--soft); font-size: 15.5px; } .wallets li img { width: 36px; height: 36px; border-radius: 8px; }
+.wallets li > :active { translate: 0 1px; } .wallets li [aria-busy=true] span { color: var(--text); } @media (hover: hover) { .wallets li > :hover strong { text-decoration: underline 1.5px; text-underline-offset: 6px; } }
+.wallet-key { overflow-wrap: anywhere; } .wallet-key code { font: 400 15px/1.5 var(--mono); } .wallet-actions { display: grid; gap: 4px; }
+.wallet-phone p { color: var(--soft); } .wallet-phone strong { color: var(--text); } .wallet-phone div { display: flex; flex-wrap: wrap; margin-left: -14px; }
+
+/* ---------- Sizes ---------- */
+@media (min-width: 900px) and (min-height: 561px) {
+  .item { padding-block: 14px 26px; } .item[data-form=wide]:not([data-rarity=legendary]) .item-lit { height: 142px; } .purse + .shelf .shelf-name { padding-top: 18px; } .item-deal { margin-top: 12px; } .item h4 { font-size: 30px; } .item[data-form=beside] { --stand: 196px; --art: 206px; } .item[data-form=beside]:is([data-slot=robe], [data-slot=scarf], [data-slot=guild]) { --art: 238px; } .item[data-form=beside] .item-lit { height: 226px; }
+  .item[data-form=grand] { --art: 296px; } .item[data-form=grand] .item-lit { height: 300px; }
+  .confirm { min-height: 100%; } .confirm h2 { font-size: 52px; } .confirm { --tall: clamp(180px, 34dvh, 320px); } .confirm[data-slot=wand] { --tall: clamp(160px, 26dvh, 230px); }
+}
+/* A phone on its side has no room for the picture twice: the shop behind still shows it. */
+@media (max-height: 560px) {
+  .item[data-form=wide]:not([data-rarity=legendary]) .item-art { width: 272px; } .confirm { min-height: 100%; } .confirm-lit { display: none; } .confirm-seal { width: 76px; justify-self: end; } .confirm h2 { font-size: 34px; } .confirm-sum { font-size: 28px; } .confirm > p:not([class]) { margin-top: 0; font-size: 16px; }
+  .confirm-buttons { display: flex; margin-top: 4px; } .confirm-buttons .btn { flex: 1 1 auto; font-size: 16.5px; min-height: 46px; } .confirm-buttons .btn:last-child { flex: none; min-width: 0; }
+  .item[data-form=grand] { --art: 216px; } .item[data-form=grand] .item-lit { height: 220px; }
+}
+/* An upright tablet has room for two windows side by side. */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 561px) { .items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; } .item { margin: 0 -16px; padding-inline: 16px; } }
+@media (max-width: 374px) {
+  .item-deal .btn { padding-inline: 11px; } .item-deal .btn:last-child:not(.btn-ember, .btn-oak) { margin-right: -11px; } .item[data-form=beside] { --stand: 136px; --art: 150px; column-gap: 12px; } .item[data-form=beside]:is([data-slot=robe], [data-slot=scarf], [data-slot=guild]) { --art: 190px; } .item[data-form=beside] .item-lit { height: 184px; }
+  .item h4 { font-size: 25px; } .item[data-rarity=legendary] h4 { font-size: 36px; } .confirm h2 { font-size: 36px; } .confirm-title { grid-template-columns: minmax(0, 1fr) 88px; } .confirm-seal { width: 90px; } .confirm { --tall: clamp(104px, 20dvh, 200px); }
+}
+@media (min-width: 900px) and (min-height: 561px) { .wallets { padding-top: 76px; } .wallets h2 { font-size: 46px; } }
+/* A numbered piece has one warning more to say, and all of it has to fit above the buttons. */
+@media (max-width: 899px) and (min-height: 561px) and (max-height: 760px) { .confirm[data-limited=true] { --tall: 92px; gap: 7px; } .confirm[data-limited=true] > p:not([class]) { margin-top: 2px; font-size: 16px; line-height: 1.36; } .confirm[data-limited=true] .confirm-after { font-size: 15px; line-height: 1.34; } .confirm[data-limited=true] .confirm-buttons { gap: 4px; margin-top: 4px; } .confirm[data-limited=true] .confirm-buttons .btn { min-height: 48px; } }
+@media (max-width: 899px) and (max-height: 600px) { .confirm[data-limited=true] .confirm-lit { display: none; } }
+@media (min-width: 900px) and (min-height: 561px) and (max-height: 800px) { .confirm[data-limited=true] { --tall: 176px; } }
+/* When something has gone wrong on a small screen, the words and the way out matter more than the picture. */
+@media (max-height: 720px) { .confirm[data-trouble=true] .confirm-lit { display: none; } .confirm[data-trouble=true] .confirm-after { display: none; } }

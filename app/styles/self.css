@@ -1,0 +1,67 @@
+/* Your wizard: the fitting, the trunk, the share card. Then the plain view and the lost page. */
+/* ---------- A likeness: strips laid over each other ---------- */
+.likeness { position: relative; display: block; width: 100%; aspect-ratio: 1; } .likeness[data-whole=true] { aspect-ratio: 3 / 5; }
+.likeness i { position: absolute; background-repeat: no-repeat; }
+
+/* ---------- The fitting ----------
+   Everybody stands on the same dark floor. The one chosen has the lamp, the lit name and the line under it. */
+.choice + .choice { margin-top: 20px; } .choice + .trunk, .choice + .empty { margin-top: 30px; }
+.choice legend { padding: 0; font-size: 15.5px; color: var(--soft); } .choice legend span { margin-left: 6px; font: 500 21px/1.2 var(--display); color: var(--text); }
+.choice > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 6px; margin-top: 4px; }
+/* Heads are cropped close, so the cut of the hair fills the space. */
+.choice:is([data-part=hair], [data-part=face]) .likeness { scale: 1.13; transform-origin: 50% 62%; aspect-ratio: 1 / .94; }
+.choice[data-part=face] > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choice > div, .trunk ul { isolation: isolate; } .choice label, .trunk button { position: relative; display: grid; justify-items: center; align-content: start; min-width: 44px; }
+.choice input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice label::before, .trunk button::before { content: ""; position: absolute; z-index: -1; inset: -20% -46% -4%; background: var(--pool); opacity: 0; transition: opacity .2s; }
+.swatch { transition: transform .25s var(--ease); } /* Nobody is put in the dark: the lamp, the line and a little height mark the choice. */
+.choice .likeness, .trunk .item-art { opacity: .92; transition: opacity .2s, translate .25s var(--ease); } .choice :checked ~ .likeness { translate: 0 -3px; }
+.choice :checked ~ .likeness, .trunk [aria-pressed=true] .item-art { opacity: 1; }
+.choice label:has(:checked)::before, .trunk [aria-pressed=true]::before { opacity: 1; }
+@media (hover: hover) { .choice label:hover .likeness, .trunk button:hover .item-art { opacity: 1; } }
+.choice-name, .trunk span { margin-top: 3px; padding-bottom: 5px; border-bottom: 2px solid transparent; font-size: 15px; line-height: 1.2; color: var(--soft); }
+.choice :checked ~ .choice-name { color: var(--text); border-color: var(--text); } .trunk [aria-pressed=true] span { color: var(--text); text-decoration: underline 2px; text-underline-offset: 6px; }
+.choice input:focus-visible { opacity: 1; appearance: none; outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Colours: the stuff itself, laid on the counter. The chosen piece is pushed forward. */
+.choice:is([data-part=skin], [data-part=robe]) > div { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } .choice[data-part=hairColor] > div { gap: 2px 4px; } .choice[data-part=hairColor] .swatch { max-width: 72px; }
+.swatch { width: 100%; max-width: 60px; margin: 3px 0 2px; aspect-ratio: 1; background-repeat: no-repeat; }
+.choice :checked ~ .swatch { transform: translateY(-3px) scale(1.1); } .choice label:has(.swatch)::before { display: none; }
+.choice label:has(.swatch)::after { content: ""; width: 30px; height: 2px; background: var(--text); opacity: 0; } .choice label:has(.swatch):has(:checked)::after { opacity: 1; }
+
+/* ---------- Trunk and card ---------- */
+.trunk h3 { font-size: 26px; } .trunk ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; margin-top: 12px; }
+.trunk button { width: 100%; height: 100%; } .trunk .item-art { width: 84px; height: 84px; } .trunk span { max-width: 100%; text-align: center; text-wrap: balance; }
+.stand { position: relative; isolation: isolate; display: flex; justify-content: center; align-items: flex-end; margin: 2px 0 18px; } .stand[data-hat=true] { padding-top: 36px; }
+.stand::before { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -14px; width: 380px; max-width: 112%; height: 240px; translate: -50% 0; background: var(--pool); }
+.stand-wand, .stand-pet { position: absolute; bottom: 4px; } .stand-wand { right: calc(50% + 58px); } .stand-pet { left: calc(50% + 50px); }
+/* Guild colours are pinned to the chest, clear of the scarf. */
+.stand-guild { position: absolute; left: 50%; translate: -88% 50%; } .trunk span { line-height: 1.35; }
+/* The card's own shape from the first moment, so nothing jumps when it arrives. */
+.share-card { position: relative; isolation: isolate; display: grid; place-items: end center; aspect-ratio: 16 / 9; margin-top: 6px; } .share-card > img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; } .share-card[data-drawn=yes] > img { opacity: 1; transition: opacity .3s; } .share-card .stand { width: 100%; margin: 0 0 6px; padding: 0; } .share-card .stand::before { width: 430px; max-width: 128%; }
+.share-state { min-height: 22px; margin: 6px 0 12px; font-size: 15px; color: var(--soft); }
+.share-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .share-buttons .btn { min-height: 48px; padding-inline: 8px; }
+
+/* ---------- Plain view: a directory over a still of the lane ---------- */
+.lost, .row[data-view=plain] .street { --lane: url(/lane/tall.svg); background: linear-gradient(rgb(14 13 12 / .62), rgb(14 13 12 / .82) 40%, var(--lampblack) 78%), var(--lane) center / cover, var(--lampblack); }
+@media (min-aspect-ratio: 4/5) { .lost, .row[data-view=plain] .street { --lane: url(/lane/wide.svg); } }
+/* The list lives between the top bar and the dock, and goes into the dark at both. */
+.plain { position: absolute; inset: calc(var(--head) - 2px) 0 calc(var(--bottom) + 84px); z-index: 5; overflow: hidden auto; padding: 42px calc(var(--right) + var(--m)) 40px calc(var(--left) + var(--m)); -webkit-mask: linear-gradient(#0000, #000 26px calc(100% - 34px), #0000); mask: linear-gradient(#0000, #000 26px calc(100% - 34px), #0000); }
+.plain-note { display: grid; justify-items: start; gap: 12px; max-width: 480px; } .plain-note p { font-size: 17px; }
+.plain ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 6px 40px; max-width: 1100px; margin-top: 26px; }
+.plain li button { width: 100%; min-height: 84px; display: flex; align-items: center; gap: 16px; text-align: left; } .plain-pic { flex: none; display: grid; place-items: center; width: 64px; height: 64px; }
+.plain-cut { background: url(/ui/dock.webp) calc(var(--n) * -64px) 0 / 384px 64px; } .plain-pic svg { width: 40px; height: 40px; }
+.plain-words { display: grid; gap: 2px; } .plain-words strong { font: 500 27px/1.05 var(--display); } .plain-words small { font-size: 15.5px; color: var(--soft); }
+@media (hover: hover) { .plain li button:hover strong { text-decoration: underline 1.5px; text-underline-offset: 6px; } } .plain li button:active { translate: 0 1px; }
+
+/* An open pane is clear enough to read the list through, so the list steps aside. */
+@media (max-width: 899px) and (min-height: 561px), (max-width: 899px) and (orientation: portrait) { .row[data-open=true] .plain > * { visibility: hidden; } }
+@media (min-width: 900px), (orientation: landscape) and (max-height: 560px) { .row[data-open=true] .plain { padding-right: calc(min(var(--pane), 50vw) + var(--right) + 60px); } }
+
+/* ---------- Lost ---------- */
+.lost { height: 100dvh; overflow: hidden auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 24px 20px 32px; text-align: center; } .lost > * { flex-shrink: 0; } .lost > * { position: relative; z-index: 1; } .lost > .lost-cat { z-index: 0; }
+.lost-cat::before { content: ""; position: absolute; z-index: -1; inset: -20px -90px -34px; background: var(--pool); }
+.lost-number { font: 500 24px/1 var(--display); color: var(--soft); } .lost h1 { max-width: 12em; font-size: clamp(38px, 11vw, 64px); line-height: 1; } .lost p:not(.lost-number) { max-width: 34ch; text-wrap: balance; font-size: 18px; color: var(--soft); } .lost .btn { margin-top: 10px; min-height: 50px; padding-inline: 22px; }
+@media (max-height: 640px) { .lost-cat img { width: 160px; height: 160px; } }
+@media (max-height: 560px) { .stand { zoom: .62; } .lost-cat img { width: 120px; height: 120px; } .lost h1 { max-width: none; font-size: 34px; } .lost p:not(.lost-number) { max-width: none; } }
+@media (max-width: 374px) { .plain li button { gap: 12px; } .plain-words strong { font-size: 24px; } }

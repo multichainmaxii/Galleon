@@ -1,25 +1,25 @@
-"use client";
-/** A painted study of everything on sale, from the same hand as the trading cards. The real thing appears in 3D when tried on. */
-import { useId, useMemo } from "react";
-import { badgeArt, hatArt, petArt, wandArt } from "@/components/card/gear";
-import { Ink, move } from "@/components/card/ink";
-import { hangingArt } from "@/components/card/wizard";
-import { GUILD_COLORS, ITEM_BY_ID } from "@/lib/items";
+/** A photograph of everything on sale, taken from the real 3D models by scripts/bake-items.mjs. */
+import type { CSSProperties } from "react";
+import { ITEM_BY_ID, type Item } from "@/lib/items";
 
-/** Each piece posed to fill a 100 by 100 square. */
-function pose(k: Ink, id: string): string {
-  switch (ITEM_BY_ID.get(id)?.slot) {
-    case "wand": return `<g transform="translate(50 50) rotate(38) scale(.45) translate(0 70)">${wandArt(k, id)}</g>`;
-    case "pet": return id === "pet-moonmoth" ? move(50, 52, petArt(k, id), 0.52) : move(id === "pet-clinkling" ? 46 : 50, 95, petArt(k, id), id === "pet-dragon" ? 0.58 : id === "pet-toad" ? 0.76 : 0.66);
-    case "hat": return id === "hat-comet" ? move(45, 72, hatArt(k, id, 30)) : move(46, 87, hatArt(k, id, 27));
-    case "guild": return move(50, 50, badgeArt(k, id, GUILD_COLORS[id]), 1.45);
-    case "scarf": return move(45, 262, hangingArt(k, id), 0.74);
-    case "robe": return move(50, 97, hangingArt(k, id), 0.265);
-    default: return "";
-  }
-}
-export function ItemArt({ id, size = 64 }: { id: string; size?: number }) {
-  const name = useId().replace(/\W/g, "");
-  const drawn = useMemo(() => { const k = new Ink(`i${name}`), body = pose(k, id); return { __html: k.wrap(body) }; }, [id, name]);
-  return <svg className="item-art" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" focusable="false" dangerouslySetInnerHTML={drawn} />;
+/** Where each thing ends inside its picture: how far down, and from where to where across. bake-items.mjs prints these. */
+const FOOT: Record<string, [down: number, from?: number, to?: number]> = {
+  "wand-bramble": [0.77], "wand-toffee": [0.82], "wand-tidebell": [0.773], "wand-stormfork": [0.92], "wand-emberheart": [0.813], "wand-firstlight": [0.82],
+  "pet-owl": [0.944, 0.302, 0.775], "pet-cat": [0.942, 0.146, 0.842], "pet-toad": [0.817, 0.056, 0.908], "pet-clinkling": [0.95, 0.087, 0.7], "pet-dragon": [0.908, 0.165, 0.696],
+  "hat-crumple": [0.771, 0.056, 0.946], "hat-lantern": [0.852, 0.035, 0.973], "hat-comet": [0.698, 0.106, 0.894],
+};
+/** Pets and hats rest on the floor. Wands, clothes on their hangers and the moth hang in the light. */
+export const stands = ({ id }: Item) => FOOT[id]?.[1] !== undefined || undefined;
+export const lie = (id: string) => { const [down, from, to] = FOOT[id] ?? [1]; return { "--foot": down, "--from": from, "--to": to } as CSSProperties; };
+
+/**
+ * Plain, it fills a square of `size`. "wide" gives a wand its own long shape, `size` across; everything else stays square.
+ * "thumb" is the small print, where wands lie corner to corner. Small sizes get it anyway.
+ */
+export function ItemArt({ id, size = 64, shape }: { id: string; size?: number; shape?: "wide" | "thumb" }) {
+  const item = ITEM_BY_ID.get(id), wide = shape === "wide" && item?.slot === "wand", thumb = shape === "thumb" || (!shape && size <= 64), height = wide ? Math.round((size * 300) / 720) : size;
+  // A burn can name something this build does not know yet: keep its place.
+  if (!item) return <span className="item-art" aria-hidden="true" style={{ display: "inline-block", width: size, height: size }} />;
+  // Decoded with the paint, not after it: behind a street that never stops moving, the browser keeps putting late decodes off and the window stays empty.
+  return <img className="item-art" src={`/items/${thumb ? "thumb/" : ""}${id}.webp`} width={size} height={height} alt="" loading="lazy" decoding="sync" draggable={false} style={{ objectFit: "contain" }} />;
 }
